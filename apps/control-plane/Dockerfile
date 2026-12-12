@@ -101,7 +101,7 @@ FROM eclipse-temurin:21-jdk-noble@sha256:70898f0f893a6b772a0f29834d8b022e3ac20b6
 ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="OLO ToolGate Control Plane" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION

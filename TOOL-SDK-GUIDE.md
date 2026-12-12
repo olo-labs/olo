@@ -10,7 +10,7 @@ The same source code and the same package serve both. You never write MCP plumbi
 
 The guide uses Java. The [Python SDK](tool-sdk/python-sdk/README.md) implements
 the same authoring and execution path, with `toolgate init --lang python`.
-TypeScript ([#242](https://github.com/olo-labs/olo-toolgate/issues/242)) and .NET ([#243](https://github.com/olo-labs/olo-toolgate/issues/243)) follow the same specified contract
+TypeScript ([#242](https://github.com/olo-labs/olo/issues/242)) and .NET ([#243](https://github.com/olo-labs/olo/issues/243)) follow the same specified contract
 ([spec/authoring](tool-sdk/spec/authoring/README.md)).
 
 This file is also bundled in the published SDK: inside the `toolgate-sdk-api` jar as `META-INF/toolgate/TOOL-SDK-GUIDE.md`, and printed by `toolgate guide`.
@@ -61,8 +61,8 @@ You need Java 17 or later, and either Gradle (the starter carries a wrapper) or 
 Until the SDK is published to Maven Central, build it from a ToolGate checkout:
 
 ```sh
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate
+git clone https://github.com/olo-labs/olo.git
+cd olo
 ./gradlew publishJavaSdkToMavenLocal          # SDK jars and plugins into ~/.m2
 cargo install --path tool-sdk/cli --locked     # the toolgate CLI
 toolgate --help

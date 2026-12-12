@@ -80,7 +80,7 @@ ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="OLO ToolGate Quickstart" \
       org.opencontainers.image.description="Single-node non-HA evaluation: Gateway, Control, Tool Host and console" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION

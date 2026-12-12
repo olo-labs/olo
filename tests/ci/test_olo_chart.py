@@ -177,7 +177,7 @@ class OloArchiveTests(unittest.TestCase):
                 calls.append(args)
                 if args[:2] == ('helm', 'pull'):
                     (Path(args[-1])/archive.name).write_bytes(b'different chart')
-            with patch.object(olo_chart, 'verify'), patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo-toolgate', GITHUB_ACTOR='test', GH_TOKEN='private-fixture'):
+            with patch.object(olo_chart, 'verify'), patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo', GITHUB_ACTOR='test', GH_TOKEN='private-fixture'):
                 with self.assertRaisesRegex(ValueError, 'different bytes'):
                     olo_chart.publish(archive, '2.0.0', run=run)
             self.assertFalse(any(args[:2] == ('helm', 'push') for args in calls))

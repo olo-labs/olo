@@ -226,7 +226,7 @@ than summary retention and for tenants currently over quota, because their summa
 - An endpoint client that predates relayed trace context (it does not send `Toolgate-Client-Features:
   remote-task-context.v1`) runs relayed calls without trace or execution context and reports no client span. Insights
   does not yet mark these attempts.
-- [Issue #214](https://github.com/olo-labs/olo-toolgate/issues/214) tracks measurement of the Operator Insights
+- [Issue #214](https://github.com/olo-labs/olo/issues/214) tracks measurement of the Operator Insights
   overhead budgets on production-like hardware. Follow the [performance guidance](../operations/performance.md)
   and attach measured results to the qualification PR or its CI artifacts.
 

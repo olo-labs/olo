@@ -38,8 +38,8 @@ Python 3.11 or newer. Host Java, Node and Rust are not needed to run these image
 On Windows:
 
 ```powershell
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate\deploy\docker\quickstart\dev
+git clone https://github.com/olo-labs/olo.git
+cd olo\deploy\docker\quickstart\dev
 .\start.bat
 ```
 
@@ -208,14 +208,14 @@ Contract changes start in `packages/contracts/`; regenerate bindings instead
 of editing generated models.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), find an
-[open contributor issue](https://github.com/olo-labs/olo-toolgate/issues), or
+[open contributor issue](https://github.com/olo-labs/olo/issues), or
 discuss a larger design before implementation. Unfinished work belongs in
 [docs/plans](docs/plans/README.md); current behavior belongs in its owning guide.
 
 ## Production and security status
 
 OLO is beta software. Use this branch's [version configuration](version.json)
-and matching [release artifacts](https://github.com/olo-labs/olo-toolgate/releases).
+and matching [release artifacts](https://github.com/olo-labs/olo/releases).
 Local examples, imported bundles and image builds do not certify production
 availability, containment or exactly-once effects.
 

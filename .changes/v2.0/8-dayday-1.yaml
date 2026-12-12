@@ -14,11 +14,11 @@ changes:
     pullRequests:
       - number: 512
         title: 'docs: remove obsolete migration rehearsal instructions'
-        url: https://github.com/olo-labs/olo-toolgate/pull/512
+        url: https://github.com/olo-labs/olo/pull/512
     tickets:
       - system: github
         id: '#458'
-        url: https://github.com/olo-labs/olo-toolgate/issues/458
+        url: https://github.com/olo-labs/olo/issues/458
       - system: github
         id: '#459'
-        url: https://github.com/olo-labs/olo-toolgate/issues/459
+        url: https://github.com/olo-labs/olo/issues/459

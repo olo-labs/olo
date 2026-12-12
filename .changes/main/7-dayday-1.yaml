@@ -14,8 +14,8 @@ changes:
     pullRequests:
       - number: 513
         title: 'docs: fix obsolete deployment limits in architecture overview'
-        url: https://github.com/olo-labs/olo-toolgate/pull/513
+        url: https://github.com/olo-labs/olo/pull/513
     tickets:
       - system: github
         id: '#457'
-        url: https://github.com/olo-labs/olo-toolgate/issues/457
+        url: https://github.com/olo-labs/olo/issues/457

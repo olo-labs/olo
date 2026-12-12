@@ -47,7 +47,7 @@ class PullRequestPolicyTest(unittest.TestCase):
         for change in [
                 {'owners': [{'name': 'OpenAI Codex'}]},
                 {'pullRequests': [{'number': 206, 'reviewers': [{'name': 'ChatGPT'}]}]},
-                {'tickets': [{'system': 'github', 'id': '205', 'url': 'https://github.com/olo-labs/olo-toolgate/issues/205',
+                {'tickets': [{'system': 'github', 'id': '205', 'url': 'https://github.com/olo-labs/olo/issues/205',
                               'summaryAuthor': {'name': 'OpenAI Codex'}}]}]:
             document = copy.deepcopy(self.document)
             document['changes'][0].update(change)

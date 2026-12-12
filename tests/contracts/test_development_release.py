@@ -127,7 +127,7 @@ class DevelopmentReleaseTests(unittest.TestCase):
                  patch.object(manual_development,'ASSETS',assets),patch.object(manual_development,'run',side_effect=command) as run, \
                  patch.object(manual_development.github_release,'publish') as publish_release, \
                  patch.object(manual_development.development_source,'verify'), \
-                 patch.dict(os.environ,{'GITHUB_REPOSITORY':'olo-labs/olo-toolgate','DOCKERHUB_NAMESPACE':'fixture',
+                 patch.dict(os.environ,{'GITHUB_REPOSITORY':'olo-labs/olo','DOCKERHUB_NAMESPACE':'fixture',
                                         'DOCKERHUB_TOKEN':'fixture','DOCKERHUB_USERNAME':'fixture',
                                         'GITHUB_ACTOR':'fixture','GH_TOKEN':'fixture'}):
                 manual_development.publish()
@@ -176,7 +176,7 @@ class DevelopmentReleaseTests(unittest.TestCase):
     def test_failed_gate_prevents_artifact_download(self):
         sha='a'*40
         with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/main'}), \
-             patch.object(development,'coordinates',return_value=('olo-labs/olo-toolgate',sha,'olo')), \
+             patch.object(development,'coordinates',return_value=('olo-labs/olo',sha,'olo')), \
              patch.object(development,'run') as run, \
              patch.object(development,'api',return_value={'workflow_runs':[
                  {'head_sha':sha,'id':1,'status':'completed','conclusion':'failure'}]}):

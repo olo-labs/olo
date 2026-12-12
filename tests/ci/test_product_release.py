@@ -57,7 +57,7 @@ class ReleaseIdentityTests(unittest.TestCase):
 
 class ReleaseAllocationTests(unittest.TestCase):
     def setUp(self):
-        env = patch.dict(os.environ, GITHUB_RUN_ID='100', GITHUB_REPOSITORY='olo-labs/olo-toolgate')
+        env = patch.dict(os.environ, GITHUB_RUN_ID='100', GITHUB_REPOSITORY='olo-labs/olo')
         env.start()
         self.addCleanup(env.stop)
 
@@ -302,7 +302,7 @@ class RegistryResumeTests(unittest.TestCase):
                 return remote.get(url)
             with patch.object(pipeline, 'OUTPUT', output), patch.object(pipeline, 'maven_request', side_effect=request), \
                     patch.object(prepare, 'create_tag'), patch.dict(os.environ, MAVEN_REPOSITORY_URL='https://maven.example.test/releases',
-                    MAVEN_USERNAME='user', MAVEN_PASSWORD='fixture', GITHUB_REPOSITORY='olo-labs/olo-toolgate'):
+                    MAVEN_USERNAME='user', MAVEN_PASSWORD='fixture', GITHUB_REPOSITORY='olo-labs/olo'):
                 pipeline.publish_maven(dict(release(), commit=PREPARED))
                 self.assertNotIn(first, writes)
                 writes.clear()
@@ -384,7 +384,7 @@ class OriginalBuildGateTests(unittest.TestCase):
     def test_reuse_requires_successful_original_platform_gates_and_reserved_run(self):
         info=dict(release(),commit=PREPARED,buildRun='200')
         producer=dict(path='.github/workflows/build-release.yml',event='workflow_dispatch',
-                      head_branch=info['branch'],head_sha=PREPARED,repository=dict(full_name='olo-labs/olo-toolgate'))
+                      head_branch=info['branch'],head_sha=PREPARED,repository=dict(full_name='olo-labs/olo'))
         names=['preflight / metadata','foundation / check','clients / public-bundle','images / verify','Collect immutable release bundle']
         names += ['clients / native ('+target+')' for target in (
             'x86_64-unknown-linux-gnu','aarch64-unknown-linux-gnu','x86_64-pc-windows-msvc',
@@ -393,7 +393,7 @@ class OriginalBuildGateTests(unittest.TestCase):
         with patch.object(pipeline,'selection',return_value=info), patch.object(prepare,'api',return_value=producer), \
                 patch.object(prepare,'pages',return_value=[dict(jobs=jobs)]), \
                 patch.object(prepare,'tag',return_value=(PREPARED,dict(commit=PREPARED,buildRun='200'))), \
-                patch.dict(os.environ,GITHUB_REPOSITORY='olo-labs/olo-toolgate'):
+                patch.dict(os.environ,GITHUB_REPOSITORY='olo-labs/olo'):
             pipeline.verify_run('200',collected=True)
             for conclusion in ('failure','skipped','cancelled',None):
                 jobs[-1]['conclusion']=conclusion

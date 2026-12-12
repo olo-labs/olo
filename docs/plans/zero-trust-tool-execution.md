@@ -1,6 +1,6 @@
 # Remaining execution-security work
 
-Status: unfinished work for [issue #230](https://github.com/olo-labs/olo-toolgate/issues/230).
+Status: unfinished work for [issue #230](https://github.com/olo-labs/olo/issues/230).
 This is a remaining-work plan, not a certification of the current runtime.
 The current [security boundary](../security/zero-trust-boundaries.md),
 [containment scope](../security/qualified-containment-matrix.md) and

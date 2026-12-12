@@ -29,21 +29,21 @@ execution, availability and recovery requirements before adopting it.
    [verification procedures](../testing/README.md).
 4. Prepare [production deployment](../deployment/production.md), external identity
    and key custody, and separate migration/runtime database roles.
-5. Validate [current-schema backup, restore and recovery](https://github.com/olo-labs/olo-toolgate/blob/main/docs/enterprise-access-control/README.md), including outage recovery and rejection of unsupported stores without conversion or deletion. Measure capacity with your workload and topology.
+5. Validate [current-schema backup, restore and recovery](https://github.com/olo-labs/olo/blob/main/docs/enterprise-access-control/README.md), including outage recovery and rejection of unsupported stores without conversion or deletion. Measure capacity with your workload and topology.
 
 ## Current limits
 
 - **Tool Host isolation:** process launch and broker checks exist, but container
-  and network isolation are unfinished. Enhancement: [#230](https://github.com/olo-labs/olo-toolgate/issues/230).
-- **Durable result retry:** The Tool Host persists result reports and retries delivery after restart. This does not replay tool execution or guarantee exactly-once downstream effects; uncertain outcomes require reviewed reconciliation. See [execution leases and evidence recovery](https://github.com/olo-labs/olo-toolgate/blob/main/docs/operations/execution-leases.md).
+  and network isolation are unfinished. Enhancement: [#230](https://github.com/olo-labs/olo/issues/230).
+- **Durable result retry:** The Tool Host persists result reports and retries delivery after restart. This does not replay tool execution or guarantee exactly-once downstream effects; uncertain outcomes require reviewed reconciliation. See [execution leases and evidence recovery](https://github.com/olo-labs/olo/blob/main/docs/operations/execution-leases.md).
 - **Offline protected effects:** unsupported; live Control authority remains
-  required. Design review: [#239](https://github.com/olo-labs/olo-toolgate/issues/239).
-- **Nested or dynamic groups:** unsupported. Enhancement: [#240](https://github.com/olo-labs/olo-toolgate/issues/240).
+  required. Design review: [#239](https://github.com/olo-labs/olo/issues/239).
+- **Nested or dynamic groups:** unsupported. Enhancement: [#240](https://github.com/olo-labs/olo/issues/240).
 - **Quickstart:** single-node evaluation software with no HA guarantee.
-  Production HA qualification: [#241](https://github.com/olo-labs/olo-toolgate/issues/241).
+  Production HA qualification: [#241](https://github.com/olo-labs/olo/issues/241).
 - **Authoring:** Java and Python implementations are available; TypeScript and .NET
-  authoring APIs remain specifications. Implementations: TypeScript [#242](https://github.com/olo-labs/olo-toolgate/issues/242)
-  and .NET [#243](https://github.com/olo-labs/olo-toolgate/issues/243).
+  authoring APIs remain specifications. Implementations: TypeScript [#242](https://github.com/olo-labs/olo/issues/242)
+  and .NET [#243](https://github.com/olo-labs/olo/issues/243).
 
 Managed endpoint OCI confinement is a different execution path.
 The Marketplace is hosted separately at [olo-labs.org](https://olo-labs.org).

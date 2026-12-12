@@ -25,7 +25,7 @@ class ArtifactHubMetadataTests(unittest.TestCase):
 
     def test_each_chart_uses_anonymous_pull_before_authenticated_metadata_publication(self):
         for chart in ('olo','olo-toolgate','olo-device'):
-            with self.subTest(chart=chart),patch.dict(os.environ,GITHUB_REPOSITORY='olo-labs/olo-toolgate',GITHUB_ACTOR='fixture',GH_TOKEN='private-fixture'),patch.object(artifacthub.subprocess,'run') as run:
+            with self.subTest(chart=chart),patch.dict(os.environ,GITHUB_REPOSITORY='olo-labs/olo',GITHUB_ACTOR='fixture',GH_TOKEN='private-fixture'),patch.object(artifacthub.subprocess,'run') as run:
                 artifacthub.publish('12345678-1234-4234-8234-123456789abc','Fixture owner','owner@example.invalid','2.0.0-beta.5',chart)
                 calls=run.call_args_list
                 self.assertEqual(calls[0].args[0][:3],['helm','pull','oci://ghcr.io/olo-labs/charts/'+chart])
@@ -42,7 +42,7 @@ class ArtifactHubMetadataTests(unittest.TestCase):
 
     def test_development_chart_is_excluded_from_public_catalog(self):
         for version in ('2.0.0-dev.123', '2.0.0-dev-branch-fix-x.123'):
-            with self.subTest(version=version), patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo-toolgate'), \
+            with self.subTest(version=version), patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo'), \
                     patch.object(artifacthub.subprocess, 'run') as run:
                 with self.assertRaisesRegex(ValueError, 'Development charts'):
                     artifacthub.publish('12345678-1234-4234-8234-123456789abc',
