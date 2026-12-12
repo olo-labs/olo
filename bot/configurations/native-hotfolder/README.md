@@ -111,7 +111,7 @@ and PowerShell at the repository root (`olo-toolgate`).
 
 ### 2. Download this bot from the selected development release
 
-Open [OLO releases](https://github.com/olo-labs/olo-toolgate/releases), open the
+Open [OLO releases](https://github.com/olo-labs/olo/releases), open the
 same development release you selected for the containers, and expand **Assets**.
 Download its `olo-profiles-<version>.json` inventory and find the entry whose
 `configuration` is **`native-hotfolder`** and `workflowId` is **`native-hotfolder`**.

@@ -160,7 +160,7 @@ and the same release downloads. Do not paste PowerShell commands into Bash.
    ```powershell
    New-Item -ItemType Directory -Force D:\git | Out-Null
    Set-Location D:\git
-   git clone https://github.com/olo-labs/olo-toolgate.git
+   git clone https://github.com/olo-labs/olo.git
    Set-Location .\olo-toolgate
    ```
 
@@ -170,7 +170,7 @@ and the same release downloads. Do not paste PowerShell commands into Bash.
 
 ### Choose one development release and download your bot
 
-1. Open [OLO releases](https://github.com/olo-labs/olo-toolgate/releases) in your
+1. Open [OLO releases](https://github.com/olo-labs/olo/releases) in your
    browser. Choose a **development prerelease** for the intended source branch.
    Open that release's own page. Do not use `/releases/latest`, which can select
    a different channel. Read its version and source branch/commit information.

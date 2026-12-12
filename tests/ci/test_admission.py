@@ -13,7 +13,7 @@ import yaml
 from tools.ci.admission import decision, trigger_message, merged_pr_title, main
 
 
-REPOSITORY = 'olo-labs/olo-toolgate'
+REPOSITORY = 'olo-labs/olo'
 MERGE_SHA = '6dd6ee460fb440615e0ca70c9468e3988c3831f6'
 RC_TITLE = 'RC: Tool SDK: MRTR requestState in the Java runtime (M0 part 6, adapter A3)'
 

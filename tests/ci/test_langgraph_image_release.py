@@ -67,7 +67,7 @@ class LangGraphImageReleaseTests(unittest.TestCase):
         remote = {'Descriptor': {'digest': 'sha256:remote'},
                   'SchemaV2Manifest': {'config': {'digest': doc['Id']}}}
         images = {'langgraph_runtime': development.IMAGES['langgraph_runtime']}
-        with patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo-toolgate', GITHUB_ACTOR='publisher',
+        with patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo', GITHUB_ACTOR='publisher',
                         GH_TOKEN='private', DOCKERHUB_NAMESPACE='ololab', DOCKERHUB_USERNAME='publisher',
                         DOCKERHUB_TOKEN='private', GITHUB_OUTPUT=''), \
                 patch.object(pipeline, 'IMAGES', images), patch.object(pipeline, 'run') as run, \

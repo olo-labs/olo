@@ -32,7 +32,7 @@ See [device controls](../control-plane/device-registry.md) and
 ## Deployments
 
 Quickstart runs the services together with SQLite by default and persistent
-local custody. It is single-node evaluation software ([#241](https://github.com/olo-labs/olo-toolgate/issues/241)). Separate Gateway and
+local custody. It is single-node evaluation software ([#241](https://github.com/olo-labs/olo/issues/241)). Separate Gateway and
 Control deployments use external PostgreSQL and separately provisioned identity,
 keys and runtime configuration. The console is served by Control.
 

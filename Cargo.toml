@@ -15,7 +15,7 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/olo-labs/olo-toolgate"
+repository = "https://github.com/olo-labs/olo"
 version = "1.0.0-dev.1"
 
 [workspace.dependencies]

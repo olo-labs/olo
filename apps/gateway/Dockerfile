@@ -37,7 +37,7 @@ ARG VERSION
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="OLO ToolGate Gateway" \
       org.opencontainers.image.description="Stateless fail-closed runtime authorization gateway" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION"

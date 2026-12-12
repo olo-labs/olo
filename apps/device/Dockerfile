@@ -19,7 +19,7 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="OLO ToolGate Linux device" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0"
 # Bootstrap HTTPS from the selected release's public OS trust bundle. No tenant
 # identity, signing key or private deployment state is copied.
