@@ -102,6 +102,11 @@ JVM admission. Its runtime declaration requires `runtimeId=jvm`, `language=java`
 The image provides `/opt/java/openjdk/bin/java` and the trusted
 `/opt/toolgate/qualification.jar` from the
 [JVM image recipe](../../apps/tool-host/packaging/jvm/Containerfile).
+The pinned Jammy JRE base is patched during the worker build. The build requires
+`libc-bin`, `libc6` and `locales` at `2.35-0ubuntu3.19` or later and fails if
+repository metadata or the required packages are unavailable. Rebuild the OCI
+archive, scan its exact bytes and repeat JVM qualification before selecting its
+new digest; a package version check alone does not qualify the worker.
 Control package deployment accepts this Java 21 declaration only on a registered
 OCI host. A native-only host, another Java version or a runtime/language mismatch
 is rejected. Deployment compatibility does not establish qualified execution;

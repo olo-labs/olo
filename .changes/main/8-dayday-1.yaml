@@ -1,0 +1,24 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+schemaVersion: 1
+contributor:
+  name: dayday-1
+  github: dayday-1
+  roles: [documentation]
+changes:
+  - type: docs
+    component: Enterprise access control
+    summary: Clarify the evaluation guidance for durable result retry and current-schema recovery. The retry entry now states that the Tool Host persists result reports and retries delivery after restart without replaying execution or guaranteeing exactly-once effects, and step 5 validates current-schema backup, restore and recovery without implying a migration or conversion path.
+    impact: Readers can tell what retry and recovery behavior is actually supported, and can reject unsupported stores without attempting an unsupported upgrade.
+    audience: [operators, developers]
+    pullRequests:
+      - number: 512
+        title: 'docs: remove obsolete migration rehearsal instructions'
+        url: https://github.com/olo-labs/olo/pull/512
+    tickets:
+      - system: github
+        id: '#458'
+        url: https://github.com/olo-labs/olo/issues/458
+      - system: github
+        id: '#459'
+        url: https://github.com/olo-labs/olo/issues/459

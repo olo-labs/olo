@@ -9,6 +9,29 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 class UbuntuImageSecurityTests(unittest.TestCase):
+    def test_independent_device_base_patches_glibc_before_supervisor_install(self):
+        device = (ROOT/'apps/device/Dockerfile').read_text()
+        runtime = re.split(r'^FROM ', device, flags=re.MULTILINE)[-1]
+        self.assertIn('--only-upgrade apt libapt-pkg6.0t64 libc-bin libc6', runtime)
+        self.assertIn('for package in libc-bin libc6; do', runtime)
+        self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
+                      'ge 2.39-0ubuntu8.13 || exit 1', runtime)
+        self.assertLess(runtime.index('ge 2.39-0ubuntu8.13'), runtime.index('install -y --no-install-recommends python3'))
+        secured = (ROOT/'apps/device/secured.Dockerfile').read_text()
+        self.assertIn('FROM ${DEVICE_IMAGE}', secured)
+
+    def test_control_runtime_patches_glibc_inherited_by_quickstart(self):
+        recipe = (ROOT/'apps/control-plane/Dockerfile').read_text()
+        runtime = re.split(r'^FROM ', recipe, flags=re.MULTILINE)[-1]
+        self.assertIn('libbrotli1 libc-bin libc6 locales', runtime)
+        self.assertIn('DEBIAN_FRONTEND=noninteractive', runtime)
+        self.assertIn('for package in libc-bin libc6 locales; do', runtime)
+        self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
+                      'ge 2.39-0ubuntu8.13 || exit 1', runtime)
+        self.assertLess(runtime.index('ge 2.39-0ubuntu8.13'), runtime.index('USER 65532:65532'))
+        quickstart = (ROOT/'apps/quickstart/Dockerfile').read_text()
+        self.assertIn('FROM ${CONTROL_IMAGE}', quickstart)
+
     def test_all_independent_noble_stages_patch_apt_before_other_installs(self):
         found=[]
         for path in [*ROOT.glob('apps/**/*Dockerfile*'),*ROOT.glob('examples/**/*Dockerfile*')]:

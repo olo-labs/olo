@@ -12,7 +12,7 @@ from tools.release import line, prepare, identity
 
 SHA = 'a'*40
 BRANCH = 'release/1.x'
-REPO = 'olo-labs/olo-toolgate'
+REPO = 'olo-labs/olo'
 
 
 class ReleaseLineTests(unittest.TestCase):

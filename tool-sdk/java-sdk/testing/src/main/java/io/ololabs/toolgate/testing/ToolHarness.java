@@ -13,10 +13,18 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +73,7 @@ public final class ToolHarness implements AutoCloseable {
         this.exchanges = List.copyOf(b.exchanges);
         this.active = exchanges;
         try {
-            this.workingDirectory = Files.createTempDirectory("toolgate-harness");
+            this.workingDirectory = createWorkingDirectory();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -74,6 +82,26 @@ public final class ToolHarness implements AutoCloseable {
         this.runtime = StandaloneRuntime.startTest(loader, b.fixtures, answer, workingDirectory,
                 new PrintStream(diagnostics, true, StandardCharsets.UTF_8), b.files);
         this.core = new ProtocolCore(runtime);
+    }
+
+    /** Install owner-only permissions atomically, before any fixture or runtime state is written. */
+    static Path createWorkingDirectory() throws IOException {
+        var filesystem = FileSystems.getDefault();
+        if (filesystem.supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempDirectory("toolgate-harness",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        if (filesystem.supportedFileAttributeViews().contains("acl")) {
+            var owner = filesystem.getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty("user.name"));
+            var acl = List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build());
+            return Files.createTempDirectory("toolgate-harness", new FileAttribute<List<AclEntry>>() {
+                public String name() { return "acl:acl"; }
+                public List<AclEntry> value() { return acl; }
+            });
+        }
+        throw new IOException("The test working directory requires POSIX permissions or ACLs");
     }
 
     public static Builder builder() {

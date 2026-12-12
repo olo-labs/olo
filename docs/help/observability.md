@@ -60,6 +60,13 @@ Demonstration images and videos are in [the media guide](../media/README.md).
 
 ## Screenshots
 
+For a text-only bot, capture just the **Result** panel from a run using fictional
+input. Crop away the rest of the console and remove any identifiers or private
+text still visible in the panel. Check the final image before sharing. Describe
+the output in the alt text, for example “Result summary says repairs start Friday
+and the owner is unknown.” This is an illustrative text alternative. For a real
+capture, describe the displayed result and follow the [documentation guide](../contributors/documentation-guide.md).
+
 ### One bot run across three workflow destinations
 
 These saved cloud views show the same successful two-agent incident example from

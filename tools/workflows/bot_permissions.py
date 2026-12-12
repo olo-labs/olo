@@ -137,7 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__); parser.add_argument('--check', action='store_true'); args = parser.parse_args()
     path = ROOT/'bot/PERMISSIONS.md'; content = render()
     if args.check:
-        if not path.is_file() or path.read_text(encoding='utf-8') != content: raise SystemExit('Bot permission guide drift; regenerate tools/workflows/bot_permissions.py')
+        if not path.is_file() or path.read_text(encoding='utf-8') != content: raise SystemExit('bot/PERMISSIONS.md is out of date. Run python tools/workflows/bot_permissions.py and commit the updated guide.')
     else: path.write_text(content,encoding='utf-8',newline='\n')
     print('Bot permission/resource matrix verified' if args.check else 'Bot permission/resource matrix generated')
 

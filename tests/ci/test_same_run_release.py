@@ -80,7 +80,7 @@ class SameRunReleaseTests(unittest.TestCase):
                 patch.object(development_source,'load',return_value=dict(commit=self.source)), \
                 patch.object(development_source,'verify'), \
                 patch.object(development,'api',side_effect=[self.workflow,dict(jobs=self.jobs)]):
-            return development.same_run('olo-labs/olo-toolgate',self.source,self.controller,run_id)
+            return development.same_run('olo-labs/olo',self.source,self.controller,run_id)
 
     def test_only_this_controllers_qualified_artifacts_are_selected(self):
         self.assertEqual(set(self.select().values()),{123})

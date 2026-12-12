@@ -101,7 +101,7 @@ FROM eclipse-temurin:21-jdk-noble@sha256:70898f0f893a6b772a0f29834d8b022e3ac20b6
 ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="OLO ToolGate Control Plane" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION
@@ -113,9 +113,13 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt && \
       -e 's@https://security.ubuntu.com@https://azure.archive.ubuntu.com@g' \
       /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 update && \
-    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libbrotli1 && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --no-install-recommends \
+      --only-upgrade apt libapt-pkg6.0t64 libbrotli1 libc-bin libc6 locales && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 && \
+    for package in libc-bin libc6 locales; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 2.39-0ubuntu8.13 || exit 1; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG CLIENT_ASSETS_DIR=deploy/client-assets/empty

@@ -1,0 +1,1 @@
+Fields: ticket_id=synthetic identifier; state=one of open/closed; owner=optional fictional name.

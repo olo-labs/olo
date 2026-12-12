@@ -44,5 +44,5 @@ regex = "1.13.1"
 ryu-js = "1.0.3"
 
 [dev-dependencies]
-rsa = { version = "0.9.10", features = ["sha2"] }
-rand = "0.8.5"
+rsa.workspace = true
+rand = "0.10.0"

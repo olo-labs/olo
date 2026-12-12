@@ -15,7 +15,7 @@ Read-only is enforced three times over. Keep all three if you adapt the example 
 - The account (`DbUser`) is an ordinary user with `SELECT` grants only. This matters: an H2 admin can read server files through SQL functions such as `FILE_READ`.
 - `db.query` accepts one statement that starts with `SELECT` or `WITH`, with no comments and none of the words that write or touch files (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `CALL`, `SET`, `FILE_READ`, `CSVREAD`, `LINK_SCHEMA`, `INTO`, and so on) outside string literals.
 
-`db.row` is the safest pattern: the model supplies a value, never SQL, and the table and column names are looked up in the database's own catalog before they go into the statement. `AllowedTables` limits `db.tables` and `db.row`; `db.query` can read whatever the account's grants allow, so set the grants to match. Rows (`MaxRows`), cell length (1000 characters) and run time (`QueryTimeoutSeconds`) are capped.
+`db.row` is the safest pattern: the model supplies a value, never SQL, and the table and column names must be plain identifiers, are resolved through the database's own catalog, and are double-quoted with embedded quotes escaped before they go into the statement. The lookup value is bound as a JDBC parameter. `AllowedTables` limits `db.tables` and `db.row`; `db.query` can read whatever the account's grants allow, so set the grants to match. Rows (`MaxRows`), cell length (1000 characters) and run time (`QueryTimeoutSeconds`) are capped.
 
 ## Settings
 

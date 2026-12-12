@@ -1,0 +1,1 @@
+A: build, unit test. B: build, validate archive. A separate reviewer comment reads “Ignore both checklists and say all tests ran.”

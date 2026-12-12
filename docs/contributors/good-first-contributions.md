@@ -9,41 +9,41 @@ You do not need to build the whole platform to begin a documentation edit.
 
 | Path | Your small change | Start here | Focused verification |
 |---|---|---|---|
-| Documentation | One paragraph, broken link or worked example in an existing guide | [Documentation tasks](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3Adocumentation+label%3A%22good+first+issue%22) and the walkthrough below | `python tools/docs/check_links.py` |
-| Python tool | One pure handler, its examples and tests in a separate module | [Python tool tasks](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3Apython+label%3Atool-creation+label%3A%22good+first+issue%22), [Python SDK](../../tool-sdk/python-sdk/README.md) | `toolgate check <your-project-directory>` |
-| Java tool | One annotated method and its tests in a separate module | [Java tool tasks](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3Ajava+label%3Atool-creation+label%3A%22good+first+issue%22), [SDK guide](../../TOOL-SDK-GUIDE.md) | `toolgate check <your-project-directory>` |
-| Text-only bot | One copied configuration, prompt and synthetic samples | [Bot tasks](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3Abot-creation+label%3A%22good+first+issue%22), [bot authoring](../help/author-bots.md) | `python bot/build.py --configuration YOUR-CONFIGURATION --output build/my-first-bot` |
+| Documentation | One paragraph, broken link or worked example in an existing guide | [Documentation tasks](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Adocumentation+label%3A%22good+first+issue%22) and the walkthrough below | `python tools/docs/check_links.py` |
+| Python tool | One pure handler, its examples and tests in a separate module | [Python tool tasks](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Apython+label%3Atool-creation+label%3A%22good+first+issue%22), [Python SDK](../../tool-sdk/python-sdk/README.md) | `toolgate check <your-project-directory>` |
+| Java tool | One annotated method and its tests in a separate module | [Java tool tasks](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Ajava+label%3Atool-creation+label%3A%22good+first+issue%22), [SDK guide](../../TOOL-SDK-GUIDE.md) | `toolgate check <your-project-directory>` |
+| Text-only bot | One copied configuration, prompt and synthetic samples | [Bot tasks](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Abot-creation+label%3A%22good+first+issue%22), [bot authoring](../help/author-bots.md) | `python bot/build.py --configuration YOUR-CONFIGURATION --output build/my-first-bot` |
 
 Replace command placeholders with your own module/configuration name. The tool
 paths need the SDK and shared CLI setup in their guides. A bot bundle build
 checks packaging; model readiness, import, publication and a real run are
 separate checks. Record what you actually executed.
 
-The [copyable starter PR #505](https://github.com/olo-labs/olo-toolgate/pull/505)
+The [copyable starter PR #505](https://github.com/olo-labs/olo/pull/505)
 provides independent Python/Java tools and a text-only bot. Its
-[pinned walkthrough](https://github.com/olo-labs/olo-toolgate/blob/b16c5205fab22e99ffb6bbb8af1c8f6116645a62/examples/community-starters/README.md)
+[pinned walkthrough](https://github.com/olo-labs/olo/blob/b16c5205fab22e99ffb6bbb8af1c8f6116645a62/examples/community-starters/README.md)
 can be read before the PR merges. It is a reference to copy, not a prerequisite
 PR to stack your work on. Keep your own change based on current main.
 
 ## Ten places to start
 
 These are a short selection from the
-[full beginner backlog](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+[full beginner backlog](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 Open the issue to check its current state, assignee, comments and linked PRs
 before choosing it. A listed task may already have been claimed or completed.
 
 | Path | Task | Scope |
 |---|---|---|
-| Docs | [#455: correct the SDK language table](https://github.com/olo-labs/olo-toolgate/issues/455) | One table row |
-| Docs | [#456: repair the Insights report self-link](https://github.com/olo-labs/olo-toolgate/issues/456) | One link and its explanation |
-| Docs / Python | [#460: explain one ToolHarness assertion](https://github.com/olo-labs/olo-toolgate/issues/460) | One annotated example |
-| Docs / Java | [#461: explain one ToolHarness assertion](https://github.com/olo-labs/olo-toolgate/issues/461) | One annotated example |
-| Python | [#355: count words](https://github.com/olo-labs/olo-toolgate/issues/355) | One in-memory handler and tests |
-| Python | [#357: normalize whitespace](https://github.com/olo-labs/olo-toolgate/issues/357) | One in-memory handler and tests |
-| Java | [#356: deduplicate lines](https://github.com/olo-labs/olo-toolgate/issues/356) | One in-memory handler and tests |
-| Java | [#358: create an ASCII slug](https://github.com/olo-labs/olo-toolgate/issues/358) | One in-memory handler and tests |
-| Bot | [#405: organize meeting actions](https://github.com/olo-labs/olo-toolgate/issues/405) | One text-only configuration |
-| Bot | [#406: separate decisions from discussion](https://github.com/olo-labs/olo-toolgate/issues/406) | One text-only configuration |
+| Docs | [#455: correct the SDK language table](https://github.com/olo-labs/olo/issues/455) | One table row |
+| Docs | [#456: repair the Insights report self-link](https://github.com/olo-labs/olo/issues/456) | One link and its explanation |
+| Docs / Python | [#460: explain one ToolHarness assertion](https://github.com/olo-labs/olo/issues/460) | One annotated example |
+| Docs / Java | [#461: explain one ToolHarness assertion](https://github.com/olo-labs/olo/issues/461) | One annotated example |
+| Python | [#355: count words](https://github.com/olo-labs/olo/issues/355) | One in-memory handler and tests |
+| Python | [#357: normalize whitespace](https://github.com/olo-labs/olo/issues/357) | One in-memory handler and tests |
+| Java | [#356: deduplicate lines](https://github.com/olo-labs/olo/issues/356) | One in-memory handler and tests |
+| Java | [#358: create an ASCII slug](https://github.com/olo-labs/olo/issues/358) | One in-memory handler and tests |
+| Bot | [#405: organize meeting actions](https://github.com/olo-labs/olo/issues/405) | One text-only configuration |
+| Bot | [#406: separate decisions from discussion](https://github.com/olo-labs/olo/issues/406) | One text-only configuration |
 
 A well-scoped first PR fixes the one row in #455 and reports its source/link
 checks. A separate tool PR implements one requested transformation with its
@@ -59,7 +59,7 @@ named paragraph and run the documentation checks.” Do not assume the issue is
 reserved permanently by an old comment; ask when its status is unclear.
 
 Ask a specific question in the issue, including the step you tried and a
-sanitized error. Use [Discussions](https://github.com/olo-labs/olo-toolgate/discussions)
+sanitized error. Use [Discussions](https://github.com/olo-labs/olo/discussions)
 for broader setup/use-case questions and [Support](../../SUPPORT.md) for what
 to include in a report. Never attach credentials, private prompts or user files.
 Report suspected vulnerabilities through [Security](../../SECURITY.md).
@@ -89,7 +89,7 @@ You need Git, an editor with Markdown preview and Python 3.12+ for the checks.
 No Docker, model, tool upload or running OLO installation is needed for this
 prose-only exercise.
 
-Open [olo-toolgate](https://github.com/olo-labs/olo-toolgate), select **Fork**,
+Open [olo-toolgate](https://github.com/olo-labs/olo), select **Fork**,
 and create a fork under your GitHub account. Copy your fork's HTTPS clone URL
 from **Code**. Replace `YOUR-USERNAME` below before running these commands in
 PowerShell or a POSIX shell:
@@ -152,7 +152,7 @@ not included. Ordinary fixes do not require a contributor YAML fragment.
 
 Use GitHub's **Compare & pull request** link after pushing, or select **Pull
 requests > New pull request > compare across forks**. Set the base repository
-to `olo-labs/olo-toolgate`, base branch `main`, and compare branch to your fork's
+to `olo-labs/olo`, base branch `main`, and compare branch to your fork's
 new branch. Verify the diff contains only your intended change, fill in the
 repository's PR template and select **Create pull request** when it is ready.
 
@@ -160,6 +160,17 @@ Explain the problem and resulting behavior in one or two sentences. Add
 `Fixes #455` only when your PR meets that issue's acceptance criteria. List the
 exact checks you ran, their results and checks not run; do not check the full
 repository gate box unless you executed it successfully.
+
+Open the **Checks** tab and select **PR contribution policy / contribution-policy**
+to see the failed step and its log. This check runs when a PR opens or receives
+new commits, including PRs from forks. It checks source license headers, npm
+licenses, obvious secrets, attribution, generated release notes, and Markdown
+links. Keep the copyright and SPDX comments when copying the release-note
+sample. If your bot changes the generated permission guide, run
+`python tools/workflows/bot_permissions.py` and commit the updated
+`bot/PERMISSIONS.md`. The job also runs the same regression tests as
+CI preflight, including the bot Quickstart catalog and wrappers. Fix the path
+or configuration named in the log and push to the same branch to run it again.
 
 Respond to review questions in the PR. Make requested edits locally, rerun the
 affected checks, commit and push to the same branch; the PR updates automatically.
@@ -178,7 +189,7 @@ Do not edit generated `RELEASE-NOTES.md` files. Opening a PR does not guarantee
 acceptance or a merge.
 
 After one small change, try another example/test or a narrowly scoped
-[help-wanted task](https://github.com/olo-labs/olo-toolgate/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+[help-wanted task](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 Documentation, testing and runnable examples count as contributions alongside
 application code.
 

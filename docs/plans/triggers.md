@@ -1,6 +1,6 @@
 # Remaining trigger work
 
-Status: unfinished work for [issue #274](https://github.com/olo-labs/olo-toolgate/issues/274).
+Status: unfinished work for [issue #274](https://github.com/olo-labs/olo/issues/274).
 The [trigger architecture](../architecture/triggers.md) and
 [management guide](../control-plane/trigger-assignments.md) describe current behavior.
 

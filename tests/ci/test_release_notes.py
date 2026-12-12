@@ -226,13 +226,13 @@ class ReleaseNotesTests(unittest.TestCase):
         reviewer = dict(name='Reviewer', roles=['core-maintainer', 'reviewer'])
         change = self.document['changes'][0]
         change.update(owners=owners, pullRequests=[456, dict(number=123, title='Shared feature',
-                      url='https://github.com/olo-labs/olo-toolgate/pull/123', owners=owners,
+                      url='https://github.com/olo-labs/olo/pull/123', owners=owners,
                       contributors=owners, reviewers=[reviewer])])
         self.write('1-contributor.yaml')
         notes.generate(self.root, self.output)
         rendered = (self.output/'RELEASE-NOTES.generated.md').read_text()
         self.assertIn('(#123, #456)', rendered)
-        self.assertIn('PR [#123](https://github.com/olo-labs/olo-toolgate/pull/123): Shared feature', rendered)
+        self.assertIn('PR [#123](https://github.com/olo-labs/olo/pull/123): Shared feature', rendered)
         self.assertEqual(rendered.count('Owners: Rahul Nigam'), 2)
         self.assertIn('Anupriya Srivastava (@olo-orgs) (core contributor, reviewer)', rendered)
         self.assertIn('Reviewers: Reviewer (core maintainer, reviewer)', rendered)
@@ -275,7 +275,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 patch.object(pipeline, 'run'), patch.object(pipeline, 'verified_files', return_value=names), \
                 patch.object(pipeline, 'verify_packages'), patch.object(pipeline, 'validate_bundle'), \
                 patch('tools.release.isolated_images.collect'), \
-                patch.object(pipeline, 'IMAGES', {}), patch.dict('os.environ', GITHUB_REPOSITORY='olo-labs/olo-toolgate'):
+                patch.object(pipeline, 'IMAGES', {}), patch.dict('os.environ', GITHUB_REPOSITORY='olo-labs/olo'):
             pipeline.collect(self.root)
         assets = output/'assets'
         self.assertIn('Contributor', (assets/'RELEASE-NOTES.md').read_text())

@@ -46,6 +46,17 @@ class StarterJvmImageTests(unittest.TestCase):
         self.assertEqual(report['imageDigest'], image.verify(self.directory))
         self.assertNotEqual(report['archiveSha256'], report['imageDigest'])
 
+    def test_runtime_requires_patched_glibc_before_dropping_privileges(self):
+        recipe = (image.ROOT / image.SOURCES[0]).read_text()
+        runtime = recipe.split('FROM ${JRE_IMAGE}\n', 1)[1]
+        self.assertIn('APT::Update::Error-Mode=any', runtime)
+        self.assertIn('--only-upgrade libc-bin libc6 locales', runtime)
+        self.assertIn('for package in libc-bin libc6 locales; do', runtime)
+        self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
+                      'ge 2.35-0ubuntu3.19 || exit 1', runtime)
+        self.assertLess(runtime.index('ge 2.35-0ubuntu3.19'), runtime.index('USER 100:100'))
+        self.assertIn('rm -rf /var/lib/apt/lists/*', runtime)
+
     def test_changed_archive_is_rejected_before_exporting_a_digest(self):
         self.fixture()
         with (self.directory / image.ARCHIVE).open('ab') as stream:

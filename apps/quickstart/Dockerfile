@@ -12,8 +12,8 @@ RUN tar -xzf /tmp/distribution.tar.gz --strip-components=1 -C /src && rm /tmp/di
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 RUN --mount=type=cache,id=toolgate-registry-go-modules,target=/go/pkg/mod \
     --mount=type=cache,id=toolgate-registry-go-build,target=/root/.cache/go-build \
-    go get github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.18.7 golang.org/x/net@v0.62.0 && \
-    go build -mod=mod -trimpath -ldflags='-s -w -X github.com/distribution/distribution/v3/version.version=v3.1.2-olo.1' -o /registry ./cmd/registry && \
+    go get github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 golang.org/x/net@v0.62.0 && \
+    go build -mod=mod -trimpath -ldflags='-s -w -X github.com/distribution/distribution/v3/version.version=v3.1.2-olo.2' -o /registry ./cmd/registry && \
     mkdir -p /registry-licenses && cp LICENSE go.mod go.sum /registry-licenses/ && \
     go list -mod=mod -m -f '{{.Path}} {{.Dir}}' all > /registry-licenses/modules.txt && \
     while read -r module directory; do \
@@ -80,7 +80,7 @@ ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="OLO ToolGate Quickstart" \
       org.opencontainers.image.description="Single-node non-HA evaluation: Gateway, Control, Tool Host and console" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION

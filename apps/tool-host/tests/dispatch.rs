@@ -67,9 +67,9 @@ frame = {"kind": "RESULT", "resultType": "complete", "content": [{"type": "text"
 print(json.dumps(frame))
 "#;
 
-fn key() -> &'static rsa::RsaPrivateKey {
-    static KEY: OnceLock<rsa::RsaPrivateKey> = OnceLock::new();
-    KEY.get_or_init(|| rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap())
+fn key() -> &'static rsa::PrivateKey {
+    static KEY: OnceLock<rsa::PrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap())
 }
 
 fn scratch(label: &str) -> PathBuf {
