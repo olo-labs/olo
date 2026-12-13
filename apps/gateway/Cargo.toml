@@ -32,8 +32,8 @@ rcgen.workspace = true
 olo-toolgate-tool-host = { path = "../tool-host" }
 tower.workspace = true
 tokio-rustls.workspace = true
-rsa = { version = "0.9.10", features = ["sha2"] }
-rand = "0.8.5"
+rsa.workspace = true
+rand = "0.10.0"
 
 [[bench]]
 name = "authorization"

@@ -59,6 +59,18 @@ partial grants are automatically combined into a larger cross-product permission
 
 | Configuration | Profile / workflow ID | Entry agents | Device/tool work |
 |---|---|---|---|
+| [community-acceptance-checklist](configurations/community-acceptance-checklist/README.md) | `community-acceptance-checklist` / `community-acceptance-checklist` | `community-acceptance-checklist-agent` | Text/models only |
+| [community-checklist-comparison](configurations/community-checklist-comparison/README.md) | `community-checklist-comparison` / `community-checklist-comparison` | `community-checklist-comparison-agent` | Text/models only |
+| [community-contributor-handoff](configurations/community-contributor-handoff/README.md) | `community-contributor-handoff` / `community-contributor-handoff` | `community-contributor-handoff-agent` | Text/models only |
+| [community-data-dictionary](configurations/community-data-dictionary/README.md) | `community-data-dictionary` / `community-data-dictionary` | `community-data-dictionary-agent` | Text/models only |
+| [community-decision-notes](configurations/community-decision-notes/README.md) | `community-decision-notes` / `community-decision-notes` | `community-decision-notes-agent` | Text/models only |
+| [community-demo-observations](configurations/community-demo-observations/README.md) | `community-demo-observations` / `community-demo-observations` | `community-demo-observations-agent` | Text/models only |
+| [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
+| [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
+| [community-plain-language](configurations/community-plain-language/README.md) | `community-plain-language` / `community-plain-language` | `community-plain-language-agent` | Text/models only |
+| [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
+| [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
+| [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
 | [governed-file-processing](configurations/governed-file-processing/README.md) | `governed-file-processing` / `governed-file-processing` | `governed-file-processing-langchain-linux-agent` | File tools and watcher |
 | [hotswap-demo-a](configurations/hotswap-demo-a/README.md) | `hotswap-demo` / `hotswap-demo` | `hotswap-langchain-linux-agent` | File tools and watcher |
@@ -106,6 +118,186 @@ Use separately scoped devices/roots when bots must not share file access.
 `hotswap-demo-a` and `hotswap-demo-b` intentionally share IDs and runtime groups.
 Publishing B changes new admissions; it does not move A's files or replace human
 permissions. Existing runs retain their pinned graph and admitted ceiling.
+
+## community-acceptance-checklist
+
+[Bot instructions](configurations/community-acceptance-checklist/README.md) · [Bot definition](configurations/community-acceptance-checklist/bot.json) · [Directory grants/resources](configurations/community-acceptance-checklist/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-acceptance-checklist`.
+- Workflow service resources: `workflow-group:community-acceptance-checklist`.
+- Human agent execution resources: `agent:community-acceptance-checklist-agent`.
+- Bound Agent Groups: `community-acceptance-checklist-agents`.
+- Model inference resources: `model-group:community-acceptance-checklist-general-models`, `model-group:community-acceptance-checklist-local-ceiling`.
+- Service/capability source grants to cover: `community-acceptance-checklist-service`.
+- Declared reachable model deployments: `community-acceptance-checklist-local-lightweight → qwen3:0.6b`, `community-acceptance-checklist-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-checklist-comparison
+
+[Bot instructions](configurations/community-checklist-comparison/README.md) · [Bot definition](configurations/community-checklist-comparison/bot.json) · [Directory grants/resources](configurations/community-checklist-comparison/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-checklist-comparison`.
+- Workflow service resources: `workflow-group:community-checklist-comparison`.
+- Human agent execution resources: `agent:community-checklist-comparison-agent`.
+- Bound Agent Groups: `community-checklist-comparison-agents`.
+- Model inference resources: `model-group:community-checklist-comparison-general-models`, `model-group:community-checklist-comparison-local-ceiling`.
+- Service/capability source grants to cover: `community-checklist-comparison-service`.
+- Declared reachable model deployments: `community-checklist-comparison-local-lightweight → qwen3:0.6b`, `community-checklist-comparison-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-contributor-handoff
+
+[Bot instructions](configurations/community-contributor-handoff/README.md) · [Bot definition](configurations/community-contributor-handoff/bot.json) · [Directory grants/resources](configurations/community-contributor-handoff/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-contributor-handoff`.
+- Workflow service resources: `workflow-group:community-contributor-handoff`.
+- Human agent execution resources: `agent:community-contributor-handoff-agent`.
+- Bound Agent Groups: `community-contributor-handoff-agents`.
+- Model inference resources: `model-group:community-contributor-handoff-general-models`, `model-group:community-contributor-handoff-local-ceiling`.
+- Service/capability source grants to cover: `community-contributor-handoff-service`.
+- Declared reachable model deployments: `community-contributor-handoff-local-lightweight → qwen3:0.6b`, `community-contributor-handoff-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-data-dictionary
+
+[Bot instructions](configurations/community-data-dictionary/README.md) · [Bot definition](configurations/community-data-dictionary/bot.json) · [Directory grants/resources](configurations/community-data-dictionary/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-data-dictionary`.
+- Workflow service resources: `workflow-group:community-data-dictionary`.
+- Human agent execution resources: `agent:community-data-dictionary-agent`.
+- Bound Agent Groups: `community-data-dictionary-agents`.
+- Model inference resources: `model-group:community-data-dictionary-general-models`, `model-group:community-data-dictionary-local-ceiling`.
+- Service/capability source grants to cover: `community-data-dictionary-service`.
+- Declared reachable model deployments: `community-data-dictionary-local-lightweight → qwen3:0.6b`, `community-data-dictionary-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-decision-notes
+
+[Bot instructions](configurations/community-decision-notes/README.md) · [Bot definition](configurations/community-decision-notes/bot.json) · [Directory grants/resources](configurations/community-decision-notes/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-decision-notes`.
+- Workflow service resources: `workflow-group:community-decision-notes`.
+- Human agent execution resources: `agent:community-decision-notes-agent`.
+- Bound Agent Groups: `community-decision-notes-agents`.
+- Model inference resources: `model-group:community-decision-notes-general-models`, `model-group:community-decision-notes-local-ceiling`.
+- Service/capability source grants to cover: `community-decision-notes-service`.
+- Declared reachable model deployments: `community-decision-notes-local-lightweight → qwen3:0.6b`, `community-decision-notes-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-demo-observations
+
+[Bot instructions](configurations/community-demo-observations/README.md) · [Bot definition](configurations/community-demo-observations/bot.json) · [Directory grants/resources](configurations/community-demo-observations/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-demo-observations`.
+- Workflow service resources: `workflow-group:community-demo-observations`.
+- Human agent execution resources: `agent:community-demo-observations-agent`.
+- Bound Agent Groups: `community-demo-observations-agents`.
+- Model inference resources: `model-group:community-demo-observations-general-models`, `model-group:community-demo-observations-local-ceiling`.
+- Service/capability source grants to cover: `community-demo-observations-service`.
+- Declared reachable model deployments: `community-demo-observations-local-lightweight → qwen3:0.6b`, `community-demo-observations-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-glossary-draft
+
+[Bot instructions](configurations/community-glossary-draft/README.md) · [Bot definition](configurations/community-glossary-draft/bot.json) · [Directory grants/resources](configurations/community-glossary-draft/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-glossary-draft`.
+- Workflow service resources: `workflow-group:community-glossary-draft`.
+- Human agent execution resources: `agent:community-glossary-draft-agent`.
+- Bound Agent Groups: `community-glossary-draft-agents`.
+- Model inference resources: `model-group:community-glossary-draft-general-models`, `model-group:community-glossary-draft-local-ceiling`.
+- Service/capability source grants to cover: `community-glossary-draft-service`.
+- Declared reachable model deployments: `community-glossary-draft-local-lightweight → qwen3:0.6b`, `community-glossary-draft-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-meeting-actions
+
+[Bot instructions](configurations/community-meeting-actions/README.md) · [Bot definition](configurations/community-meeting-actions/bot.json) · [Directory grants/resources](configurations/community-meeting-actions/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-meeting-actions`.
+- Workflow service resources: `workflow-group:community-meeting-actions`.
+- Human agent execution resources: `agent:community-meeting-actions-agent`.
+- Bound Agent Groups: `community-meeting-actions-agents`.
+- Model inference resources: `model-group:community-meeting-actions-general-models`, `model-group:community-meeting-actions-local-ceiling`.
+- Service/capability source grants to cover: `community-meeting-actions-service`.
+- Declared reachable model deployments: `community-meeting-actions-local-lightweight → qwen3:0.6b`, `community-meeting-actions-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-plain-language
+
+[Bot instructions](configurations/community-plain-language/README.md) · [Bot definition](configurations/community-plain-language/bot.json) · [Directory grants/resources](configurations/community-plain-language/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-plain-language`.
+- Workflow service resources: `workflow-group:community-plain-language`.
+- Human agent execution resources: `agent:community-plain-language-agent`.
+- Bound Agent Groups: `community-plain-language-agents`.
+- Model inference resources: `model-group:community-plain-language-general-models`, `model-group:community-plain-language-local-ceiling`.
+- Service/capability source grants to cover: `community-plain-language-service`.
+- Declared reachable model deployments: `community-plain-language-local-lightweight → qwen3:0.6b`, `community-plain-language-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-question-routing
+
+[Bot instructions](configurations/community-question-routing/README.md) · [Bot definition](configurations/community-question-routing/bot.json) · [Directory grants/resources](configurations/community-question-routing/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-question-routing`.
+- Workflow service resources: `workflow-group:community-question-routing`.
+- Human agent execution resources: `agent:community-question-routing-agent`.
+- Bound Agent Groups: `community-question-routing-agents`.
+- Model inference resources: `model-group:community-question-routing-general-models`, `model-group:community-question-routing-local-ceiling`.
+- Service/capability source grants to cover: `community-question-routing-service`.
+- Declared reachable model deployments: `community-question-routing-local-lightweight → qwen3:0.6b`, `community-question-routing-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-retrospective
+
+[Bot instructions](configurations/community-retrospective/README.md) · [Bot definition](configurations/community-retrospective/bot.json) · [Directory grants/resources](configurations/community-retrospective/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-retrospective`.
+- Workflow service resources: `workflow-group:community-retrospective`.
+- Human agent execution resources: `agent:community-retrospective-agent`.
+- Bound Agent Groups: `community-retrospective-agents`.
+- Model inference resources: `model-group:community-retrospective-general-models`, `model-group:community-retrospective-local-ceiling`.
+- Service/capability source grants to cover: `community-retrospective-service`.
+- Declared reachable model deployments: `community-retrospective-local-lightweight → qwen3:0.6b`, `community-retrospective-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-study-cards
+
+[Bot instructions](configurations/community-study-cards/README.md) · [Bot definition](configurations/community-study-cards/bot.json) · [Directory grants/resources](configurations/community-study-cards/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-study-cards`.
+- Workflow service resources: `workflow-group:community-study-cards`.
+- Human agent execution resources: `agent:community-study-cards-agent`.
+- Bound Agent Groups: `community-study-cards-agents`.
+- Model inference resources: `model-group:community-study-cards-general-models`, `model-group:community-study-cards-local-ceiling`.
+- Service/capability source grants to cover: `community-study-cards-service`.
+- Declared reachable model deployments: `community-study-cards-local-lightweight → qwen3:0.6b`, `community-study-cards-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
 
 ## device-file-processing
 

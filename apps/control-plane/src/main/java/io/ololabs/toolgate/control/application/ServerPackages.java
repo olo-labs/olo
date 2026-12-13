@@ -30,6 +30,11 @@ import java.util.function.Function;
 public final class ServerPackages {
     public static final String ACTION = "invoke";
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+    // Fixed private-network policy, not deployment endpoints. Public/metadata ranges cannot be approved.
+    @SuppressWarnings("java:S1313")
+    private static final List<NetworkRange> PRIVATE_APPROVAL_RANGES = List.of(
+        "10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","fc00::/7")
+        .stream().map(NetworkRange::parse).toList();
     private final Store store; private final Codec codec; private final EnterpriseOperations operations; private final Clock clock;
     private final Set<String> qualifiedRecoveryExecutors;
     private volatile boolean triggers;
@@ -256,8 +261,8 @@ public final class ServerPackages {
                 try {
                     var network=NetworkRange.parse(range.cidr());
                     String address=java.net.InetAddress.getByAddress(network.address()).getHostAddress();
-                    boolean privateOnly=List.of("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","fc00::/7").stream()
-                        .map(NetworkRange::parse).anyMatch(base -> network.address().length==base.address().length && network.prefix()>=base.prefix() && base.contains(address));
+                    boolean privateOnly=PRIVATE_APPROVAL_RANGES.stream()
+                        .anyMatch(base -> network.address().length==base.address().length && network.prefix()>=base.prefix() && base.contains(address));
                     if(!privateOnly)throw Failure.validation();
                 } catch (IllegalArgumentException | java.net.UnknownHostException invalid) { throw Failure.validation(); }
                 ranges.add(node(codec.json(range)));

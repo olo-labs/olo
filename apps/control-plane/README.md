@@ -16,6 +16,12 @@ new empty database or data directory. See the [database initialization guide](..
 Run `python tools/control/check.py` for module verification and
 `python tools/control/container.py` for the production-image checks.
 
+The Control runtime image patches the pinned Ubuntu 24.04 base and requires
+`libc-bin`, `libc6` and `locales` at `2.39-0ubuntu8.13` or later. Quickstart
+inherits this runtime layer. Rebuild Control and its composed images after a
+package fix, then run their image scans and container checks; validating the
+base layer alone does not qualify the composed application.
+
 The Quarkus platform owns the OpenTelemetry API, SDK and exporter versions as an
 aligned set. `gradlew.bat :control-plane:verifyOpenTelemetryAlignment` (or
 `./gradlew` on Unix) checks that boundary; do not override individual OpenTelemetry

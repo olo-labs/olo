@@ -1,0 +1,31 @@
+<!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
+# Glossary draft
+
+Draft a glossary from supplied definitions. Paste the source text in the run dialog. Read the answer in `result.summary` under Terms, Definitions, Questions.
+
+## Build and run
+
+1. Start the [local debug stack](../../../debug/profiled/README.md#real-local-model-bots-start-here) with Ollama and sign in. This manual workflow uses the local `qwen3:0.6b` model and needs no tool archive, device or trigger.
+2. To adjust the wording, edit the `systemPrompt` for `community-glossary-draft-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration:
+
+   ```sh
+   python3 bot/build.py --configuration community-glossary-draft --version 1.0.0-community.local.5 --output build/community/glossary-draft
+   ```
+
+   Use a fresh version after editing a revision you have already imported.
+3. Open the generated `olo-profiles-1.0.0-community.local.5.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in PowerShell from the repository root to configure the credential on the same debug installation:
+
+   ```powershell
+   . .\debug\profiled\python.ps1
+   $debugPython = Find-DebugPython
+   & $debugPython debug/profiled/ollama.py vault
+   ```
+
+4. Select `community-glossary-draft`. Review the exact revision, provision its packages, prepare its graphs, refresh readiness, then publish. Resolve any reported blockers. See the [run guide](../../../docs/help/run-bots.md) for the console controls and required grants.
+5. Choose **Run**, paste [the sample](sample-input.txt) and submit once:
+
+   ```text
+   Definitions: bundle = portable bot archive; revision = immutable version of bot configuration.
+   ```
+
+   Use only the two supplied meanings. Do not invent product guarantees. Run [the missing-information sample](missing-input.txt) and [the quoted-text sample](quoted-instruction-input.txt) separately. Compare the terminal results against the [review criteria](expected-review.md).

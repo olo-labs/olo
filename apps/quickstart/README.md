@@ -35,7 +35,7 @@ protected `quickstart-release` CI environment and the exact tested image.
 The optional workflow installation uses Distribution v3.1.2, built from its
 checksum-pinned official source in the Quickstart Dockerfile. Its published
 binary still carries affected dependencies. This composition builds with Go
-1.27.4 and pins go-jose/v4 4.1.6, klauspost/compress 1.18.7 and x/net 0.62.0.
+1.27.4 and pins go-jose/v4 4.1.6, klauspost/compress 1.20.2 and x/net 0.62.0.
 The source checksum, compiler image digest and module versions are explicit;
 module checksums/notices are retained under
 `/usr/share/licenses/olo-toolgate/registry/`. No vulnerability scan is disabled.

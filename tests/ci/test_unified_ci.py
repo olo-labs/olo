@@ -49,7 +49,7 @@ class SameRunReleaseTests(unittest.TestCase):
         def api(url):
             return {'jobs': self.jobs} if '/jobs?' in url else self.run
         with patch.object(development, 'api', side_effect=api):
-            return development.unified_run('olo-labs/olo-toolgate', self.sha, 123)
+            return development.unified_run('olo-labs/olo', self.sha, 123)
 
     def test_publisher_consumes_one_run_without_waiting_for_itself(self):
         self.assertEqual(self.select(), dict.fromkeys(development.WORKFLOWS, 123))
@@ -80,7 +80,7 @@ class SameRunReleaseTests(unittest.TestCase):
     def test_invalid_run_id_does_not_contact_github(self):
         with patch.object(development, 'api') as api:
             with self.assertRaises(ValueError):
-                development.unified_run('olo-labs/olo-toolgate', self.sha, '../another-run')
+                development.unified_run('olo-labs/olo', self.sha, '../another-run')
         api.assert_not_called()
 
 

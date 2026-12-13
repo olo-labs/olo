@@ -10,8 +10,8 @@ to fix one issue. For component work, continue with the
 ## Set up and choose work
 
 ```sh
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate
+git clone https://github.com/olo-labs/olo.git
+cd olo
 ```
 
 Choose the [dev container or native setup](docs/development/README.md) and follow

@@ -21,7 +21,7 @@ class ImagePublicationTests(unittest.TestCase):
             return subprocess.CompletedProcess(args,0,stdout='namespace/gateway@sha256:checked')
         prepare=Mock()
         with patch.dict(os.environ,{'DOCKERHUB_USERNAME':'publisher','DOCKERHUB_TOKEN':'fixture-token'}):
-            result=images.publish(run,'olo-labs/olo-toolgate','a'*40,'namespace',
+            result=images.publish(run,'olo-labs/olo','a'*40,'namespace',
                 {'gateway':('gateway:prepared','gateway')},'dev-run',aliases=('dev-commit',),prepare=prepare,
                 source_branch=source_branch)
         return result,calls,prepare
@@ -56,5 +56,5 @@ class ImagePublicationTests(unittest.TestCase):
             subprocess.CompletedProcess([],0)])
         with patch.dict(os.environ,{'DOCKERHUB_USERNAME':'publisher','DOCKERHUB_TOKEN':'fixture-token'}):
             with self.assertRaises(subprocess.CalledProcessError):
-                images.publish(run,'olo-labs/olo-toolgate','a'*40,'namespace',{'gateway':('local','gateway')},'dev-run')
+                images.publish(run,'olo-labs/olo','a'*40,'namespace',{'gateway':('local','gateway')},'dev-run')
         self.assertEqual(run.call_args.args,('docker','logout'))

@@ -9,6 +9,13 @@ The charts use Helm v3 application packages and OCI distribution:
 | `olo` | Control/Gateway, LangGraph workers and trigger listener; devices optional and off by default | `oci://ghcr.io/olo-labs/charts/olo` |
 | `olo-device` | Independent persistent Linux device pool | `oci://ghcr.io/olo-labs/charts/olo-device` |
 
+Artifact Hub listings:
+[OLO](https://artifacthub.io/packages/helm/olo/olo),
+[ToolGate](https://artifacthub.io/packages/helm/olo-toolgate/olo-toolgate) and
+[Device](https://artifacthub.io/packages/helm/olo-device/olo-device).
+Use the installation guide packaged with the selected chart version and prepare
+its external prerequisites before installing.
+
 These are the public alpha/beta/RC/stable release paths. Development versions
 (`-dev.<n>` and `-dev-branch-<branch>.<n>`) use `charts-dev/` instead of `charts/`
 for all three charts. Register only the public release paths in Artifact Hub.
@@ -72,8 +79,59 @@ ID, owner email or verification result. See the
 The **Publish Artifact Hub repository metadata** workflow on main accepts the
 chart name, its issued repository UUID, public owner details and an already
 published version. It verifies an anonymous chart pull before publishing the
-ownership metadata. Run it separately for each registered chart; it does not
+ownership metadata. Manual runs require the `main` branch,
+`TOOLGATE_CI_ENABLED=true` and the `production-release` environment's protections.
+They do not require an `RC:` PR title: ownership metadata publication is separate
+from release-candidate admission. Run it separately for each registered chart; it does not
 create a marketplace account, chart version or ownership approval.
+
+### Repository badges and publisher status
+
+The README's Shields.io badges use Artifact Hub's live repository endpoints.
+Each badge displays the repository name and links to its packages. Adding this
+Markdown does not request or establish any publisher or signing status:
+
+```markdown
+[![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
+```
+
+Use the corresponding repository name for `olo-toolgate` or `olo-device` in both
+URLs when embedding their badges elsewhere.
+
+| Indicator | Requirement and limit |
+|---|---|
+| Repository badge | Public registration and a working badge endpoint; links to catalog metadata. |
+| Verified Publisher | Publish the issued repository ID in the OCI `artifacthub.io` metadata artifact, then confirm Artifact Hub has applied the status. Proves repository control. |
+| Official | First obtain Verified Publisher, publish company-owned software under its Artifact Hub organization, provide a package README, and submit the upstream Official-status request. Artifact Hub maintainers decide whether to grant it; it is not a quality review. |
+| Signed | Publish a chart signature supported by Artifact Hub and document how consumers verify the signer and exact chart digest. The current ownership-metadata publisher does not sign charts. GitHub build attestations and an `artifacthub.io` artifact do not establish this badge. |
+| Security report | Artifact Hub scans the chart's declared container images with Trivy. Ratings depend on findings in those images; they do not qualify runtime authorization or deployment security. |
+
+For publisher status, follow the
+[repository requirements and Official request template](https://artifacthub.io/docs/topics/repositories/).
+Transfer company-owned registrations to the Artifact Hub organization before
+applying for Official status; the GitHub publisher name alone does not establish
+organization ownership in Artifact Hub. Registration IDs belong to the existing
+registrations and remain the inputs to the metadata workflow after a transfer.
+
+For OCI repositories, Artifact Hub currently checks whether the chart-version
+list changed before reading repository metadata. A metadata-only publication
+may therefore leave verification pending even as the displayed polling countdown
+restarts. Check the actual last-processed timestamp and status. If ownership
+metadata remains unapplied, request reprocessing from the Artifact Hub maintainers
+or confirm it is applied after the next real chart release. Preserve immutable
+release bytes and existing registrations. See the
+[OCI tracker digest calculation](https://github.com/artifacthub/hub/blob/master/internal/repo/manager.go)
+and [tracker processing order](https://github.com/artifacthub/hub/blob/master/internal/tracker/tracker.go).
+
+Chart signing requires the trust-design review described in
+[Contributing](../../CONTRIBUTING.md#design-and-implementation) before changing
+the release pipeline. The reviewed design must define signer identity, protected
+publication permissions, immutable digest selection, consumer verification and
+failure behavior. Confirm Artifact Hub detects the published signature before
+claiming its Signed status. Image vulnerability remediation requires scanning the
+replacement image digests and publishing a qualified release; changing badge text
+or disabling scanning does not resolve findings. See
+[Artifact Hub security reports](https://artifacthub.io/docs/topics/security_report/).
 
 Rancher recognizes `questions.yaml`/`app-readme.md` in its catalog workflow. Add
 the chart repository using the target Rancher version's supported OCI/Helm catalog

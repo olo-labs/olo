@@ -52,7 +52,7 @@ class ReleaseCoordinateTests(unittest.TestCase):
                                     pulled = True
                                     raise subprocess.CalledProcessError(1, args, stderr='manifest unknown')
                                 (Path(args[-1])/archive.name).write_bytes(archive.read_bytes())
-                        with patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo-toolgate',
+                        with patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo',
                                         GITHUB_ACTOR='fixture', GH_TOKEN='fixture'), \
                                 patch.object(olo_chart, 'verify'), patch.object(pipeline, 'OUTPUT', output), \
                                 patch.object(pipeline, 'run', side_effect=run), patch.object(pipeline.prepare, 'create_tag'):
@@ -84,7 +84,7 @@ class ReleaseCoordinateTests(unittest.TestCase):
                     patch('tools.release.tool_packages.validate'), patch.object(olo_chart, 'verify'), \
                     patch.object(manual.image_publication, 'publish', return_value={}), \
                     patch.object(manual, 'run', side_effect=ReachedGatewayPush) as run, \
-                    patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo-toolgate', DOCKERHUB_NAMESPACE='olo-labs'):
+                    patch.dict(os.environ, GITHUB_REPOSITORY='olo-labs/olo', DOCKERHUB_NAMESPACE='olo-labs'):
                 with self.assertRaises(ReachedGatewayPush):
                     manual.publish()
                 self.assertIn('HELM_REGISTRY=oci://ghcr.io/olo-labs/charts-dev', run.call_args.args)
@@ -100,7 +100,7 @@ class ReleaseCoordinateTests(unittest.TestCase):
                     run.assert_not_called()
 
     def test_every_container_uses_selected_public_version_in_both_registries(self):
-        environment = dict(GITHUB_REPOSITORY='olo-labs/olo-toolgate', GITHUB_ACTOR='publisher',
+        environment = dict(GITHUB_REPOSITORY='olo-labs/olo', GITHUB_ACTOR='publisher',
                            GH_TOKEN='fixture', DOCKERHUB_NAMESPACE='olo-labs',
                            DOCKERHUB_USERNAME='publisher', DOCKERHUB_TOKEN='fixture')
         for channel, expected in (('Stable', '2.0.0'), ('Beta', '2.0.0-beta.123')):

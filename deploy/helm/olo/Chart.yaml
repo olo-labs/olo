@@ -6,13 +6,13 @@ description: Cloud-neutral OLO orchestration with Control, Gateway, LangGraph an
 type: application
 version: 1.0.0-dev.1
 appVersion: "1.0.0-dev.1"
-home: https://github.com/olo-labs/olo-toolgate
+home: https://github.com/olo-labs/olo
 sources:
-- https://github.com/olo-labs/olo-toolgate
+- https://github.com/olo-labs/olo
 maintainers:
 - name: OLO Labs
   url: https://github.com/olo-labs
-icon: https://raw.githubusercontent.com/olo-labs/olo-toolgate/main/apps/admin-ui/src/assets/olo-favicon.svg
+icon: https://raw.githubusercontent.com/olo-labs/olo/main/apps/admin-ui/src/assets/olo-favicon.svg
 kubeVersion: '>=1.32.0-0'
 keywords:
 - olo
@@ -31,14 +31,14 @@ annotations:
   artifacthub.io/prerelease: "true"
   artifacthub.io/links: |
     - name: Source
-      url: https://github.com/olo-labs/olo-toolgate
+      url: https://github.com/olo-labs/olo
     - name: Support
-      url: https://github.com/olo-labs/olo-toolgate/issues
+      url: https://github.com/olo-labs/olo/issues
     - name: Deployment prerequisites
-      url: https://github.com/olo-labs/olo-toolgate/blob/main/docs/deployment/production.md
+      url: https://github.com/olo-labs/olo/blob/main/docs/deployment/production.md
   artifacthub.io/screenshots: |
     - title: Workflow model configuration
-      url: https://raw.githubusercontent.com/olo-labs/olo-toolgate/main/docs/media/olo-2026-11/console/workflow-models.jpg
+      url: https://raw.githubusercontent.com/olo-labs/olo/main/docs/media/olo-2026-11/console/workflow-models.jpg
   catalog.cattle.io/display-name: OLO Orchestration
   catalog.cattle.io/os: linux
   artifacthub.io/images: |

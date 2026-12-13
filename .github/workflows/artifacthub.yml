@@ -28,18 +28,12 @@ name: Publish Artifact Hub repository metadata
         required: true
 permissions:
   contents: read
-  pull-requests: read
 concurrency:
   group: artifacthub-repository-metadata
   cancel-in-progress: false
 jobs:
-  admission:
-    uses: ./.github/workflows/admission.yml
-    with:
-      main_only: true
   metadata:
-    needs: admission
-    if: github.ref == 'refs/heads/main' && needs.admission.outputs.allow == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TOOLGATE_CI_ENABLED == 'true'
     environment: production-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10

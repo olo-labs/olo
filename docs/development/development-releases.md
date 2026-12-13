@@ -7,7 +7,7 @@ separate [two-job release guide](how-to-release.md).
 
 ## Run a development release
 
-1. Open [Manual development release](https://github.com/olo-labs/olo-toolgate/actions/workflows/manual-development-release.yml)
+1. Open [Manual development release](https://github.com/olo-labs/olo/actions/workflows/manual-development-release.yml)
    in Actions and select **Run workflow**.
 2. Choose the repository branch containing the workflow controls under **Use workflow from**.
    Feature branches are supported; environment protection rules still apply.

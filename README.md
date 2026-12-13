@@ -1,5 +1,9 @@
 # OLO
 
+[![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
+[![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
+[![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
+
 Open-source, self-hosted orchestration and governed tool execution for AI agents.
 
 **OLO Orchestration** runs bots with configured agents, models and triggers.
@@ -9,6 +13,10 @@ and resources. The console provides authoring, access review and execution histo
 [Quickstart](#quickstart) · [Contribute](#contribute) ·
 [Documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) ·
 [Tool SDK](TOOL-SDK-GUIDE.md) · [Security](SECURITY.md)
+
+**Kubernetes:** browse the charts above and follow the
+[Helm installation and catalog guide](docs/deployment/helm-catalogs.md).
+The badges link to the catalog; they do not certify a deployment or grant runtime access.
 
 **Want to contribute?** [Start with one small change](docs/contributors/good-first-contributions.md):
 choose documentation, a Python tool, a Java tool or a text-only bot. The guide
@@ -30,8 +38,8 @@ Python 3.11 or newer. Host Java, Node and Rust are not needed to run these image
 On Windows:
 
 ```powershell
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate\deploy\docker\quickstart\dev
+git clone https://github.com/olo-labs/olo.git
+cd olo\deploy\docker\quickstart\dev
 .\start.bat
 ```
 
@@ -200,14 +208,14 @@ Contract changes start in `packages/contracts/`; regenerate bindings instead
 of editing generated models.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), find an
-[open contributor issue](https://github.com/olo-labs/olo-toolgate/issues), or
+[open contributor issue](https://github.com/olo-labs/olo/issues), or
 discuss a larger design before implementation. Unfinished work belongs in
 [docs/plans](docs/plans/README.md); current behavior belongs in its owning guide.
 
 ## Production and security status
 
 OLO is beta software. Use this branch's [version configuration](version.json)
-and matching [release artifacts](https://github.com/olo-labs/olo-toolgate/releases).
+and matching [release artifacts](https://github.com/olo-labs/olo/releases).
 Local examples, imported bundles and image builds do not certify production
 availability, containment or exactly-once effects.
 
