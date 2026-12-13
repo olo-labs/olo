@@ -1,5 +1,16 @@
 # Trust boundaries
 
+Public Helm chart release signatures establish artifact provenance, not runtime
+grants. The protected production publisher binds each qualified chart archive
+to its public OCI manifest digest and uses GitHub Actions OIDC with Cosign.
+Consumer verification pins the exact release workflow/ref, publisher commit,
+issuer, source commit and chart digest. Version tags become visible only after
+all three chart signatures verify anonymously; release finalization repeats the
+checks. Registry errors or missing/incorrect signatures fail publication.
+The publisher identity is separate from Control's effect authority and tenant
+package signing. See [chart distribution and trust](../deployment/helm-catalogs.md#repository-badges-and-publisher-status)
+and [the review](https://github.com/olo-labs/olo/issues/630).
+
 ## Current authority
 
 Control evaluates current group grants, policy obligations, identities and resource

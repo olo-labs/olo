@@ -75,6 +75,11 @@ cannot prove that a source change is backward compatible.
   Initialization runs on main; build and publication run on the release line.
 - GitHub npm, Maven and GHCR use the built-in `GITHUB_TOKEN` by default. Existing package
   access settings must grant this repository access.
+- The public chart repositories must already permit anonymous pulls. Public
+  publication signs `olo`, `olo-toolgate` and `olo-device` through the protected
+  publisher's existing `id-token: write` and `packages: write` permissions.
+  No chart signing private-key secret is required. Keep the workflow and release
+  branches protected; PR/development jobs are not production chart signers.
 - For a custom Maven repository, set environment variable `MAVEN_REPOSITORY_URL` and
   secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD`. Credentials must be explicit for custom
   repositories; the GitHub token is never used as a fallback there.
@@ -95,6 +100,18 @@ Set `DOCKERHUB_NAMESPACE` to the organization namespace, or omit it to use the D
 The same tested image archives are published to GHCR and Docker Hub with immutable version tags.
 Retries verify existing image identity and reject conflicting versions; no images are rebuilt.
 Existing development workflows remain separate and retain their own credentials/behavior.
+
+Public release `registry-publication.json` includes a mandatory `helmSignatures`
+receipt: `schemaVersion: 1`, `version`, `identity`, `issuer`, `publisherCommit`,
+`sourceCommit`, and `charts`. The `charts` object contains exactly `olo`,
+`olo-toolgate` and `olo-device`; each entry records `reference` (the immutable
+GHCR manifest reference) and `archiveSha256` (the qualified chart archive hash).
+The publisher stages and signs all three charts before exposing their version
+tags. Finalization compares the receipt to the actual public manifests and
+qualified archives and re-verifies signatures. It rejects missing receipts;
+old unsigned stores/receipts are not silently upgraded or accepted. Keep the
+receipt and signature results with the release's checksummed, attested assets.
+See [chart trust and consumer verification](../deployment/helm-catalogs.md#repository-badges-and-publisher-status).
 
 ## Prepare a new branch or increment a patch
 
