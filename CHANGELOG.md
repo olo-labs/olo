@@ -2,6 +2,12 @@
 
 ## 1.0.0-dev.1
 
+- Sign the qualified public OLO, ToolGate and Device Helm OCI manifest digests
+  with GitHub Actions OIDC. Verify exact signer/source identities before exposing
+  version tags and again before release finalization; retain the signature
+  receipt with the release assets. Live Artifact Hub badge confirmation requires
+  a signed release to be indexed.
+
 - Publish development Helm charts under `charts-dev/`, keeping alpha/beta/RC/stable
   charts under `charts/` for public catalogs. Container paths keep exact version tags.
 

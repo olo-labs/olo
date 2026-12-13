@@ -454,6 +454,9 @@ def claim_verified_bundle():
 def publish():
     info = validate_bundle()
     verify_packages(info, OUTPUT/'assets')
+    from tools.release import chart_signing
+    if info['channel'] != 'Dev':
+        chart_signing.authority(info)
     from tools.release.development import validate_maven_repository
     validate_maven_repository()
     dockerhub_namespace()
@@ -472,9 +475,16 @@ def publish():
     isolated=isolated_images.verify(OUTPUT/'isolated',info['commit'],info['version'])
     runtime_images=isolated_images.publish(OUTPUT/'isolated',info['commit'],info['version'],dockerhub_namespace())
     from tools.release.olo_chart import publish as publish_olo_chart
-    registries = dict(images=publish_images(info), dockerhub={**publish_dockerhub(info),**runtime_images}, maven=publish_maven(info), npm=publish_npm(info), helm=publish_helm(info),
-                      helmOlo=publish_olo_chart(OUTPUT/'assets'/f'olo-{info["version"]}.tgz', info['version'], run=run),
-                      helmDevice=publish_olo_chart(OUTPUT/'assets'/f'olo-device-{info["version"]}.tgz', info['version'], run=run, name='olo-device'))
+    registries = dict(images=publish_images(info), dockerhub={**publish_dockerhub(info),**runtime_images}, maven=publish_maven(info), npm=publish_npm(info))
+    if info['channel'] != 'Dev':
+        registries['helmSignatures'] = chart_signing.sign_release(info, OUTPUT/'assets')
+        registry = 'oci://ghcr.io/olo-labs/charts/'
+        for key, name in (('helm', 'olo-toolgate'), ('helmOlo', 'olo'), ('helmDevice', 'olo-device')):
+            registries[key] = registry+name+':'+info['version']
+    else:
+        registries.update(helm=publish_helm(info),
+            helmOlo=publish_olo_chart(OUTPUT/'assets'/f'olo-{info["version"]}.tgz', info['version'], run=run),
+            helmDevice=publish_olo_chart(OUTPUT/'assets'/f'olo-device-{info["version"]}.tgz', info['version'], run=run, name='olo-device'))
     runtime=dict(version=info['version'],sourceCommit=info['commit'],**isolated_images.compatibility(isolated,runtime_images))
     prepare.write_json(release/'demo3-runtime.json',runtime)
     compatibility=json.loads((release/'compatibility.json').read_text())
@@ -507,6 +517,9 @@ def finalize():
     registries = json.loads((release/'registry-publication.json').read_text())
     if registries['commit'] != info['commit'] or registries['version'] != info['version']:
         raise ValueError('Publication receipt identity mismatch')
+    if info['channel'] != 'Dev':
+        from tools.release.chart_signing import verify_release
+        verify_release(info, OUTPUT/'assets', registries.get('helmSignatures'))
     prepare.create_tag(info['tag'], info['commit'], dict(version=info['version'], buildRun=info['buildRun']))
     from tools.release.page import render as render_page
     fragments = json.loads((release/'contributors.json').read_text(encoding='utf-8'))['fragments']
