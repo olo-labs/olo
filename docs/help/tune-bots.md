@@ -239,6 +239,36 @@ A fictional comparison log for a single edit might look like this:
 For a real comparison, record the published revisions and actual outputs from the same input.
 Keep verification artifacts with the run or PR as described in the [evidence guidance](../testing/README.md#evidence).
 
+### Worksheet: compare two prompts on one paragraph
+
+Copy this fictional worksheet into private notes. Fill the **authored expectations**
+before running anything; add **observed outputs** only from real runs of the published
+revisions. Do not copy illustrative wording into the observed section. The input and
+checks follow the [interactive-summary](../../bot/configurations/interactive-summary/README.md) example.
+
+**Paragraph (fictional):** “The team agreed to replace the sensor.”
+
+| | Prompt A (baseline) | Prompt B (candidate) |
+|---|---|---|
+| Added wording | None; original `systemPrompt` | “Keep the summary to one sentence. Say when the owner or deadline is missing.” |
+
+**Authored expectations (written before any run)**
+
+- Must keep: the decision to replace the sensor.
+- Must say: the owner and deadline are unknown.
+- Must not claim: a named owner, a date, a cause or a completed replacement.
+
+**Observed outputs (fill in from real runs only)**
+
+| Prompt | Revision / run ID | Observed `summary` | Facts kept | Missing info stated | Unsupported claims | Reviewer note |
+|---|---|---|---|---|---|---|
+| A | | | yes / no | yes / no | none / list | |
+| B | | | yes / no | yes / no | none / list | |
+
+Use the four checks from [Review one generated summary](#review-one-generated-summary) as the
+human rubric. One run per prompt is an observation, not proof that either prompt is better;
+repeat the same paragraph and your wider evaluation set before keeping a change.
+
 Keep the change only if it meets your criteria without unacceptable regressions.
 If needed, reopen a known-good revision and use the supported review/readiness/
 publication lifecycle; an old revision can be blocked by current dependencies
