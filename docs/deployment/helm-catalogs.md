@@ -103,7 +103,8 @@ URLs when embedding their badges elsewhere.
 | Repository badge | Public registration and a working badge endpoint; links to catalog metadata. |
 | Verified Publisher | Publish the issued repository ID in the OCI `artifacthub.io` metadata artifact, then confirm Artifact Hub has applied the status. Proves repository control. |
 | Official | First obtain Verified Publisher, publish company-owned software under its Artifact Hub organization, provide a package README, and submit the upstream Official-status request. Artifact Hub maintainers decide whether to grant it; it is not a quality review. |
-| Signed | Publish a chart signature supported by Artifact Hub and document how consumers verify the signer and exact chart digest. The current ownership-metadata publisher does not sign charts. GitHub build attestations and an `artifacthub.io` artifact do not establish this badge. |
+| Signed | The protected public-release publisher signs all three chart manifest digests with Cosign and verifies them anonymously before exposing version tags. Confirm Artifact Hub detects the signatures for the indexed version before claiming the badge. Ownership metadata and GitHub build attestations do not establish it. |
+| CNCF | Requires accepted CNCF project status; Kubernetes compatibility, CNCF dependencies, company membership and chart annotations do not establish it. No CNCF affiliation is claimed by these charts. |
 | Security report | Artifact Hub scans the chart's declared container images with Trivy. Ratings depend on findings in those images; they do not qualify runtime authorization or deployment security. |
 
 For publisher status, follow the
@@ -123,12 +124,64 @@ release bytes and existing registrations. See the
 [OCI tracker digest calculation](https://github.com/artifacthub/hub/blob/master/internal/repo/manager.go)
 and [tracker processing order](https://github.com/artifacthub/hub/blob/master/internal/tracker/tracker.go).
 
-Chart signing requires the trust-design review described in
-[Contributing](../../CONTRIBUTING.md#design-and-implementation) before changing
-the release pipeline. The reviewed design must define signer identity, protected
-publication permissions, immutable digest selection, consumer verification and
-failure behavior. Confirm Artifact Hub detects the published signature before
-claiming its Signed status. Image vulnerability remediation requires scanning the
+The chart signing design is recorded in [review #630](https://github.com/olo-labs/olo/issues/630).
+The production `build-release.yml` publisher signs public alpha/beta/RC/stable
+versions of `olo`, `olo-toolgate` and `olo-device`. Development publication remains
+separate. Cosign 3.1.6 uses GitHub Actions OIDC and the current Sigstore bundle
+format, which Artifact Hub's OCI signature checker recognizes. There is no
+long-lived chart signing key and no new signing secret to configure.
+
+The publisher first rejects conflicting existing versions. It stages new charts
+under non-SemVer `candidate-<archive-sha256>` tags in the existing public package
+repositories, using Helm OCI config/content media types. It anonymously resolves
+each staged manifest, computes its digest and compares its chart content layer
+against the qualified release archive. Only that immutable manifest digest is
+signed. All three signatures must verify before the version tags are exposed,
+so the tracker cannot index a newly published version before signing. Candidate
+tags are retained and do not enter Artifact Hub's SemVer version inventory.
+This requires the existing package repositories to be publicly readable and
+the release publisher to be the serialized writer of their version tags.
+
+Verification requires the exact `build-release.yml` workflow/ref, GitHub Actions
+issuer, publisher commit and signed `sourceCommit` annotation. Finalization
+resolves all version tags again, checks the signature receipt, and repeats
+anonymous signature verification before creating the release tag or publishing
+the GitHub release. Wrong bytes, identity, source or digest, private artifacts,
+registry errors and missing signatures fail publication. There is no automatic
+retry inside the signer. An explicitly rerun workflow may sign the same verified
+digest again; existing version tags with different manifests are refused.
+Temporary registry credentials are removed on success or failure. Development
+charts and old releases are not converted or rewritten.
+
+Consumer verification uses an explicitly trusted release branch and publisher
+commit, not values copied from an arbitrary untrusted receipt:
+
+```sh
+cosign verify \
+  --certificate-identity "https://github.com/olo-labs/olo/.github/workflows/build-release.yml@refs/heads/release/2.x" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-sha "$EXPECTED_PUBLISHER_COMMIT" \
+  --certificate-github-workflow-trigger workflow_dispatch \
+  -a "sourceCommit=$EXPECTED_SOURCE_COMMIT" \
+  "ghcr.io/olo-labs/charts/olo@$EXPECTED_MANIFEST_DIGEST"
+```
+
+Use the exact case of the publishing repository/workflow identity and the actual
+release branch. Substitute `olo-toolgate` or `olo-device` and its own manifest
+digest to verify the other charts. Verify the release provenance/checksum subject
+and chart archive as described in the release guide before trusting a receipt.
+The Signed indicator is signature discovery, not deployment qualification or a
+substitute for consumer cryptographic verification. A previously indexed unsigned
+version may retain its status; use the next genuine qualified release and confirm
+the live badge. Local tests do not exercise protected GitHub OIDC publication.
+
+CNCF project acceptance is separate from chart publication. The usual entry path
+is a [Sandbox application](https://contribute.cncf.io/projects/submit-project/),
+followed by CNCF review and acceptance. Do not add a CNCF badge while that status
+is unestablished. Track the remaining evidence and owner approvals in the
+[application readiness plan](../plans/cncf-application.md).
+
+Image vulnerability remediation requires scanning the
 replacement image digests and publishing a qualified release; changing badge text
 or disabling scanning does not resolve findings. See
 [Artifact Hub security reports](https://artifacthub.io/docs/topics/security_report/).

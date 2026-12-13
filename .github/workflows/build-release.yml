@@ -230,6 +230,20 @@ jobs:
         printf '%s  helm.tar.gz\n' "$expected" | sha256sum --check
         tar -xzf helm.tar.gz
         sudo install linux-amd64/helm /usr/local/bin/helm
+    - name: Install pinned chart signing tooling
+      uses: sigstore/cosign-installer@ba7bc0a3fef59531c69a25acd34668d6d3fe6f22
+      with:
+        cosign-release: v3.1.6
+    - name: Install checksum-verified ORAS for signed chart promotion
+      run: |
+        curl --fail --location --proto '=https' -O https://github.com/oras-project/oras/releases/download/v1.2.2/oras_1.2.2_linux_amd64.tar.gz
+        curl --fail --location --proto '=https' -O https://github.com/oras-project/oras/releases/download/v1.2.2/oras_1.2.2_checksums.txt
+        awk '$2 == "oras_1.2.2_linux_amd64.tar.gz" {print}' oras_1.2.2_checksums.txt > oras.sha256
+        test -s oras.sha256
+        sha256sum --check oras.sha256
+        mkdir oras-bin
+        tar -xzf oras_1.2.2_linux_amd64.tar.gz -C oras-bin
+        sudo install oras-bin/oras /usr/local/bin/oras
     - name: Validate original build evidence and resume registry publication
       id: registries
       env:
