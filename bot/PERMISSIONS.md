@@ -60,6 +60,7 @@ partial grants are automatically combined into a larger cross-product permission
 | Configuration | Profile / workflow ID | Entry agents | Device/tool work |
 |---|---|---|---|
 | [community-acceptance-checklist](configurations/community-acceptance-checklist/README.md) | `community-acceptance-checklist` / `community-acceptance-checklist` | `community-acceptance-checklist-agent` | Text/models only |
+| [community-before-after-notes](configurations/community-before-after-notes/README.md) | `community-before-after-notes` / `community-before-after-notes` | `community-before-after-notes-agent` | Text/models only |
 | [community-checklist-comparison](configurations/community-checklist-comparison/README.md) | `community-checklist-comparison` / `community-checklist-comparison` | `community-checklist-comparison-agent` | Text/models only |
 | [community-completion-note](configurations/community-completion-note/README.md) | `community-completion-note` / `community-completion-note` | `community-completion-note-agent` | Text/models only |
 | [community-contributor-handoff](configurations/community-contributor-handoff/README.md) | `community-contributor-handoff` / `community-contributor-handoff` | `community-contributor-handoff-agent` | Text/models only |
@@ -136,6 +137,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-acceptance-checklist-general-models`, `model-group:community-acceptance-checklist-local-ceiling`.
 - Service/capability source grants to cover: `community-acceptance-checklist-service`.
 - Declared reachable model deployments: `community-acceptance-checklist-local-lightweight → qwen3:0.6b`, `community-acceptance-checklist-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-before-after-notes
+
+[Bot instructions](configurations/community-before-after-notes/README.md) · [Bot definition](configurations/community-before-after-notes/bot.json) · [Directory grants/resources](configurations/community-before-after-notes/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-before-after-notes`.
+- Workflow service resources: `workflow-group:community-before-after-notes`.
+- Human agent execution resources: `agent:community-before-after-notes-agent`.
+- Bound Agent Groups: `community-before-after-notes-agents`.
+- Model inference resources: `model-group:community-before-after-notes-general-models`, `model-group:community-before-after-notes-local-ceiling`.
+- Service/capability source grants to cover: `community-before-after-notes-service`.
+- Declared reachable model deployments: `community-before-after-notes-local-lightweight → qwen3:0.6b`, `community-before-after-notes-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
