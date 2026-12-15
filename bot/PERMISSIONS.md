@@ -70,6 +70,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
 | [community-plain-language](configurations/community-plain-language/README.md) | `community-plain-language` / `community-plain-language` | `community-plain-language-agent` | Text/models only |
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
+| [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
 | [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
@@ -281,6 +282,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-question-routing-general-models`, `model-group:community-question-routing-local-ceiling`.
 - Service/capability source grants to cover: `community-question-routing-service`.
 - Declared reachable model deployments: `community-question-routing-local-lightweight → qwen3:0.6b`, `community-question-routing-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-reply-outline
+
+[Bot instructions](configurations/community-reply-outline/README.md) · [Bot definition](configurations/community-reply-outline/bot.json) · [Directory grants/resources](configurations/community-reply-outline/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-reply-outline`.
+- Workflow service resources: `workflow-group:community-reply-outline`.
+- Human agent execution resources: `agent:community-reply-outline-agent`.
+- Bound Agent Groups: `community-reply-outline-agents`.
+- Model inference resources: `model-group:community-reply-outline-general-models`, `model-group:community-reply-outline-local-ceiling`.
+- Service/capability source grants to cover: `community-reply-outline-service`.
+- Declared reachable model deployments: `community-reply-outline-local-lightweight → qwen3:0.6b`, `community-reply-outline-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
