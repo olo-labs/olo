@@ -71,6 +71,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-plain-language](configurations/community-plain-language/README.md) | `community-plain-language` / `community-plain-language` | `community-plain-language-agent` | Text/models only |
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
+| [community-status-message](configurations/community-status-message/README.md) | `community-status-message` / `community-status-message` | `community-status-message-agent` | Text/models only |
 | [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
 | [governed-file-processing](configurations/governed-file-processing/README.md) | `governed-file-processing` / `governed-file-processing` | `governed-file-processing-langchain-linux-agent` | File tools and watcher |
@@ -296,6 +297,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-retrospective-general-models`, `model-group:community-retrospective-local-ceiling`.
 - Service/capability source grants to cover: `community-retrospective-service`.
 - Declared reachable model deployments: `community-retrospective-local-lightweight → qwen3:0.6b`, `community-retrospective-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-status-message
+
+[Bot instructions](configurations/community-status-message/README.md) · [Bot definition](configurations/community-status-message/bot.json) · [Directory grants/resources](configurations/community-status-message/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-status-message`.
+- Workflow service resources: `workflow-group:community-status-message`.
+- Human agent execution resources: `agent:community-status-message-agent`.
+- Bound Agent Groups: `community-status-message-agents`.
+- Model inference resources: `model-group:community-status-message-general-models`, `model-group:community-status-message-local-ceiling`.
+- Service/capability source grants to cover: `community-status-message-service`.
+- Declared reachable model deployments: `community-status-message-local-lightweight → qwen3:0.6b`, `community-status-message-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
