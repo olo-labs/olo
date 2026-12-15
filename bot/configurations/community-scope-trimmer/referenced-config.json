@@ -1,0 +1,125 @@
+{
+  "formatVersion": 2,
+  "tenantId": "destination",
+  "revision": 0,
+  "agents": [
+    {
+      "id": "community-scope-trimmer-agent",
+      "name": "Scope trimmer agent",
+      "enabled": true,
+      "revision": 1,
+      "ownerUserId": "admin"
+    }
+  ],
+  "agentGroups": [
+    {
+      "id": "community-scope-trimmer-agents",
+      "name": "Scope trimmer agents",
+      "enabled": true,
+      "revision": 1,
+      "agentIds": [
+        "community-scope-trimmer-agent"
+      ],
+      "roleIds": [
+        "community-scope-trimmer-service"
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "enabled": true,
+      "id": "community-scope-trimmer-service",
+      "managementRules": [],
+      "name": "Scope trimmer service",
+      "portalRole": "BASIC",
+      "revision": 1,
+      "roleType": "ACTOR_SERVICE"
+    }
+  ],
+  "grants": [
+    {
+      "enabled": true,
+      "id": "community-scope-trimmer-service",
+      "name": "Scope trimmer authority",
+      "purpose": "SERVICE",
+      "revision": 1,
+      "scope": {
+        "actions": [
+          "workflow.execute",
+          "model.infer"
+        ],
+        "allActions": false,
+        "conditions": {
+          "devicePosture": [],
+          "expiresAtUnixMs": 0,
+          "highRisk": false,
+          "hoursUtc": [],
+          "networkCidrs": [],
+          "notBeforeUnixMs": 0,
+          "regions": [],
+          "requireOnline": false
+        },
+        "deviceGroups": {
+          "all": true,
+          "ids": []
+        },
+        "resources": [
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "workflow-group:community-scope-trimmer"
+          },
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "model-group:community-scope-trimmer-local-ceiling"
+          },
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "model-group:community-scope-trimmer-general-models"
+          }
+        ],
+        "toolGroups": {
+          "all": true,
+          "ids": []
+        }
+      },
+      "sourceId": "community-scope-trimmer-service",
+      "sourceType": "ROLE"
+    }
+  ],
+  "tools": [],
+  "toolGroups": [
+    {
+      "enabled": true,
+      "id": "default-tools",
+      "name": "Default tool group",
+      "revision": 15,
+      "toolIds": []
+    }
+  ],
+  "deviceGroups": [
+    {
+      "deviceIds": [],
+      "enabled": true,
+      "id": "default-devices",
+      "name": "Default device group",
+      "revision": 2
+    }
+  ],
+  "bindings": [],
+  "policies": [],
+  "extractors": [],
+  "teams": [],
+  "devices": [],
+  "delegations": [],
+  "agentDelegations": [],
+  "workloadBindings": [],
+  "requiredIdentities": [
+    {
+      "id": "admin",
+      "teamIds": []
+    }
+  ]
+}
