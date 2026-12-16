@@ -1,0 +1,1 @@
+Findings: 10 rows, 2 missing city values. Other checks not supplied.
