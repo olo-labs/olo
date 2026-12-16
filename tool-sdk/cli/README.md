@@ -88,6 +88,8 @@ printf 'Package validation succeeded\n'
 A nonzero exit code is a failure, not a successful validation. Run these
 examples from the starter directory and use the actual package path produced
 by your build.
+To exercise the failure path, substitute a filename that does not exist, such as
+`./missing-example.olotool`. Both shell examples then report the nonzero status.
 
 ## Packing
 
