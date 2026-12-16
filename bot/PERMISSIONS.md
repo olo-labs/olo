@@ -66,6 +66,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-content-outline](configurations/community-content-outline/README.md) | `community-content-outline` / `community-content-outline` | `community-content-outline-agent` | Text/models only |
 | [community-contributor-handoff](configurations/community-contributor-handoff/README.md) | `community-contributor-handoff` / `community-contributor-handoff` | `community-contributor-handoff-agent` | Text/models only |
 | [community-csv-quality-notes](configurations/community-csv-quality-notes/README.md) | `community-csv-quality-notes` / `community-csv-quality-notes` | `community-csv-quality-notes-agent` | Text/models only |
+| [community-customer-question-summary](configurations/community-customer-question-summary/README.md) | `community-customer-question-summary` / `community-customer-question-summary` | `community-customer-question-summary-agent` | Text/models only |
 | [community-data-dictionary](configurations/community-data-dictionary/README.md) | `community-data-dictionary` / `community-data-dictionary` | `community-data-dictionary-agent` | Text/models only |
 | [community-decision-notes](configurations/community-decision-notes/README.md) | `community-decision-notes` / `community-decision-notes` | `community-decision-notes-agent` | Text/models only |
 | [community-demo-observations](configurations/community-demo-observations/README.md) | `community-demo-observations` / `community-demo-observations` | `community-demo-observations-agent` | Text/models only |
@@ -231,6 +232,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-csv-quality-notes-general-models`, `model-group:community-csv-quality-notes-local-ceiling`.
 - Service/capability source grants to cover: `community-csv-quality-notes-service`.
 - Declared reachable model deployments: `community-csv-quality-notes-local-lightweight → qwen3:0.6b`, `community-csv-quality-notes-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-customer-question-summary
+
+[Bot instructions](configurations/community-customer-question-summary/README.md) · [Bot definition](configurations/community-customer-question-summary/bot.json) · [Directory grants/resources](configurations/community-customer-question-summary/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-customer-question-summary`.
+- Workflow service resources: `workflow-group:community-customer-question-summary`.
+- Human agent execution resources: `agent:community-customer-question-summary-agent`.
+- Bound Agent Groups: `community-customer-question-summary-agents`.
+- Model inference resources: `model-group:community-customer-question-summary-general-models`, `model-group:community-customer-question-summary-local-ceiling`.
+- Service/capability source grants to cover: `community-customer-question-summary-service`.
+- Declared reachable model deployments: `community-customer-question-summary-local-lightweight → qwen3:0.6b`, `community-customer-question-summary-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
