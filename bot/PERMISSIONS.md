@@ -70,6 +70,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-data-dictionary](configurations/community-data-dictionary/README.md) | `community-data-dictionary` / `community-data-dictionary` | `community-data-dictionary-agent` | Text/models only |
 | [community-decision-notes](configurations/community-decision-notes/README.md) | `community-decision-notes` / `community-decision-notes` | `community-decision-notes-agent` | Text/models only |
 | [community-demo-observations](configurations/community-demo-observations/README.md) | `community-demo-observations` / `community-demo-observations` | `community-demo-observations-agent` | Text/models only |
+| [community-feature-brief](configurations/community-feature-brief/README.md) | `community-feature-brief` / `community-feature-brief` | `community-feature-brief-agent` | Text/models only |
 | [community-feedback-themes](configurations/community-feedback-themes/README.md) | `community-feedback-themes` / `community-feedback-themes` | `community-feedback-themes-agent` | Text/models only |
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
 | [community-incident-timeline](configurations/community-incident-timeline/README.md) | `community-incident-timeline` / `community-incident-timeline` | `community-incident-timeline-agent` | Text/models only |
@@ -292,6 +293,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-demo-observations-general-models`, `model-group:community-demo-observations-local-ceiling`.
 - Service/capability source grants to cover: `community-demo-observations-service`.
 - Declared reachable model deployments: `community-demo-observations-local-lightweight → qwen3:0.6b`, `community-demo-observations-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-feature-brief
+
+[Bot instructions](configurations/community-feature-brief/README.md) · [Bot definition](configurations/community-feature-brief/bot.json) · [Directory grants/resources](configurations/community-feature-brief/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-feature-brief`.
+- Workflow service resources: `workflow-group:community-feature-brief`.
+- Human agent execution resources: `agent:community-feature-brief-agent`.
+- Bound Agent Groups: `community-feature-brief-agents`.
+- Model inference resources: `model-group:community-feature-brief-general-models`, `model-group:community-feature-brief-local-ceiling`.
+- Service/capability source grants to cover: `community-feature-brief-service`.
+- Declared reachable model deployments: `community-feature-brief-local-lightweight → qwen3:0.6b`, `community-feature-brief-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
