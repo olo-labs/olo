@@ -60,7 +60,7 @@
     "check": "npm run build && npm test"
   },
   "dependencies": {
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "esbuild": "0.28.2",

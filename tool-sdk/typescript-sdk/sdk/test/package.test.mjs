@@ -47,7 +47,7 @@ test("theExportMapHasImportAndRequireForEveryEntry", () => {
       assert.ok(fs.existsSync(path.join(SDK, target[condition].types)), entry + " " + condition + " types");
     }
   }
-  assert.equal(manifest.dependencies.zod, "3.25.76", "zod is pinned exactly");
+  assert.equal(manifest.dependencies.zod, "4.6.7", "zod is pinned exactly");
 });
 
 test("versionsMatchTheRepository", () => {

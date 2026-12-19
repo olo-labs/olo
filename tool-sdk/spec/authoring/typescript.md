@@ -36,7 +36,7 @@ export const lookup = serverTool({
   errors: [errorDecl({ code: "ORDER_NOT_FOUND", description: "No such order" })],
   input: z.object({
     orderId: z.string().regex(/^[0-9]{6,12}$/).describe("Order number"),
-    since: z.number().int().optional().describe("Only events after this epoch second"),
+    since: z.int32().optional().describe("Only events after this epoch second"),
   }),
   output: OrderResultSchema,                                       // optional Zod schema; inferred return type otherwise
   run: async (args, ctx) => ctx.http.route("orders.get").pathVar("orderId", args.orderId)
@@ -49,7 +49,8 @@ export const lookup = serverTool({
 - `authorization: authorization({ action: "items.read", resources: ["olo://{tenant}/item/{id}"] })` declares the per-call permission and locators. Resource placeholders must name required arguments. This declaration never grants authority.
 - Client tools may declare `deviceFileAccess: deviceFileAccess()` (read) or `deviceFileAccess({ write: true })` (read/write), deriving the same permission metadata as Java and Python. Server tools reject it. Device file execution remains future runtime work.
 - Broker-only `httpAuth` vault references do not require worker `secret` declarations and do not add `CREDENTIALS_IN_SANDBOX`. Raw worker secret access remains an explicit separate declaration.
-- `input` is a Zod object schema re-exported as `z` from the SDK (pinned Zod 3.x major, so descriptor output is stable). Each property **must** call `.describe()`. The packager converts it with the SDK's own converter (never a third-party converter whose output can change); only the Zod constructs listed in the [descriptor spec](../descriptor/README.md) §5 are allowed, others fail packaging.
+- `input` is a Zod object schema re-exported as `z` from the SDK (pinned Zod 4.6.7, so descriptor output is stable). Each property **must** call `.describe()`. The packager converts it with the SDK's own converter (never a third-party converter whose output can change); only the Zod constructs listed in the [descriptor spec](../descriptor/README.md) §5 are allowed, others fail packaging.
+- Use `z.int32()` for `INT` and `z.int()` / `z.number().int()` for safe 53-bit `LONG`; `z.number()` maps to `NUMBER`. The converter accepts only the pinned Zod 4 metadata format; old Zod schemas fail validation.
 - The grouped form is `variables: { inputs: [variable({...})], globals, jwt, secrets }` with `run: (ctx) => ...`. It **must** produce the same descriptor as the equivalent `input` schema.
 - `clientTool({...})` accepts the same object plus `tiers`, and rejects `routes`, `tcp`, `secrets` and HTTP auth at type level and at packaging.
 - Declarations **must** be exported module-level constants. A declaration built in a loop, conditional or from computed values fails packaging.

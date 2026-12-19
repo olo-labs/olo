@@ -7,7 +7,7 @@ import { errorDecl, global, jwtClaim, secret, serverTool, z } from "@olo-labs/to
 const Order = z.object({
   orderId: z.string(),
   status: z.enum(["OPEN", "SHIPPED", "CANCELLED"]),
-  items: z.array(z.object({ sku: z.string(), quantity: z.number().int() })),
+  items: z.array(z.object({ sku: z.string(), quantity: z.int32() })),
 });
 
 export const lookup = serverTool({
@@ -23,7 +23,7 @@ export const lookup = serverTool({
   jwt: [jwtClaim({ name: "UserName", claim: "preferred_username" })],
   input: z.object({
     orderId: z.string().regex(/^[0-9]{6,12}$/).describe("Order number"),
-    since: z.number().int().optional().describe("Only events after this epoch second"),
+    since: z.int32().optional().describe("Only events after this epoch second"),
   }),
   output: Order,
   run: async (args, ctx) =>

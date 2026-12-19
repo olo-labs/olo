@@ -177,7 +177,7 @@ test("typedAndGroupedFormsGiveIdenticalBytes", () => {
       description: "D",
       input: z.object({
         orderId: z.string().regex(/^[0-9]+$/).describe("Order number"),
-        count: z.number().int().min(1).optional().describe("How many"),
+        count: z.int32().min(1).optional().describe("How many"),
         sort: z.enum(["ASC", "DESC"]).default("ASC").describe("Sort"),
         token: sensitive(z.string()).describe("Token"),
       }),
@@ -219,8 +219,8 @@ test("objectsAreClosedUnlessExplicitMaps", () => {
         description: "D",
         input: z.object({
           address: z.object({ street: z.string(), zip: z.string().optional() }).describe("Where"),
-          counts: z.record(z.string(), z.number().int()).describe("Counts"),
-          ids: z.array(z.number().int().safe()).describe("Ids"),
+          counts: z.record(z.string(), z.int32()).describe("Counts"),
+          ids: z.array(z.int()).describe("Ids"),
           any: z.record(z.string(), z.unknown()).describe("Anything"),
           blob: binary().describe("Bytes"),
         }),
@@ -365,9 +365,9 @@ test("zodConstructsConvertAsDescriptor5Lists", () => {
   assert.deepEqual(convert(z.string().duration()), { type: "string", format: "duration" });
   assert.deepEqual(convert(z.number()), { type: "number" });
   assert.deepEqual(convert(z.number().min(0.5).max(2)), { type: "number", minimum: 0.5, maximum: 2 });
-  assert.deepEqual(convert(z.number().int()), { type: "integer", minimum: -2147483648, maximum: 2147483647 });
-  assert.deepEqual(convert(z.number().int().min(1)), { type: "integer", minimum: 1, maximum: 2147483647 });
-  assert.deepEqual(convert(z.number().int().safe()), { type: "integer", minimum: -9007199254740991, maximum: 9007199254740991 });
+  assert.deepEqual(convert(z.int32()), { type: "integer", minimum: -2147483648, maximum: 2147483647 });
+  assert.deepEqual(convert(z.int32().min(1)), { type: "integer", minimum: 1, maximum: 2147483647 });
+  assert.deepEqual(convert(z.int()), { type: "integer", minimum: -9007199254740991, maximum: 9007199254740991 });
   assert.deepEqual(convert(z.boolean()), { type: "boolean" });
   assert.deepEqual(convert(z.enum(["B", "A"])), { type: "string", enum: ["B", "A"] });
   assert.deepEqual(convert(z.array(z.string()).min(1).max(3)), { type: "array", items: { type: "string" }, minItems: 1, maxItems: 3 });
@@ -403,5 +403,5 @@ test("disallowedZodConstructsFailNamingTheConstruct", () => {
 });
 
 test("longInputsAreSafeIntegers", () => {
-  fails(() => describe({ t: tool("a.b", { input: z.object({ v: z.number().int().max(2 ** 53).describe("V") }) }) }), "is outside -9007199254740991..9007199254740991");
+  fails(() => describe({ t: tool("a.b", { input: z.object({ v: z.int32().max(2 ** 53).describe("V") }) }) }), "is outside -9007199254740991..9007199254740991");
 });

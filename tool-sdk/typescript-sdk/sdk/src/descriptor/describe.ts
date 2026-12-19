@@ -27,7 +27,7 @@ import {
 } from "../declarations";
 import { bytes, nfc, sha256, sorted } from "./jcs";
 import { Problem, Problems } from "./problem";
-import { constraints, isZodLike, isZodObject, specOf, specSchema, valueType, zodOutput, zodProperty, type Schema, type Spec } from "./schema";
+import { constraints, isZodLike, isZodObject, specOf, specSchema, valueType, zodOutput, zodProperty, zodObjectShape, type Schema, type Spec } from "./schema";
 
 export const GENERATION = 1;
 
@@ -660,12 +660,10 @@ class Build {
       if (!isZodObject(t.input)) {
         throw new Problem(
           at,
-          isZodLike(t.input) ? "input must be a Zod 3 object schema, z.object({...})" : "input must be a Zod object schema, z.object({...})",
+          isZodLike(t.input) ? "input must be a Zod 4 object schema, z.object({...})" : "input must be a Zod object schema, z.object({...})",
         );
       }
-      const def = (t.input as unknown as { _def: Record<string, unknown> })._def;
-      if (def["unknownKeys"] === "passthrough") throw new Problem(at, "input: .passthrough() is not allowed in generation 1 (descriptor §5)");
-      const shape = (def["shape"] as () => Record<string, unknown>)();
+      const shape = zodObjectShape(t.input, "input", at);
       for (const [input, zod] of Object.entries(shape)) {
         variable(input, "input name", at);
         const p = zodProperty(zod, "input " + input, at);

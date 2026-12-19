@@ -169,20 +169,20 @@ test("everyZodPropertyCallsDescribe", async () => {
       "src/package.ts": PACKAGE,
       "src/tools.ts": `
 import { serverTool, z } from "@olo-labs/toolgate-sdk";
-export const list = serverTool({ name: "items.list", title: "T", description: "D", input: z.object({ limit: z.number().int() }), run: async () => ({}) });
+export const list = serverTool({ name: "items.list", title: "T", description: "D", input: z.object({ limit: z.int32() }), run: async () => ({}) });
 `,
     },
     "input limit needs a description",
   );
 });
 
-test("aZodMajorOtherThan3FailsPackaging", async () => {
+test("anUnpinnedZodVersionFailsPackaging", async () => {
   const dir = project({
     "src/package.ts": PACKAGE,
     "src/tools.ts": 'import { serverTool } from "@olo-labs/toolgate-sdk";\nexport const list = serverTool({ name: "items.list", title: "T", description: "D", run: async () => ({}) });\n',
     "node_modules/zod/package.json": JSON.stringify({ name: "zod", version: "4.1.0" }),
   });
-  await assert.rejects(build.prepare(dir), /resolves zod 4\.1\.0; the SDK converts Zod 3 schemas only/);
+  await assert.rejects(build.prepare(dir), /resolves zod 4\.1\.0; the SDK converts Zod 4 schemas only/);
 });
 
 test("outputSchemasAreInferredFromReturnTypes", async () => {

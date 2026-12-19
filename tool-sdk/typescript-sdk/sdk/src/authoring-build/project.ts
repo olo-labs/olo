@@ -26,10 +26,10 @@ export function readProject(directory: string): Project {
   const require = createRequire(manifestPath);
   try {
     const version = JSON.parse(fs.readFileSync(require.resolve("zod/package.json"), "utf8")).version;
-    if (version !== "3.25.76") throw new BuildError(`project resolves zod ${version}; the SDK converts Zod 3 schemas only (pinned 3.25.76)`);
+    if (version !== "4.6.7") throw new BuildError(`project resolves zod ${version}; the SDK converts Zod 4 schemas only (pinned 4.6.7)`);
   } catch (e) {
     if (e instanceof BuildError) throw e;
-    throw new BuildError("project must resolve zod@3.25.76");
+    throw new BuildError("project must resolve zod@4.6.7");
   }
   const sources: string[] = [];
   const walk = (directory: string): void => {

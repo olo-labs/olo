@@ -7,7 +7,7 @@ import { errorDecl, idempotency, reconcile, secret, serverTool, z } from "@olo-l
 const Refund = z.object({
   zeta: z.boolean(),
   état: z.string(),
-  "€amount": z.number().int().safe().min(0),
+  "€amount": z.int().min(0),
   "😀note": z.string(),
   Ａlpha: z.string(),
 });

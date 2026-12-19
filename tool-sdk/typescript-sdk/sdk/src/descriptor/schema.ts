@@ -4,11 +4,11 @@
 /**
  * Schema generation rules of descriptor §5, generation 1: the SDK's own Zod converter (only the constructs §5 lists;
  * anything else fails packaging, naming the construct) and the Spec-driven schemas of grouped inputs and globals, a
- * port of the Java processor's Schemas. Zod is read through `_def` by type name, so any copy of Zod 3 converts alike.
+ * port of the Java processor's Schemas. Only the pinned Zod 4 metadata representation is accepted.
  */
 
 import type { ValueType } from "../context";
-import { BINARY_TYPE_NAME } from "../zod";
+import { isBinarySchema } from "../zod";
 import { sorted } from "./jcs";
 import { Problem } from "./problem";
 
@@ -270,7 +270,7 @@ export function valueType(schema: Schema): ValueType {
 // Zod
 
 interface Def {
-  readonly typeName?: string;
+  readonly type?: string;
   readonly description?: string;
   readonly toolgateSensitive?: boolean;
   readonly [key: string]: unknown;
@@ -278,31 +278,63 @@ interface Def {
 
 function defOf(schema: unknown): Def | undefined {
   if (schema === null || typeof schema !== "object") return undefined;
-  const def = (schema as { _def?: unknown })._def;
-  return def !== null && typeof def === "object" ? (def as Def) : undefined;
+  const value = schema as { _zod?: { def?: Record<string, unknown> }; meta?: () => Record<string, unknown> | undefined };
+  const def = value._zod?.def;
+  if (!def || typeof def.type !== "string") return undefined;
+  const metadata = value.meta?.() ?? {};
+  const binary = isBinarySchema(schema);
+  const checks = (def.checks as Array<{ _zod?: { def?: Record<string, unknown> } }> | undefined ?? [])
+    .map(check => check._zod?.def ?? { check: "unsupported" });
+  if (def.check && !binary) checks.unshift(def);
+  const normalized = checks.flatMap((check): Record<string, unknown>[] => {
+    switch (check.check) {
+      case "min_length": return [{ kind: "min", value: check.minimum }];
+      case "max_length": return [{ kind: "max", value: check.maximum }];
+      case "length_equals": return [{ kind: "length", value: check.length }];
+      case "greater_than": return [{ kind: "min", value: check.value, inclusive: check.inclusive }];
+      case "less_than": return [{ kind: "max", value: check.value, inclusive: check.inclusive }];
+      case "number_format": {
+        if (check.format !== "safeint" && check.format !== "int32") return [{ kind: String(check.format) }];
+        const lo = check.format === "int32" ? INT_MIN : -SAFE;
+        const hi = check.format === "int32" ? INT_MAX : SAFE;
+        return [{ kind: "int" }, { kind: "min", value: lo, inclusive: true }, { kind: "max", value: hi, inclusive: true }];
+      }
+      case "string_format": return [{ ...check, kind: check.format === "starts_with" ? "startsWith" : check.format,
+        ...(check.format === "regex" ? { regex: check.pattern } : {}) }];
+      case "custom": return [{ kind: "refinement" }];
+      case "multiple_of": return [{ kind: "multipleOf" }];
+      default: return [{ kind: String(check.check) }];
+    }
+  });
+  return { ...def, description: typeof metadata.description === "string" ? metadata.description : undefined,
+    toolgateSensitive: metadata.toolgateSensitive === true, toolgateBinary: binary, checks: normalized };
 }
 
-/** Whether a value is a Zod 3 object schema. */
+/** Whether a value is a current Zod object schema. */
 export function isZodObject(schema: unknown): boolean {
-  return defOf(schema)?.typeName === "ZodObject";
+  return defOf(schema)?.type === "object";
+}
+
+/** The closed object shape; unsupported catchalls and refinements fail before conversion. */
+export function zodObjectShape(schema: unknown, what: string, at: string | undefined): Record<string, unknown> {
+  const def = defOf(schema);
+  if (def?.type !== "object") throw new Problem(at, what + " must be a Zod 4 object schema");
+  if ((def.checks as unknown[]).length) throw new Problem(at, what + ": transform, refine and preprocess is not allowed");
+  const catchall = defOf(def.catchall)?.type;
+  if (catchall === "unknown") throw new Problem(at, what + ": .passthrough() is not allowed in generation 1 (descriptor §5)");
+  if (catchall !== undefined && catchall !== "never") throw new Problem(at, what + ": .catchall() is not allowed in generation 1 (descriptor §5)");
+  return def.shape as Record<string, unknown>;
 }
 
 /** Whether a value looks like a Zod schema of any major. */
 export function isZodLike(schema: unknown): boolean {
-  return defOf(schema) !== undefined || (schema !== null && typeof schema === "object" && "_zod" in (schema as object));
+  return defOf(schema) !== undefined || (schema !== null && typeof schema === "object" && ("_zod" in schema || "_def" in schema));
 }
 
 const NOT_ALLOWED: Record<string, string> = {
-  ZodUnion: "unions",
-  ZodDiscriminatedUnion: "unions",
-  ZodIntersection: "intersections",
-  ZodNullable: "nullable",
-  ZodEffects: "transform, refine and preprocess",
-  ZodLazy: "lazy",
-  ZodAny: "any",
-  ZodUnknown: "unknown",
-  ZodBigInt: "bigint",
-  ZodDate: "z.date()",
+  union: "unions", intersection: "intersections", nullable: "nullable",
+  pipe: "transform, refine and preprocess", transform: "transform, refine and preprocess",
+  lazy: "lazy", any: "any", unknown: "unknown", bigint: "bigint", date: "z.date()",
 };
 
 /** A converted property: its schema, whether it may be absent, and its value type. */
@@ -322,19 +354,18 @@ export function zodProperty(zod: unknown, what: string, at: string | undefined):
   for (;;) {
     const def = defOf(current);
     if (def === undefined) {
-      if (current !== null && typeof current === "object" && "_zod" in (current as object)) {
-        throw new Problem(at, what + ": this schema is from Zod 4; the SDK converts Zod 3 only (import z from the SDK)");
-      }
-      throw new Problem(at, what + " is not a Zod schema");
+      throw new Problem(at, what + " must use the pinned Zod 4 schema API (import z from the SDK)");
     }
+    if ((def.checks as Array<Record<string, unknown>>).some(check => check.kind === "refinement"))
+      throw new Problem(at, what + ": transform, refine and preprocess is not allowed in generation 1 (descriptor §5)");
     if (description === undefined && typeof def.description === "string") description = def.description;
     if (def.toolgateSensitive === true) sensitive = true;
-    if (def.typeName === "ZodOptional") {
+    if (def.type === "optional") {
       optional = true;
       current = def["innerType"];
-    } else if (def.typeName === "ZodDefault") {
+    } else if (def.type === "default") {
       optional = true;
-      if (defaultValue === undefined) defaultValue = { value: (def["defaultValue"] as () => unknown)() };
+      if (defaultValue === undefined) defaultValue = { value: def["defaultValue"] };
       current = def["innerType"];
     } else {
       break;
@@ -350,7 +381,7 @@ export function zodProperty(zod: unknown, what: string, at: string | undefined):
 /** The output schema of a tool: a Zod object or record. */
 export function zodOutput(zod: unknown, at: string | undefined): Schema {
   const def = defOf(zod);
-  if (def?.typeName !== "ZodObject" && def?.typeName !== "ZodRecord") {
+  if (def?.type !== "object" && def?.type !== "record") {
     throw new Problem(at, "output must be a Zod object or record schema");
   }
   const schema = zodValue(zod, "output", at);
@@ -361,27 +392,33 @@ export function zodOutput(zod: unknown, at: string | undefined): Schema {
 
 function zodValue(zod: unknown, what: string, at: string | undefined): Schema {
   const def = defOf(zod)!;
-  const typeName = def.typeName ?? "";
+  const typeName = def.type ?? "";
   if (def["coerce"] === true) throw new Problem(at, what + ": z.coerce is not allowed in generation 1 (descriptor §5)");
+  if ((def.checks as Array<Record<string, unknown>>).some(check => check.kind === "refinement"))
+    throw new Problem(at, what + ": transform, refine and preprocess is not allowed in generation 1 (descriptor §5)");
+  if (def.toolgateBinary === true && typeName === "custom") {
+    if ((def.checks as unknown[]).length) throw new Problem(at, what + ": transform, refine and preprocess is not allowed");
+    return { type: "string", contentEncoding: "base64" };
+  }
   switch (typeName) {
-    case "ZodString":
+    case "string":
       return zodString(def, what, at);
-    case "ZodNumber":
+    case "number":
       return zodNumber(def, what, at);
-    case "ZodBoolean":
+    case "boolean":
       return { type: "boolean" };
-    case "ZodEnum": {
-      const values = def["values"] as unknown[];
+    case "enum": {
+      const values = Object.values(def["entries"] as Record<string, unknown>);
       if (!values.every((v) => typeof v === "string")) throw new Problem(at, what + ": enum values must be strings");
       return { type: "string", enum: [...(values as string[])] };
     }
-    case BINARY_TYPE_NAME:
-      return { type: "string", contentEncoding: "base64" };
-    case "ZodArray": {
-      const schema: Schema = { type: "array", items: zodNested(def["type"], what + "[]", at) };
-      const exact = def["exactLength"] as { value: number } | null;
-      const min = def["minLength"] as { value: number } | null;
-      const max = def["maxLength"] as { value: number } | null;
+    case "array": {
+      const schema: Schema = { type: "array", items: zodNested(def["element"], what + "[]", at) };
+      const checks = def.checks as Array<{ kind: string; value: number }>;
+      if (checks.some(c => !["length", "min", "max"].includes(c.kind))) throw new Problem(at, what + ": unsupported array check");
+      const exact = checks.find(c => c.kind === "length");
+      const min = checks.filter(c => c.kind === "min").sort((a,b) => b.value-a.value)[0];
+      const max = checks.filter(c => c.kind === "max").sort((a,b) => a.value-b.value)[0];
       if (exact && (min || max)) throw new Problem(at, what + ": .length() cannot be combined with .min() or .max()");
       if (exact) Object.assign(schema, { minItems: exact.value, maxItems: exact.value });
       if (min) schema["minItems"] = min.value;
@@ -389,13 +426,8 @@ function zodValue(zod: unknown, what: string, at: string | undefined): Schema {
       if (min && max && min.value > max.value) throw new Problem(at, what + ": min is greater than max");
       return schema;
     }
-    case "ZodObject": {
-      const unknownKeys = def["unknownKeys"];
-      if (unknownKeys === "passthrough") throw new Problem(at, what + ": .passthrough() is not allowed in generation 1 (descriptor §5)");
-      if (defOf(def["catchall"])?.typeName !== "ZodNever") {
-        throw new Problem(at, what + ": .catchall() is not allowed in generation 1 (descriptor §5)");
-      }
-      const shape = (def["shape"] as () => Record<string, unknown>)();
+    case "object": {
+      const shape = zodObjectShape(zod, what, at);
       const properties: Schema = {};
       const required: string[] = [];
       for (const [name, value] of Object.entries(shape)) {
@@ -405,14 +437,14 @@ function zodValue(zod: unknown, what: string, at: string | undefined): Schema {
       }
       return closed(properties, required);
     }
-    case "ZodRecord": {
+    case "record": {
       const key = defOf(def["keyType"]);
-      if (key?.typeName !== "ZodString" || (key["checks"] as unknown[]).length > 0) {
+      if (key?.type !== "string" || (key["checks"] as unknown[]).length > 0) {
         throw new Problem(at, what + ": record keys must be z.string() without checks");
       }
       const value = defOf(def["valueType"]);
       // z.record(z.string(), z.unknown()) holds any JSON value: the empty schema, as Java's Map<String, Object>.
-      const values = value?.typeName === "ZodUnknown" ? {} : zodNested(def["valueType"], what + "{}", at);
+      const values = value?.type === "unknown" ? {} : zodNested(def["valueType"], what + "{}", at);
       return { type: "object", additionalProperties: values };
     }
     default: {
@@ -428,7 +460,7 @@ function zodValue(zod: unknown, what: string, at: string | undefined): Schema {
 /** Array items and map values: no optional or default, which JSON Schema cannot say there. */
 function zodNested(zod: unknown, what: string, at: string | undefined): Schema {
   const def = defOf(zod);
-  if (def?.typeName === "ZodOptional" || def?.typeName === "ZodDefault") {
+  if (def?.type === "optional" || def?.type === "default") {
     throw new Problem(at, what + ": .optional() and .default() apply to object properties only");
   }
   return zodProperty(zod, what, at).schema;
@@ -541,7 +573,7 @@ function zodNumber(def: Def, what: string, at: string | undefined): Schema {
     if (!Number.isInteger(v)) throw new Problem(at, what + ": " + v + " is not an integer");
     if (Math.abs(v) > SAFE) throw new Problem(at, what + ": " + v + " is outside " + -SAFE + ".." + SAFE);
   }
-  // .safe() (or any bound beyond 32 bits) makes a LONG; otherwise INT, with its range materialised.
+  // Zod 4's int32 and safeint formats contribute their actual validator bounds above.
   const long = [...mins, ...maxs].some((v) => v < INT_MIN || v > INT_MAX);
   const lo = long ? -SAFE : INT_MIN;
   const hi = long ? SAFE : INT_MAX;

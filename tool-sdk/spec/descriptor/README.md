@@ -76,12 +76,14 @@ Anything else that differs is a **change**, including descriptions, enum order a
 - `$ref` and `$defs` are emitted only for recursive types, keyed by the type's simple name.
 - Value types map as in [authoring/README.md](../authoring/README.md) §7.
 
-**TypeScript (Zod) constructs allowed in generation 1.** Anything not listed fails packaging.
+**TypeScript (pinned Zod 4.6.7) constructs allowed in generation 1.** Anything not listed fails packaging.
 
 | Zod | JSON Schema |
 |---|---|
 | `z.string()` with `.min`, `.max`, `.length`, `.regex`, `.email()`, `.url()`, `.uuid()`, `.date()`, `.datetime({ offset: true })`, `.duration()` | `string` with `minLength`, `maxLength`, `pattern`, `format` |
-| `z.number()` with `.int()`, `.min`, `.max`, `.safe()` | `number`, or `integer` with `.int()` (`INT` bounds) or `.int().safe()` (`LONG` bounds) |
+| `z.number()` with `.min`, `.max` | `number` with declared bounds |
+| `z.int32()` | `integer` with `INT` bounds (optionally narrowed with `.min` / `.max`) |
+| `z.int()` or `z.number().int()` | `integer` with safe 53-bit `LONG` bounds (optionally narrowed with `.min` / `.max`) |
 | `z.boolean()` | `boolean` |
 | `z.enum([...])` | `string` with `enum` |
 | `z.object({...})` | closed object |

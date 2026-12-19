@@ -37,5 +37,5 @@ export {
 export type { UpstreamCode, PlatformCode } from "./errors";
 export { ToolResult, inputRequest } from "./context";
 export type * from "./context";
-export { z, binary, sensitive, ZodBinary } from "./zod";
-export type { InputMap, ValueTypeOf, ZodObjectLike } from "./zod";
+export { z, binary, sensitive } from "./zod";
+export type { InputMap, ValueTypeOf, ZodObjectLike, ZodBinary } from "./zod";

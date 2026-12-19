@@ -8,7 +8,7 @@ CLI starters remain tracked in [#242](https://github.com/olo-labs/olo/issues/242
 and the [remaining implementation plan](../../docs/plans/sdk-typescript.md).
 
 Use Node 22 or newer and the repository's pinned TypeScript 5.9.3, esbuild 0.28.2
-and Zod 3.25.76. From the repository root:
+and Zod 4.6.7. From the repository root:
 
 ```sh
 npm ci --ignore-scripts
@@ -62,7 +62,8 @@ The SDK tests reproduce the canonical descriptor vectors byte for byte; that
 checks descriptor conformance only. Full execution and governance conformance
 remain acceptance requirements for #242.
 
-The pinned Zod 3 version has an open
-[collection-validation advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
-Dependency qualification is incomplete; the preview remains private while the
-generation-1 schema pin and its remediation are reviewed.
+The converter accepts the pinned Zod 4 schema representation only. Use `z.int32()`
+for `INT` and `z.int()` (or `z.number().int()`) for `LONG`; `z.number()` is `NUMBER`.
+These descriptors carry the same bounds as the schemas' validators and the shared
+Java/Python contract. Zod 3 schemas are rejected, including schemas imported from
+`zod/v3`. Unsupported refinements and catchalls remain build errors.

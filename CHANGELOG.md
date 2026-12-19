@@ -2,6 +2,10 @@
 
 ## 1.0.0-dev.1
 
+- Update Vite to 8.4.4 and the TypeScript authoring SDK to patched Zod 4.6.7.
+  Accept only current Zod schemas, with explicit INT/LONG constructors and
+  unchanged canonical Java/Python descriptor vectors.
+
 - Add a private TypeScript authoring preview with declarations, static validation
   and generation-1 descriptors matching the shared vectors. Runtime execution,
   governed packaging and full SDK conformance remain tracked in #242.
