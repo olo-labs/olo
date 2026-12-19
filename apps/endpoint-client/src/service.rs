@@ -3,11 +3,14 @@
 //! Durable identity/check-in state machine. Only this protected process owns network credentials.
 use crate::{
     config::Config,
-    identity::{verify_discovery, verify_identity, DeviceKey},
+    identity::{verify_tenant_identity as verify_identity, DeviceKey},
     storage::{ProtectedStore, ServiceLease},
     transport::ControlPort,
     Failure, Result,
 };
+#[cfg(test)]
+use olo_toolgate_contracts::v2::SignedTenantDiscovery;
+use olo_toolgate_contracts::v2::TenantDiscovery;
 use olo_toolgate_contracts::*;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
@@ -15,7 +18,12 @@ use std::{sync::Arc, time::Instant};
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Journal {
-    manifest: Option<ClientDiscovery>,
+    format_version: u64,
+    revocations: crate::revocation::Stored,
+    server_url: String,
+    tenant_id: Option<String>,
+    manifest: Option<TenantDiscovery>,
+    discovery_trust: Option<crate::discovery::Trust>,
     challenge: Option<EndpointEnrollmentChallenge>,
     identity: Option<DeviceIdentity>,
     sequence: u64,
@@ -49,13 +57,16 @@ pub struct ClientService {
     /// Shared by every gateway connection on this device; the runtime installs the saved switch.
     pub(crate) power: Arc<crate::power::Power>,
     remote_job: Option<crate::remote::Job>,
+    revocations: Arc<crate::revocation::Shared>,
     remote_result: Option<RemoteToolResult>,
     adoption: Option<EndpointAdoption>,
-    builder_job: Option<crate::builder::Job>,
-    builder_result: Option<BuilderTestResult>,
     deployment: crate::deployment::State,
     execution: Option<crate::execution::Manager>,
-    tools: Option<crate::builtins::Executor>,
+    /// Client triggers (ADR 058), started with the first check-in that needs them.
+    triggers: Option<crate::triggers::Triggers>,
+    /// Control acknowledged a triggers block, so check-ins carry Trigger Sync.
+    triggers_supported: bool,
+    trigger_fleet_state: Option<(u64, bool)>,
     store: ProtectedStore,
     _lease: ServiceLease,
     key: Arc<DeviceKey>,
@@ -70,27 +81,131 @@ pub struct ClientService {
     observed: u64,
     boot_time: u64,
 }
+/// Local calls need the administrator-provisioned Gateway credential; without one the device still runs the calls
+/// Control relays and authorizes (ADR 027), so signed releases work on devices with no local Gateway settings.
+fn local_authorization(
+    config: &crate::config::Config,
+    revocations: Arc<crate::revocation::Shared>,
+) -> Result<Arc<dyn crate::execution::AuthorizationPort>> {
+    Ok(match &config.gateway {
+        Some(gateway) => Arc::new(crate::tool_gateway::HttpsGateway::new(
+            gateway,
+            config,
+            Arc::new(crate::contracts::Contracts::new()?),
+            revocations,
+        )?),
+        None => Arc::new(crate::execution::RelayOnly),
+    })
+}
+
+fn read_journal(config: &Config, store: &ProtectedStore) -> Result<Journal> {
+    let journal: Journal = match store.read("journal.json")? {
+        Some(bytes) => serde_json::from_value(
+            crate::json::strict_json(&bytes).map_err(|_| Failure::Validation)?,
+        )
+        .map_err(|_| Failure::Validation)?,
+        None => {
+            if store.read("device-key")?.is_some() {
+                return Err(Failure::Validation);
+            }
+            Journal {
+                format_version: 4,
+                server_url: crate::config::origin(&config.server_url)?,
+                tenant_id: config.tenant_id.clone(),
+                ..Journal::default()
+            }
+        }
+    };
+    if journal.format_version != 4 {
+        return Err(Failure::Validation);
+    }
+    crate::revocation::validate(journal.tenant_id.as_deref(), &journal.revocations)?;
+    if journal.server_url != crate::config::origin(&config.server_url)? {
+        return Err(Failure::TenantMismatch);
+    }
+    if config
+        .tenant_id
+        .as_ref()
+        .is_some_and(|tenant| journal.tenant_id.as_ref() != Some(tenant))
+    {
+        return Err(Failure::TenantMismatch);
+    }
+    if let Some(tenant) = &journal.tenant_id {
+        crate::contracts::Contracts::shared()?.encode("TenantUuid", tenant)?;
+        if journal
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| &manifest.tenant_id != tenant)
+        {
+            return Err(Failure::TenantMismatch);
+        }
+    } else if journal.manifest.is_some()
+        || journal.identity.is_some()
+        || journal.challenge.is_some()
+    {
+        return Err(Failure::Validation);
+    }
+    if (journal.identity.is_some() || journal.challenge.is_some())
+        && store.read("device-key")?.is_none()
+    {
+        return Err(Failure::Validation);
+    }
+    if journal.manifest.is_some() != journal.discovery_trust.is_some() {
+        return Err(Failure::Validation);
+    }
+    if let (Some(manifest), Some(trust)) = (&journal.manifest, &journal.discovery_trust) {
+        crate::contracts::Contracts::shared()?.encode("TenantDiscovery", manifest)?;
+        if trust.tenant_id != manifest.tenant_id
+            || trust.version != manifest.key_set_version
+            || trust.issued_at != manifest.issued_at_unix_ms
+            || serde_json::to_value(&trust.keys).map_err(|_| Failure::Validation)?
+                != serde_json::to_value(&manifest.discovery_keys)
+                    .map_err(|_| Failure::Validation)?
+        {
+            return Err(Failure::Validation);
+        }
+    }
+    if let Some(manifest) = &journal.manifest {
+        if crate::config::origin(&manifest.control_url)?
+            != crate::config::origin(&config.server_url)?
+        {
+            return Err(Failure::TenantMismatch);
+        }
+    }
+    Ok(journal)
+}
+pub(crate) fn validate_saved_binding(config: &Config, store: &ProtectedStore) -> Result<()> {
+    read_journal(config, store).map(|_| ())
+}
+pub(crate) fn saved_console_audience(config: &Config, origin: &str) -> Result<bool> {
+    if !config.state_directory.exists() {
+        return Ok(false);
+    }
+    let store = ProtectedStore::open(config.state_directory.clone())?;
+    Ok(read_journal(config, &store)?
+        .manifest
+        .is_some_and(|manifest| manifest.audiences.iter().any(|audience| audience == origin)))
+}
+
 impl ClientService {
     pub fn open(
         config: Config,
         store: ProtectedStore,
-        key: Arc<DeviceKey>,
-        control: Arc<dyn ControlPort>,
+        connect: impl FnOnce(Arc<DeviceKey>) -> Result<Arc<dyn ControlPort>>,
     ) -> Result<Self> {
         config.validate()?;
         let lease = store.lease()?;
-        let journal: Journal = match store.read("journal.json")? {
-            Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| Failure::Validation)?,
-            None => Journal::default(),
-        };
+        let journal = read_journal(&config, &store)?;
         let observed = crate::now().max(journal.observed_time);
-        if let Some(manifest) = &journal.manifest {
-            if crate::config::origin(&manifest.control_url)?
-                != crate::config::origin(&config.server_url)?
-            {
-                return Err(Failure::Unauthorized);
-            }
+        // Persist the initial origin anchor under the service lease before generating a key.
+        // Unsupported or foreign state above is never rewritten or adopted.
+        if store.read("journal.json")?.is_none() {
+            store.write(
+                "journal.json",
+                &serde_json::to_vec(&journal).map_err(|_| Failure::Validation)?,
+            )?;
         }
+        let key = Arc::new(DeviceKey::load_or_create(&store)?);
         if let (Some(identity), Some(manifest)) = (&journal.identity, &journal.manifest) {
             verify_identity(
                 identity,
@@ -104,6 +219,10 @@ impl ClientService {
         {
             return Err(Failure::Validation);
         }
+        let control = connect(key.clone())?;
+        if let Some(tenant) = &journal.tenant_id {
+            control.bind_tenant(tenant)?;
+        }
         let state = if journal.revoked {
             EndpointState::Revoked
         } else if journal.identity.is_some() {
@@ -113,33 +232,14 @@ impl ClientService {
         } else {
             EndpointState::Unenrolled
         };
-        let tools = if let Some(settings) = &config.tools {
-            let contracts = Arc::new(crate::contracts::Contracts::new()?);
-            Some(
-                crate::builtins::Executor::new(
-                    settings,
-                    Arc::new(crate::tool_gateway::HttpsGateway::new(
-                        settings, &config, contracts,
-                    )?),
-                )?
-                .with_packet_log(crate::diagnostics::PacketLog::open(
-                    config.state_directory.clone(),
-                )?),
-            )
-        } else {
-            None
-        };
-        let execution = if let (Some(settings), Some(tools)) = (&config.execution, &config.tools) {
-            Some(crate::execution::Manager::new(
+        let revocations =
+            crate::revocation::Shared::restore(journal.tenant_id.as_deref(), &journal.revocations)?;
+        let execution = match &config.execution {
+            Some(settings) => Some(crate::execution::Manager::new(
                 settings.clone(),
-                Arc::new(crate::tool_gateway::HttpsGateway::new(
-                    tools,
-                    &config,
-                    Arc::new(crate::contracts::Contracts::new()?),
-                )?),
-            )?)
-        } else {
-            None
+                local_authorization(&config, revocations.clone())?,
+            )?),
+            None => None,
         };
         let deployment = if let Some(settings) = &config.deployment {
             crate::deployment::State::open(&store, settings)?
@@ -151,6 +251,7 @@ impl ClientService {
             schedule_changed: Arc::new(tokio::sync::Notify::new()),
             power: crate::power::Power::volatile(),
             remote_job: None,
+            revocations,
             remote_result: None,
             adoption: match store.read("adoption.json")? {
                 Some(bytes) => {
@@ -158,11 +259,11 @@ impl ClientService {
                 }
                 None => None,
             },
-            builder_job: None,
-            builder_result: None,
             deployment,
             execution,
-            tools,
+            triggers: None,
+            triggers_supported: false,
+            trigger_fleet_state: None,
             store,
             _lease: lease,
             key,
@@ -202,25 +303,27 @@ impl ClientService {
         self.save()?;
         Ok(now)
     }
-    fn local_catalog(&self) -> Vec<BuiltinToolInfo> {
-        let mut tools = self.tools.as_ref().map(|e| e.catalog()).unwrap_or_default();
-        if let Some(manager) = &self.execution {
-            tools.extend(manager.catalog());
-        }
+    fn local_catalog(&self) -> Vec<LocalToolInfo> {
+        let mut tools = self
+            .execution
+            .as_ref()
+            .map(|m| m.catalog())
+            .unwrap_or_default();
         tools.retain(|tool| tool.enabled);
         tools.sort_by(|a, b| a.tool_id.cmp(&b.tool_id));
         tools.dedup_by(|a, b| a.tool_id == b.tool_id);
         tools
     }
-    pub async fn tool_catalog(&self, agent: Option<&str>) -> Result<Vec<BuiltinToolInfo>> {
+    pub async fn tool_catalog(&self, agent: Option<&str>) -> Result<Vec<LocalToolInfo>> {
         if !self.health().ready {
             return Err(Failure::Unavailable);
         }
-        let settings = self.config.tools.as_ref().ok_or(Failure::Unavailable)?;
+        let settings = self.config.gateway.as_ref().ok_or(Failure::Unavailable)?;
         let gateway = crate::tool_gateway::HttpsGateway::new(
             settings,
             &self.config,
             Arc::new(crate::contracts::Contracts::new()?),
+            self.revocations.clone(),
         )?;
         let visible = gateway.catalog(agent).await?;
         let installed = self.local_catalog();
@@ -232,7 +335,7 @@ impl ClientService {
     }
     pub async fn execute_tool(
         &mut self,
-        invocation: BuiltinInvocation,
+        invocation: LocalToolCall,
     ) -> Result<std::collections::BTreeMap<String, serde_json::Value>> {
         if self.remote_job.is_some() {
             return Err(Failure::Conflict);
@@ -248,7 +351,7 @@ impl ClientService {
             .ok_or(Failure::Unauthorized)?;
         if self
             .config
-            .tools
+            .gateway
             .as_ref()
             .is_none_or(|s| s.device_id != identity.device_id)
         {
@@ -263,17 +366,40 @@ impl ClientService {
         if valid_until < now.saturating_add(20000) {
             return Err(Failure::Expired);
         }
-        self.tools
+        // Local callers reach only signed managed registrations, through the same execution path as remote tasks.
+        let input = LocalToolInput {
+            protocol_version: 1,
+            request_id: crate::identity::nonce()?,
+            tool_id: invocation.tool_id,
+            arguments: invocation.arguments,
+        };
+        Ok(self
+            .execution
             .as_mut()
             .ok_or(Failure::Unsupported)?
-            .execute(invocation, valid_until)
-            .await
+            .invoke(input, valid_until)
+            .await?
+            .output)
     }
     fn save(&self) -> Result<()> {
-        self.store.write(
+        let result = self.store.write(
             "journal.json",
             &serde_json::to_vec(&self.journal).map_err(|_| Failure::Validation)?,
-        )
+        );
+        if result.is_err() {
+            self.revocations.fail();
+        }
+        result
+    }
+    async fn refresh_kills(&mut self, identity: &DeviceIdentity) -> Result<()> {
+        let trust = self.control.kill_keys(identity.clone()).await?;
+        let push = self.control.kill_state(identity.clone()).await?;
+        let prepared = self.revocations.prepare(&identity.tenant_id, trust, push)?;
+        let epoch = prepared.epoch;
+        self.journal.revocations = prepared.stored.clone();
+        self.save()?;
+        self.revocations.publish(prepared)?;
+        self.control.kill_ack(identity.clone(), epoch).await
     }
     /// Runtime status is distinct from enrolled-device readiness.
     pub fn runtime_health(&self) -> Result<LocalRuntimeHealth> {
@@ -301,15 +427,10 @@ impl ClientService {
         } else {
             Ok(())
         };
-        let job_cleanup = if let Some(mut job) = self.builder_job.take() {
-            job.shutdown().await
-        } else {
-            Ok(())
-        };
         if let Some(manager) = &self.execution {
             manager.shutdown().await?;
         }
-        job_cleanup.and(remote_cleanup)
+        remote_cleanup
     }
     pub async fn invoke_runtime(&mut self, input: LocalToolInput) -> Result<LocalToolOutput> {
         if self.remote_job.is_some() {
@@ -326,7 +447,7 @@ impl ClientService {
             .ok_or(Failure::Unauthorized)?;
         if self
             .config
-            .tools
+            .gateway
             .as_ref()
             .is_none_or(|s| s.device_id != identity.device_id)
         {
@@ -379,12 +500,7 @@ impl ClientService {
             return Ok(());
         }
         let base = self.config.execution.clone().ok_or(Failure::Unsupported)?;
-        let gateway_settings = self.config.tools.as_ref().ok_or(Failure::Unsupported)?;
-        let authorization = Arc::new(crate::tool_gateway::HttpsGateway::new(
-            gateway_settings,
-            &self.config,
-            Arc::new(crate::contracts::Contracts::new()?),
-        )?);
+        let authorization = local_authorization(&self.config, self.revocations.clone())?;
         // Fence old assigned tools immediately, preserving only administrator-local registrations.
         if let Some(old) = self.execution.take() {
             old.shutdown().await?;
@@ -456,7 +572,10 @@ impl ClientService {
             }
             for document in documents {
                 for test in document.self_tests {
-                    candidate.probe(&test).await?;
+                    if let Err(failure) = candidate.probe(&test).await {
+                        tracing::warn!(event="self_test",tool_id=%test.tool_id,result="failed",error=?failure);
+                        return Err(failure);
+                    }
                 }
             }
             self.clock()?;
@@ -483,6 +602,62 @@ impl ClientService {
     }
     fn device(&self) -> String {
         format!("device-{}", &self.key.fingerprint()[..32])
+    }
+    /// Protected installation binding; callers must authorize console context first.
+    pub fn tenant_id(&self) -> Option<&str> {
+        self.journal.tenant_id.as_deref()
+    }
+    /// Checked inside the service lock before any console-scoped health, enrollment or proof.
+    pub fn authorize_console(
+        &self,
+        console_url: &str,
+        expected_tenant: Option<&str>,
+    ) -> Result<()> {
+        let origin = crate::browser::console_origin(console_url)?;
+        let signed_audience = self.journal.manifest.as_ref().is_some_and(|manifest| {
+            manifest
+                .audiences
+                .iter()
+                .any(|audience| audience == &origin)
+        });
+        if !signed_audience {
+            crate::browser::authorize_console(&self.config, console_url)?;
+        }
+        if let Some(expected) = expected_tenant {
+            crate::contracts::Contracts::shared()?.encode("TenantUuid", &expected)?;
+            if self.journal.tenant_id.as_deref() != Some(expected) {
+                return Err(Failure::TenantMismatch);
+            }
+        }
+        Ok(())
+    }
+    pub fn console_device_proof(
+        &self,
+        console_url: &str,
+        nonce: &str,
+    ) -> Result<ConsoleDeviceProof> {
+        self.authorize_console(console_url, None)?;
+        let origin = crate::browser::console_origin(console_url)?;
+        let local = self
+            .config
+            .local_console_url
+            .as_ref()
+            .map(|url| url.trim_end_matches('/').to_owned());
+        let verified = self.journal.manifest.as_ref().is_some_and(|manifest| {
+            manifest
+                .audiences
+                .iter()
+                .any(|audience| audience == &origin)
+        });
+        if local.as_ref() != Some(&origin) && !verified {
+            return Err(Failure::Unauthorized);
+        }
+        Ok(ConsoleDeviceProof {
+            nonce: nonce.to_owned(),
+            device_id: self.device(),
+            key_fingerprint: self.key.fingerprint(),
+            signature: self.key.console_proof(nonce)?,
+        })
     }
     async fn collect_remote(&mut self, identity: &DeviceIdentity) -> Result<()> {
         if let Some(job) = &mut self.remote_job {
@@ -576,57 +751,7 @@ impl ClientService {
             identity.clone(),
             task,
             self.activity.clone(),
-        ));
-        Ok(())
-    }
-    async fn builder_test(&mut self, identity: &DeviceIdentity) -> Result<()> {
-        let Some(settings) = self.config.deployment.clone() else {
-            return Ok(());
-        };
-        if let Some(job) = &mut self.builder_job {
-            let Some(result) = job.completed().await else {
-                return Ok(());
-            };
-            self.builder_job = None;
-            self.builder_result = Some(result);
-        }
-        if let Some(result) = self.builder_result.clone() {
-            let response = self
-                .control
-                .builder_result(identity.clone(), result.clone())
-                .await;
-            if matches!(response, Err(Failure::Conflict | Failure::Expired)) {
-                // An expired/replaced lease must not fence the next queued job forever.
-                self.builder_result = None;
-            }
-            let response = response?;
-            if response.id != result.job_id
-                || response.definition_digest != result.definition_digest
-            {
-                return Err(Failure::Unauthorized);
-            }
-            tracing::info!(event="builder_test",job_id=%result.job_id,result=if result.success {"passed"} else {"failed"});
-            self.builder_result = None;
-        }
-        if self.config.execution.is_none() || self.config.tools.is_none() {
-            return Ok(());
-        }
-        let poll = self.control.builder_poll(identity.clone()).await?;
-        let Some(signed) = poll.task else {
-            return Ok(());
-        };
-        let server = self
-            .journal
-            .manifest
-            .as_ref()
-            .ok_or(Failure::Unauthorized)?
-            .server_id
-            .clone();
-        let task = crate::builder::verify(&settings, &signed, identity, &server, self.clock()?)?;
-        self.builder_job = Some(crate::builder::Job::start(
-            self.config.clone(),
-            task,
-            self.activity.clone(),
+            self.revocations.clone(),
         ));
         Ok(())
     }
@@ -715,24 +840,7 @@ impl ClientService {
                 return Ok(self.prompt(challenge));
             }
         }
-        let envelope = self.control.discovery().await?;
-        // Signed issuance occurs after the outgoing request. Validate against receipt time.
-        let now = self.clock()?;
-        let pin = self
-            .journal
-            .manifest
-            .as_ref()
-            .map(|m| {
-                crate::identity::certificate_der(&m.issuer_certificate_pem)
-                    .map(|b| crate::digest(&b))
-            })
-            .transpose()?;
-        let manifest = verify_discovery(
-            &envelope,
-            &crate::config::origin(&self.config.server_url)?,
-            now,
-            pin.as_deref(),
-        )?;
+        let manifest = self.refresh_discovery().await?;
         let request = self.announcement()?;
         let challenge = if requested_sequence.is_some() {
             self.control.request_approval(request).await?
@@ -758,6 +866,68 @@ impl ClientService {
         self.save()?;
         Ok(self.prompt(&challenge))
     }
+    async fn refresh_discovery(&mut self) -> Result<TenantDiscovery> {
+        let envelope = self.control.discovery().await?;
+        let now = self.clock()?;
+        let origin = crate::config::origin(&self.config.server_url)?;
+        let verified = if let Some(tenant) = self.journal.tenant_id.as_deref() {
+            let bytes = crate::contracts::Contracts::shared()?
+                .encode("SignedTenantDiscovery", &envelope)?;
+            olo_toolgate_tenant_identity::verify_https_refresh(
+                &bytes,
+                &origin,
+                tenant,
+                self.journal.discovery_trust.as_ref(),
+                now,
+            )
+            .map_err(Failure::from)?
+        } else {
+            crate::discovery::verify(&envelope, &origin, None, None, now)?
+        };
+        if verified.manifest.control_url != origin {
+            return Err(Failure::TenantMismatch);
+        }
+        self.bind_discovery(&verified.manifest, &verified.trust)?;
+        Ok(verified.manifest)
+    }
+    async fn refresh_for_identity(&mut self, identity: &DeviceIdentity) -> Result<()> {
+        if self.journal.manifest.as_ref().is_none_or(|manifest| {
+            !manifest
+                .device_authorities
+                .iter()
+                .any(|authority| authority.certificate_pem == identity.issuer_certificate_pem)
+        }) {
+            self.refresh_discovery().await?;
+        }
+        Ok(())
+    }
+    /// Called only after cryptographic discovery verification, before requesting enrollment.
+    fn bind_discovery(
+        &mut self,
+        manifest: &TenantDiscovery,
+        trust: &crate::discovery::Trust,
+    ) -> Result<()> {
+        crate::contracts::Contracts::shared()?.encode("TenantUuid", &manifest.tenant_id)?;
+        if self
+            .journal
+            .tenant_id
+            .as_ref()
+            .is_some_and(|tenant| tenant != &manifest.tenant_id)
+        {
+            return Err(Failure::TenantMismatch);
+        }
+        self.control.bind_tenant(&manifest.tenant_id)?;
+        if trust.tenant_id != manifest.tenant_id
+            || trust.version != manifest.key_set_version
+            || trust.issued_at != manifest.issued_at_unix_ms
+        {
+            return Err(Failure::Validation);
+        }
+        self.journal.discovery_trust = Some(trust.clone());
+        self.journal.tenant_id = Some(manifest.tenant_id.clone());
+        self.journal.manifest = Some(manifest.clone());
+        self.save()
+    }
     fn announcement(&self) -> Result<EndpointEnrollmentStart> {
         Ok(EndpointEnrollmentStart {
             device_id: self.device(),
@@ -782,8 +952,6 @@ impl ClientService {
         self.journal.reenrollment = true;
         self.remote_job = None;
         self.remote_result = None;
-        self.builder_job = None;
-        self.builder_result = None;
         self.state = EndpointState::Unenrolled;
     }
     fn follow_enrollment(&mut self, directive: &EndpointConnectionDirective) -> Result<()> {
@@ -804,9 +972,6 @@ impl ClientService {
             if let Some(job) = &self.remote_job {
                 job.cancel();
             }
-            if let Some(job) = &self.builder_job {
-                job.cancel();
-            }
             self.failures = self.failures.saturating_add(1);
             if failure == Failure::EnrollmentRequired {
                 self.reset_enrollment();
@@ -824,6 +989,14 @@ impl ClientService {
     }
     async fn tick_inner(&mut self) -> Result<()> {
         let now = self.clock()?;
+        if self
+            .journal
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.expires_at_unix_ms <= now.saturating_add(60000))
+        {
+            self.refresh_discovery().await?;
+        }
         // Presence continues in every local state. Only Control decides the next action.
         let directive = self.control.ping(self.presence()?).await?;
         if directive.device_id != self.device()
@@ -835,9 +1008,6 @@ impl ClientService {
         match directive.action {
             EndpointConnectionAction::Wait => {
                 if let Some(job) = &self.remote_job {
-                    job.cancel();
-                }
-                if let Some(job) = &self.builder_job {
                     job.cancel();
                 }
                 self.journal.revoked = directive.state == EndpointState::Revoked;
@@ -893,6 +1063,7 @@ impl ClientService {
             match result.state {
                 EnrollmentState::Consumed => {
                     let identity = result.identity.ok_or(Failure::Unauthorized)?;
+                    self.refresh_for_identity(&identity).await?;
                     let manifest = self
                         .journal
                         .manifest
@@ -969,6 +1140,10 @@ impl ClientService {
                     })
                     .map(|p| p.digest.clone()),
                 local_tools: Some(self.local_catalog()),
+                triggers: match self.trigger_runner(&identity) {
+                    Some(runner) if self.triggers_supported => Some(runner.sync().await?),
+                    _ => None,
+                },
             };
             self.journal.pending_report = Some(request);
             self.save()?;
@@ -985,15 +1160,15 @@ impl ClientService {
         {
             return Err(Failure::Unauthorized);
         }
-        let interval_ms = ack
-            .next_interval_ms
-            .unwrap_or_else(|| ack.next_interval_seconds.saturating_mul(1000));
+        let interval_ms = ack.next_interval_ms;
         if !(500..=3600000).contains(&interval_ms) {
             return Err(Failure::Validation);
         }
         self.check_in_interval_ms = interval_ms;
         self.remember_server_name(ack.server_name.as_deref());
         if let Some(identity) = ack.identity {
+            self.refresh_for_identity(&identity).await?;
+            let now = self.clock()?;
             verify_identity(
                 &identity,
                 self.journal
@@ -1031,15 +1206,9 @@ impl ClientService {
             let bytes =
                 crate::contracts::Contracts::new()?.encode("EndpointAdoption", &configuration)?;
             self.store.write("adoption.json", &bytes)?;
-            if self
-                .adoption
-                .as_ref()
-                .is_some_and(|old| old.authorization_epoch != configuration.authorization_epoch)
-            {
-                if let Some(job) = &self.remote_job {
-                    job.cancel();
-                }
-            }
+            // Metadata alone cannot distinguish STOP_NEW or an unrelated scoped kill
+            // from revoked execution authority. Signed kill state and the independent
+            // live-lease watchdog supervise already consumed work.
             self.adoption = Some(configuration);
         }
         self.journal.sequence = request.sequence;
@@ -1054,6 +1223,17 @@ impl ClientService {
             result = "accepted",
             sequence = self.journal.sequence
         );
+        let identity = self.journal.identity.clone().ok_or(Failure::Unauthorized)?;
+        self.refresh_kills(&identity).await?;
+        // Trigger acknowledgements truncate what Control stored; they apply whatever the power state.
+        let mut trigger_generation = None;
+        if let Some(sync) = ack.triggers.clone() {
+            self.triggers_supported = true;
+            trigger_generation = Some(sync.generation);
+            if let Some(runner) = self.trigger_runner(&identity) {
+                runner.acknowledge(sync).await?;
+            }
+        }
         // Switched off: no task, package or builder work is taken from this or any later reply.
         if !self.power.is_on() {
             return Ok(());
@@ -1076,12 +1256,106 @@ impl ClientService {
                 return Err(failure);
             }
         }
-        if let Err(failure) = self.builder_test(&identity).await {
-            tracing::warn!(event="builder_test",result="rejected",error=?failure);
-            if failure == Failure::Revoked {
-                return Err(failure);
+        if let Some(generation) = trigger_generation {
+            if let Err(failure) = self.refresh_triggers(&identity, generation).await {
+                tracing::warn!(event = "trigger_desired", result = "refused", error = ?failure);
             }
         }
+        Ok(())
+    }
+    /// The trigger runner of this device, when it has an execution configuration; started on first use.
+    fn trigger_runner(&mut self, identity: &DeviceIdentity) -> Option<crate::triggers::Triggers> {
+        if self.triggers.is_none() && self.config.execution.is_some() {
+            self.triggers = Some(crate::triggers::Triggers::start(
+                self.config.state_directory.join("triggers"),
+                identity.tenant_id.clone(),
+            ));
+        }
+        self.triggers.clone()
+    }
+    /// Applies a newer signed desired trigger document (plan 8.1): each instance with its descriptor, verified
+    /// against the digest both signed documents name, and the signed release registration that installs it.
+    async fn refresh_triggers(&mut self, identity: &DeviceIdentity, generation: u64) -> Result<()> {
+        let Some(runner) = self.trigger_runner(identity) else {
+            return Ok(());
+        };
+        runner
+            .context(self.execution.as_ref().map(|m| m.trigger_context()))
+            .await?;
+        let fleet_state = (self.deployment.status.generation, self.deployment.activated);
+        if self.trigger_fleet_state == Some(fleet_state) && generation <= runner.observed().await? {
+            return Ok(());
+        }
+        let settings = self.config.deployment.clone().ok_or(Failure::Unsupported)?;
+        let signed = self.control.trigger_desired(identity.clone()).await?;
+        let (document, _): (olo_toolgate_contracts::v2::TriggerDesiredDocument, _) = settings
+            .verify(
+                &FleetSignedDocument {
+                    jws: signed.document,
+                },
+                "toolgate-trigger-desired+jws",
+                "TriggerDesiredDocument",
+            )?;
+        let now = self.clock()?;
+        if document.tenant_id != identity.tenant_id
+            || document.executor_id != identity.device_id
+            || document.executor != olo_toolgate_contracts::v2::TriggerExecutor::Client
+            || document.expires_at_unix_ms <= now
+            || document.issued_at_unix_ms > now.saturating_add(300000)
+        {
+            return Err(Failure::Unauthorized);
+        }
+        let base = self.config.execution.clone().ok_or(Failure::Unsupported)?;
+        let candidate = if self.deployment.activated {
+            self.deployment.candidate(&settings, &base)?.0
+        } else {
+            base
+        };
+        let mut resolved = Vec::new();
+        for instance in &document.instances {
+            let value = self
+                .control
+                .trigger_descriptor(identity.clone(), instance.trigger_descriptor_digest.clone())
+                .await?;
+            if crate::triggers::descriptor_digest(&value)? != instance.trigger_descriptor_digest {
+                return Err(Failure::Unauthorized);
+            }
+            let descriptor: olo_toolgate_contracts::v2::TriggerDescriptor =
+                serde_json::from_value(value).map_err(|_| Failure::Validation)?;
+            if descriptor.trigger_id != instance.trigger_id
+                || !descriptor
+                    .executors
+                    .contains(&olo_toolgate_contracts::v2::TriggerExecutor::Client)
+            {
+                return Err(Failure::Unauthorized);
+            }
+            let registration = candidate
+                .triggers
+                .iter()
+                .find(|r| {
+                    r.trigger_id == instance.trigger_id
+                        && r.package_digest == instance.package_digest
+                        && r.trigger_descriptor_digest == instance.trigger_descriptor_digest
+                })
+                .cloned();
+            let runtime = registration.as_ref().and_then(|r| {
+                candidate
+                    .runtimes
+                    .iter()
+                    .find(|x| x.id == r.runtime_id)
+                    .cloned()
+            });
+            resolved.push(crate::triggers::Resolved {
+                instance: instance.clone(),
+                descriptor,
+                registration,
+                runtime,
+            });
+        }
+        runner
+            .desired(crate::triggers::Desired { document, resolved })
+            .await?;
+        self.trigger_fleet_state = Some(fleet_state);
         Ok(())
     }
     /// True when this gateway's last acknowledged report matches the owner's switch.
@@ -1159,13 +1433,45 @@ mod tests {
         revoked: AtomicBool,
         deleted: AtomicBool,
         blocked: AtomicBool,
+        tenant_mismatch: AtomicBool,
         authorizations: AtomicU64,
         deadline: AtomicU64,
         interval_ms: AtomicU64,
         consumption: std::sync::Mutex<Option<EnterpriseInvocation>>,
         reports: std::sync::Mutex<Vec<Option<DevicePower>>>,
+        adoption: std::sync::Mutex<Option<EndpointAdoption>>,
+        kill: std::sync::Mutex<(u64, Option<String>)>,
     }
     impl ControlPort for Gateway {
+        fn kill_keys(
+            &self,
+            identity: DeviceIdentity,
+        ) -> Call<'_, olo_toolgate_contracts::v2::KillTrustDocument> {
+            Box::pin(async move {
+                let epoch = self.kill.lock().unwrap().0;
+                Ok(crate::revocation::testing::trust(
+                    &identity.tenant_id,
+                    epoch,
+                ))
+            })
+        }
+        fn kill_state(
+            &self,
+            identity: DeviceIdentity,
+        ) -> Call<'_, olo_toolgate_contracts::v2::KillPush> {
+            Box::pin(async move {
+                let (epoch, mode) = self.kill.lock().unwrap().clone();
+                Ok(crate::revocation::testing::push(
+                    &identity.tenant_id,
+                    epoch,
+                    mode.as_deref(),
+                ))
+            })
+        }
+        fn kill_ack(&self, _identity: DeviceIdentity, _epoch: u64) -> Call<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
         fn ping(&self, request: EndpointPresencePing) -> Call<'_, EndpointConnectionDirective> {
             Box::pin(async move {
                 self.pings.fetch_add(1, Ordering::SeqCst);
@@ -1190,7 +1496,7 @@ mod tests {
             &self,
             identity: DeviceIdentity,
             request: EnterprisePermitConsumption,
-        ) -> Call<'_, EnterpriseInvocation> {
+        ) -> Call<'_, olo_toolgate_contracts::v2::NativePermitConsumed> {
             Box::pin(async move {
                 if self.revoked.load(Ordering::SeqCst) {
                     return Err(Failure::Revoked);
@@ -1209,10 +1515,23 @@ mod tests {
                 assert_eq!(value.evaluation.package_digest, request.package_digest);
                 value.state = EnterpriseInvocationState::Executing;
                 value.revision += 1;
-                Ok(value)
+                Ok(olo_toolgate_contracts::v2::NativePermitConsumed {
+                    fencing_token: value.reserved_nonce.clone().ok_or(Failure::Validation)?,
+                    lease_expires_at_unix_ms: (crate::now() + 30000).min(value.expires_at_unix_ms),
+                    authorization_epoch: value.authorization_epoch,
+                    kill_scope: olo_toolgate_contracts::v2::KillExecutionScope {
+                        package_id: None,
+                        package_digest: format!("sha256:{}", value.evaluation.package_digest),
+                        publisher: None,
+                        tool_id: value.evaluation.tool_id.clone(),
+                        pool_id: None,
+                        image_digest: None,
+                    },
+                    invocation: value,
+                })
             })
         }
-        fn discovery(&self) -> Call<'_, SignedClientDiscovery> {
+        fn discovery(&self) -> Call<'_, SignedTenantDiscovery> {
             Box::pin(async { Err(Failure::Unsupported) })
         }
         fn start(&self, _: EndpointEnrollmentStart) -> Call<'_, EndpointEnrollmentChallenge> {
@@ -1247,19 +1566,19 @@ mod tests {
                 if self.blocked.load(Ordering::SeqCst) {
                     return Err(Failure::Unavailable);
                 }
+                if self.tenant_mismatch.load(Ordering::SeqCst) {
+                    return Err(Failure::TenantMismatch);
+                }
                 Ok(EndpointCheckInAck {
                     device_id: report.report.device_id,
                     sequence: report.sequence,
                     server_time_unix_ms: crate::now(),
-                    next_interval_seconds: 2,
-                    next_interval_ms: match self.interval_ms.load(Ordering::SeqCst) {
-                        0 => None,
-                        interval => Some(interval),
-                    },
+                    next_interval_ms: self.interval_ms.load(Ordering::SeqCst),
                     identity: None,
-                    adoption: None,
+                    adoption: self.adoption.lock().unwrap().clone(),
                     task: None,
                     server_name: None,
+                    triggers: None,
                 })
             })
         }
@@ -1287,6 +1606,8 @@ mod tests {
     }
 
     fn test_service() -> (ClientService, Arc<Gateway>, std::path::PathBuf) {
+        // Key provisioning is outside the scheduling/timer assertions below.
+        let _ = crate::revocation::testing::trust("10000000-0000-4000-8000-000000000001", 0);
         #[cfg(windows)]
         let base = std::path::PathBuf::from(std::env::var_os("ProgramData").unwrap());
         #[cfg(target_os = "macos")]
@@ -1298,11 +1619,11 @@ mod tests {
             crate::identity::nonce().unwrap()
         ));
         let store = ProtectedStore::open(directory.clone()).unwrap();
-        let key = Arc::new(DeviceKey::load_or_create(&store).unwrap());
         let config = Config {
+            tenant_id: None,
             deployment: None,
             execution: None,
-            tools: None,
+            gateway: None,
             server_url: "https://control.example.test".into(),
             state_directory: directory.clone(),
             ipc_endpoint: {
@@ -1338,20 +1659,177 @@ mod tests {
             revoked: AtomicBool::new(false),
             deleted: AtomicBool::new(false),
             blocked: AtomicBool::new(false),
+            tenant_mismatch: AtomicBool::new(false),
             authorizations: AtomicU64::new(0),
             deadline: AtomicU64::new(crate::now() + 29000),
             interval_ms: AtomicU64::new(500),
             consumption: std::sync::Mutex::new(None),
             reports: std::sync::Mutex::new(vec![]),
+            adoption: std::sync::Mutex::new(None),
+            kill: std::sync::Mutex::new((0, None)),
         });
-        let service = ClientService::open(config, store, key, gateway.clone()).unwrap();
+        let service = ClientService::open(config, store, |_| Ok(gateway.clone())).unwrap();
         (service, gateway, directory)
     }
+    #[test]
+    fn console_proof_requires_the_current_console_origin_and_does_not_enroll() {
+        let (mut service, gateway, directory) = test_service();
+        let nonce = "a".repeat(64);
+        assert!(service
+            .console_device_proof("https://untrusted.example/console/", &nonce)
+            .is_err());
+        service.config.local_console_url = Some("http://127.0.0.1:18103".into());
+        let proof = service
+            .console_device_proof("http://127.0.0.1:18103/console/#enroll", &nonce)
+            .unwrap();
+        assert_eq!(proof.nonce, nonce);
+        assert_eq!(proof.device_id, service.device());
+        assert!(service
+            .console_device_proof("http://127.0.0.1:18104/console/", &nonce)
+            .is_err());
+        assert!(service
+            .console_device_proof("http://localhost:18103/console/", &nonce)
+            .is_err());
+        assert_eq!(gateway.polls.load(Ordering::SeqCst), 0);
+        drop(service);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn console_scope_requires_the_configured_origin_and_verified_uuid_without_changing_binding() {
+        let (mut service, gateway, directory) = test_service();
+        let allowed = format!("{}/console/", service.config.server_url);
+        assert_eq!(service.authorize_console(&allowed, None), Ok(()));
+        assert_eq!(
+            service.authorize_console("https://foreign.example/console/", None),
+            Err(Failure::TenantMismatch)
+        );
+        let tenant = "10000000-0000-4000-8000-000000000001";
+        assert_eq!(
+            service.authorize_console(&allowed, Some(tenant)),
+            Err(Failure::TenantMismatch)
+        );
+        let mut manifest = tenant_manifest();
+        manifest.tenant_id = tenant.into();
+        service.journal.manifest = Some(manifest);
+        service.journal.tenant_id = Some(tenant.into());
+        assert_eq!(service.authorize_console(&allowed, Some(tenant)), Ok(()));
+        assert_eq!(
+            service.authorize_console(&allowed, Some("10000000-0000-4000-8000-000000000002")),
+            Err(Failure::TenantMismatch)
+        );
+        assert_eq!(service.journal.manifest.as_ref().unwrap().tenant_id, tenant);
+        assert_eq!(gateway.polls.load(Ordering::SeqCst), 0);
+        drop(service);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[tokio::test]
+    async fn scoped_console_health_exposes_only_its_verified_tenant_uuid() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut service, _, directory) = test_service();
+        let tenant = "10000000-0000-4000-8000-000000000001";
+        let console = format!("{}/console/", service.config.server_url);
+        service.journal.tenant_id = Some(tenant.into());
+        let activity = service.activity.clone();
+        let service = std::sync::Arc::new(tokio::sync::Mutex::new(service));
+        let contracts = crate::contracts::Contracts::shared().unwrap();
+        let request = olo_toolgate_contracts::v2::ConsoleClientRequest {
+            kind: "console-tenant-state".into(),
+            request_id: "tenant-health".into(),
+            operation: olo_toolgate_contracts::v2::ConsoleClientOperation::Health,
+            console_url: console,
+            expected_tenant_id: Some(tenant.into()),
+        };
+        let bytes = contracts.encode("ConsoleClientRequest", &request).unwrap();
+        let (mut stream, mut peer) = tokio::io::duplex(16384);
+        peer.write_u32(bytes.len() as u32).await.unwrap();
+        peer.write_all(&bytes).await.unwrap();
+        crate::ipc::connection(
+            &mut stream,
+            "console",
+            &["console".into()],
+            &service,
+            contracts,
+            &activity,
+        )
+        .await
+        .unwrap();
+        let size = peer.read_u32().await.unwrap();
+        let mut bytes = vec![0; size as usize];
+        peer.read_exact(&mut bytes).await.unwrap();
+        let reply: olo_toolgate_contracts::v2::ConsoleClientResponse =
+            contracts.decode("ConsoleClientResponse", &bytes).unwrap();
+        assert_eq!(reply.tenant_id.as_deref(), Some(tenant));
+        assert!(reply.error.is_none() && reply.health.is_some());
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .len(),
+            3
+        );
+        drop(service);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn verified_discovery_cannot_replace_owner_after_reset_or_restart() {
+        let (mut service, gateway, directory) = test_service();
+        let mut manifest = tenant_manifest();
+        manifest.tenant_id = "10000000-0000-4000-8000-000000000001".into();
+        manifest.control_url = service.config.server_url.clone();
+        service
+            .bind_discovery(&manifest, &tenant_trust(&manifest))
+            .unwrap();
+        service.reset_enrollment();
+        service.save().unwrap();
+        let config = service.config.clone();
+        let before = service.store.read("journal.json").unwrap().unwrap();
+        let key = service.key.fingerprint();
+        manifest.tenant_id = "10000000-0000-4000-8000-000000000002".into();
+        assert_eq!(
+            service.bind_discovery(&manifest, &tenant_trust(&manifest)),
+            Err(Failure::TenantMismatch)
+        );
+        assert_eq!(service.store.read("journal.json").unwrap().unwrap(), before);
+        drop(service);
+        let store = ProtectedStore::open(directory.clone()).unwrap();
+        let mut restarted = ClientService::open(config, store, |_| Ok(gateway.clone())).unwrap();
+        assert_eq!(restarted.key.fingerprint(), key);
+        assert_eq!(
+            restarted.bind_discovery(&manifest, &tenant_trust(&manifest)),
+            Err(Failure::TenantMismatch)
+        );
+        assert_eq!(
+            restarted.store.read("journal.json").unwrap().unwrap(),
+            before
+        );
+        assert_eq!(gateway.polls.load(Ordering::SeqCst), 0);
+        drop(restarted);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    fn tenant_manifest() -> TenantDiscovery {
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/contracts/v2/valid.json"
+        ))
+        .unwrap();
+        serde_json::from_value(fixtures["TenantDiscovery"].clone()).unwrap()
+    }
+    fn tenant_trust(manifest: &TenantDiscovery) -> crate::discovery::Trust {
+        crate::discovery::Trust {
+            tenant_id: manifest.tenant_id.clone(),
+            version: manifest.key_set_version,
+            keys: manifest.discovery_keys.clone(),
+            issued_at: manifest.issued_at_unix_ms,
+        }
+    }
     fn fixtures() -> serde_json::Value {
-        serde_json::from_str(include_str!(
+        let mut value: serde_json::Value = serde_json::from_str(include_str!(
             "../../../tests/fixtures/contracts/v1/valid.json"
         ))
-        .unwrap()
+        .unwrap();
+        // These service fixtures represent an enrolled current tenant, not generic identifier examples.
+        value["DeviceIdentity"]["tenantId"] = "10000000-0000-4000-8000-000000000001".into();
+        value
     }
     fn remote_task(identity: &DeviceIdentity, deadline: u64) -> RemoteToolTask {
         let mut task: RemoteToolTask =
@@ -1412,135 +1890,12 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[tokio::test]
-    async fn relayed_builtin_requires_current_authorization_before_effect() {
-        let (service, gateway, directory) = test_service();
-        let identity: DeviceIdentity =
-            serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
-        let mut task = remote_task(&identity, gateway.deadline.load(Ordering::SeqCst));
-        task.request.tool_id = "hotfolder.write_text".into();
-        task.request.action = "write".into();
-        task.request.arguments =
-            serde_json::from_value(serde_json::json!({"path":"test.txt","text":"allowed"}))
-                .unwrap();
-        let mut config = service.config.clone();
-        let mut settings = crate::remote::builtin_settings(&config);
-        settings.authorization_profiles = crate::authorization_profile::builtin_profiles().unwrap();
-        config.tools = Some(settings);
-        let bind = |task: &mut RemoteToolTask| {
-            let settings = config.tools.as_ref().unwrap();
-            let profile = settings
-                .authorization_profiles
-                .iter()
-                .find(|p| p.tool.id == task.request.tool_id)
-                .unwrap();
-            let e = &mut task.invocation.evaluation;
-            e.tool_id = task.request.tool_id.clone();
-            e.action = task.request.action.clone();
-            e.tool_digest = crate::authorization_profile::tool_digest(profile).unwrap();
-            e.package_digest = profile.tool.package_digest.clone();
-            e.arguments_digest =
-                crate::digest(&serde_json::to_vec(&task.request.arguments).unwrap());
-            e.resources = vec![ResourceDescriptor {
-                kind: ResourceKind::File,
-                locator: "test.txt".into(),
-            }];
-            *gateway.consumption.lock().unwrap() = Some(task.invocation.clone());
-        };
-        gateway
-            .deadline
-            .store(crate::now() + 300000, Ordering::SeqCst);
-        task.expires_at_unix_ms = gateway.deadline.load(Ordering::SeqCst);
-        bind(&mut task);
-        let mut job = crate::remote::Job::start(
-            config.clone(),
-            None,
-            gateway.clone(),
-            identity.clone(),
-            task.clone(),
-            service.activity.clone(),
-        );
-        let completed = async |job: &mut crate::remote::Job| {
-            tokio::time::timeout(std::time::Duration::from_secs(90), async {
-                loop {
-                    if let Some(result) = job.completed().await {
-                        break result;
-                    }
-                    tokio::task::yield_now().await;
-                }
-            })
-            .await
-            .unwrap()
-        };
-        let outcome = completed(&mut job).await;
-        assert!(outcome.output.is_some(), "{outcome:?}");
-        assert_eq!(
-            std::fs::read_to_string(directory.join("hotfolder/test.txt")).unwrap(),
-            "allowed"
-        );
-        gateway.revoked.store(true, Ordering::SeqCst);
-        task.request
-            .arguments
-            .insert("text".into(), serde_json::json!("revoked"));
-        bind(&mut task);
-        let mut denied = crate::remote::Job::start(
-            config.clone(),
-            None,
-            gateway.clone(),
-            identity,
-            task.clone(),
-            service.activity.clone(),
-        );
-        assert_eq!(
-            completed(&mut denied).await.error,
-            Some(ErrorCode::Forbidden)
-        );
-        assert_eq!(gateway.authorizations.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            std::fs::read_to_string(directory.join("hotfolder/test.txt")).unwrap(),
-            "allowed"
-        );
-        gateway.revoked.store(false, Ordering::SeqCst);
-        task.request
-            .arguments
-            .insert("text".into(), serde_json::json!("a".repeat(65536)));
-        bind(&mut task);
-        let mut large_write = crate::remote::Job::start(
-            config.clone(),
-            None,
-            gateway.clone(),
-            serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap(),
-            task.clone(),
-            service.activity.clone(),
-        );
-        assert!(completed(&mut large_write).await.output.is_some());
-        task.request.tool_id = "hotfolder.read_text".into();
-        task.request.action = "read".into();
-        task.request.arguments.remove("text");
-        bind(&mut task);
-        let mut large_read = crate::remote::Job::start(
-            config.clone(),
-            None,
-            gateway.clone(),
-            serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap(),
-            task,
-            service.activity.clone(),
-        );
-        let oversized = completed(&mut large_read).await;
-        assert!(oversized.output.is_none());
-        assert_eq!(oversized.error, Some(ErrorCode::Validation));
-        drop(large_write);
-        drop(large_read);
-        drop(job);
-        drop(denied);
-        drop(service);
-        std::fs::remove_dir_all(directory).unwrap();
-    }
-    #[tokio::test]
     async fn temporary_disable_keeps_identity_and_resumes_pending_report() {
         let (mut service, gateway, directory) = test_service();
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         gateway.blocked.store(true, Ordering::SeqCst);
         assert_eq!(service.tick().await, Err(Failure::Unavailable));
@@ -1555,11 +1910,44 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[tokio::test]
+    async fn tenant_mismatch_keeps_the_bound_identity_and_report_for_the_correct_gateway() {
+        let (mut service, gateway, directory) = test_service();
+        let mut identity: DeviceIdentity =
+            serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
+        identity.expires_at_unix_ms = crate::now() + 60000;
+        let tenant = identity.tenant_id.clone();
+        let device = identity.device_id.clone();
+        let fingerprint = service.key.fingerprint();
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
+        service.journal.identity = Some(identity);
+        gateway.tenant_mismatch.store(true, Ordering::SeqCst);
+        assert_eq!(service.tick().await, Err(Failure::TenantMismatch));
+        assert_eq!(service.health().state, EndpointState::Offline);
+        assert!(!service.journal.revoked);
+        assert!(!service.journal.reenrollment);
+        assert_eq!(service.journal.identity.as_ref().unwrap().tenant_id, tenant);
+        assert_eq!(service.journal.identity.as_ref().unwrap().device_id, device);
+        assert_eq!(service.key.fingerprint(), fingerprint);
+        assert_eq!(service.journal.pending_report.as_ref().unwrap().sequence, 1);
+        let persisted: Journal =
+            serde_json::from_slice(&service.store.read("journal.json").unwrap().unwrap()).unwrap();
+        assert!(!persisted.revoked);
+        assert_eq!(persisted.identity.as_ref().unwrap().tenant_id, tenant);
+        gateway.tenant_mismatch.store(false, Ordering::SeqCst);
+        service.tick().await.unwrap();
+        assert_eq!(service.journal.sequence, 1);
+        assert!(service.journal.pending_report.is_none());
+        assert_eq!(service.health().state, EndpointState::Active);
+        drop(service);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[tokio::test]
     async fn power_off_reports_once_and_power_on_resumes_without_reenrollment() {
         let (mut service, gateway, directory) = test_service();
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         service.tick().await.unwrap();
         assert!(service.health().ready);
@@ -1658,6 +2046,7 @@ mod tests {
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         service.journal.sequence = 4;
         for state in [EndpointState::Offline, EndpointState::Revoked] {
@@ -1805,6 +2194,7 @@ mod tests {
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         service.journal.sequence = 4;
         gateway.deleted.store(true, Ordering::SeqCst);
@@ -1893,6 +2283,7 @@ mod tests {
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() - 1000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         assert_eq!(service.tick().await, Err(Failure::Unsupported));
         assert_eq!(gateway.polls.load(Ordering::SeqCst), 0);
@@ -1902,18 +2293,19 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[tokio::test]
-    async fn millisecond_interval_falls_back_to_legacy_seconds_and_rejects_invalid_values() {
+    async fn the_interval_follows_control_and_invalid_values_are_rejected() {
         let (mut service, gateway, directory) = test_service();
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         service.tick().await.unwrap();
         assert_eq!(service.next_delay_millis(), 500);
         service.journal.last_success = Some(crate::now());
         service.tick().await.unwrap();
         assert_eq!(gateway.polls.load(Ordering::SeqCst), 1);
-        gateway.interval_ms.store(0, Ordering::SeqCst);
+        gateway.interval_ms.store(2000, Ordering::SeqCst);
         service.journal.last_success = Some(crate::now() - 2000);
         service.tick().await.unwrap();
         assert_eq!(service.next_delay_millis(), 2000);
@@ -1927,22 +2319,71 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[tokio::test]
+    async fn adoption_epoch_changes_do_not_cancel_consumed_work_during_stop_new() {
+        let (mut service, gateway, directory) = test_service();
+        let mut identity: DeviceIdentity =
+            serde_json::from_value(fixtures()["DeviceIdentity"].clone()).unwrap();
+        identity.expires_at_unix_ms = crate::now() + 60000;
+        let mut manifest = tenant_manifest();
+        manifest.expires_at_unix_ms = crate::now() + 120000;
+        let adoption = EndpointAdoption {
+            server_id: manifest.server_id.clone(),
+            device_id: identity.device_id.clone(),
+            revision: 1,
+            authorization_epoch: 0,
+            digest: "a".repeat(64),
+        };
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
+        service.journal.identity = Some(identity);
+        service.journal.manifest = Some(manifest);
+        service.adoption = Some(adoption.clone());
+        service.remote_job = Some(crate::remote::Job::waiting(
+            serde_json::from_value(fixtures()["RemoteToolTask"].clone()).unwrap(),
+        ));
+        *gateway.adoption.lock().unwrap() = Some(EndpointAdoption {
+            revision: 2,
+            authorization_epoch: 1,
+            ..adoption
+        });
+        *gateway.kill.lock().unwrap() = (1, Some("STOP_NEW".into()));
+        service.tick().await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        assert!(
+            service
+                .remote_job
+                .as_mut()
+                .unwrap()
+                .completed()
+                .await
+                .is_none(),
+            "Adoption metadata must not override the signed STOP_NEW semantics"
+        );
+        assert_eq!(service.adoption.as_ref().unwrap().authorization_epoch, 1);
+        assert_eq!(
+            service.revocations.require_epoch(0),
+            Err(Failure::Unauthorized)
+        );
+        assert_eq!(service.revocations.require_epoch(1), Ok(()));
+        service.remote_job.as_ref().unwrap().cancel();
+        drop(service);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
     async fn polls_continue_during_a_job_and_revocation_cancels_it() {
         let (mut service, gateway, directory) = test_service();
-        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/contracts/v1/valid.json"
-        ))
-        .unwrap();
+        let fixtures = fixtures();
         let mut identity: DeviceIdentity =
             serde_json::from_value(fixtures["DeviceIdentity"].clone()).unwrap();
         identity.expires_at_unix_ms = crate::now() + 60000;
+        service.journal.tenant_id = Some(identity.tenant_id.clone());
         service.journal.identity = Some(identity);
         service.config.deployment = Some(crate::deployment::Settings {
             organization_keys: vec![],
             release_keys: vec![],
         });
-        service.builder_job = Some(crate::builder::Job::waiting(
-            serde_json::from_value(fixtures["BuilderTestTask"].clone()).unwrap(),
+        service.remote_job = Some(crate::remote::Job::waiting(
+            serde_json::from_value(fixtures["RemoteToolTask"].clone()).unwrap(),
         ));
         tokio::time::timeout(std::time::Duration::from_secs(1), service.tick())
             .await
@@ -1962,7 +2403,7 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(550)).await;
         assert_eq!(service.tick().await, Err(Failure::Revoked));
         assert_eq!(service.health().state, EndpointState::Revoked);
-        let mut job = service.builder_job.take().unwrap();
+        let mut job = service.remote_job.take().unwrap();
         let result = tokio::time::timeout(std::time::Duration::from_secs(1), async {
             loop {
                 if let Some(result) = job.completed().await {
@@ -1973,7 +2414,7 @@ mod tests {
         })
         .await
         .unwrap();
-        assert!(!result.success);
+        assert!(result.output.is_none());
         assert_eq!(result.error, Some(ErrorCode::Forbidden));
         drop(service);
         std::fs::remove_dir_all(directory).unwrap();

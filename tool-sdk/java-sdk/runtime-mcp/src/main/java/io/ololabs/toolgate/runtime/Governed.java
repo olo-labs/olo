@@ -17,14 +17,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Governed mode: one invocation under a Tool Host, over tool protocol v2 (plan.md §13.3, protocol.schema.json). The
- * host writes one {@code ToolInput} line to stdin; the runtime answers with one {@code ResultFrame} line on stdout and
+ * Governed mode: one invocation under a Tool Host, over tool protocol v2 (platform-requirements.md §13.3, protocol.schema.json). The
+ * host writes one {@code ToolInput} line to stdin; the runtime emits canonical response frames, ending with one {@code ResultFrame}, on stdout and
  * exits. Globals and claims come from the input, secrets are redeemed by handle, and every route call goes to the
  * host's broker. The descriptors, validation and error handling are the standalone runtime's, so a tool behaves the
  * same in both modes (runtime-modes.md §3).
  */
 final class Governed {
-    /** Maximum size of the input line (plan.md §13.5: 1 MiB of arguments, plus the envelope). */
+    /** Reserved claim carrying the principal the Tool Host verified in the Control permit (M4.2). */
+    static final String PRINCIPAL_CLAIM = "toolgate";
+    /** Maximum size of the input line (platform-requirements.md §13.5: 1 MiB of arguments, plus the envelope). */
     static final int MAX_INPUT = 2 * 1024 * 1024;
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -44,18 +46,50 @@ final class Governed {
             write(out, failure("UNSUPPORTED_PROTOCOL", "This runtime speaks tool protocol v2"));
             return 65;
         }
-        String socket = env.get("TOOLGATE_BROKER_SOCKET");
-        BrokerClient broker = socket == null ? null : new BrokerClient(JSON, Path.of(socket), env.getOrDefault("TOOLGATE_BROKER_CAPABILITY", ""));
+        if (!input.path("invocationId").isTextual() || !input.path("invocationId").asText().matches("[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}")
+                || !input.path("deadlineUnixMs").isIntegralNumber() || !input.path("deadlineUnixMs").canConvertToLong()
+                || input.path("deadlineUnixMs").asLong() <= 0 || input.path("deadlineUnixMs").asLong() > 9007199254740991L) {
+            write(out, failure("INVALID_INPUT", "The tool input must bind an invocation and deadline"));
+            return 65;
+        }
+        if (input.path("deadlineUnixMs").asLong() <= System.currentTimeMillis()) {
+            write(out, failure("DEADLINE_EXCEEDED", "The invocation deadline passed before the tool started"));
+            return 0;
+        }
+        // Everything after the ToolInput line travels over the same stdio channel: frames out, broker answers in.
+        java.util.function.Consumer<ObjectNode> frames = frame -> {
+            try { write(out, frame); }
+            catch (IOException failed) { throw new java.io.UncheckedIOException(failed); }
+        };
+        StdioBroker broker = new StdioBroker(in, frames);
         Map<String, String> handles = new HashMap<>();
         input.path("secretHandles").forEach(h -> handles.put(h.path("name").asText(), h.path("handle").asText()));
         ObjectNode values = JSON.createObjectNode();
         values.set("globals", input.path("globals").isObject() ? input.get("globals") : JSON.createObjectNode());
-        values.set("claims", input.path("claims").isObject() ? input.get("claims") : JSON.createObjectNode());
+        ObjectNode claims = input.path("claims").isObject() ? ((ObjectNode) input.get("claims")).deepCopy() : JSON.createObjectNode();
+        // The Tool Host adds the verified principal under a reserved claim; it is lifted out so no tool reads it as a claim.
+        JsonNode principal = claims.remove(PRINCIPAL_CLAIM);
+        values.set("claims", claims);
         Config config = Config.governed(values, name -> {
             String handle = handles.get(name);
-            return handle == null || broker == null ? null : broker.redeem(handle);
+            return handle == null ? null : broker.redeem(handle);
         });
-        TestExchanges routes = broker != null ? broker : request -> JSON.createObjectNode().put("refused", "this invocation has no broker");
+        config.governedInvocationId = input.path("invocationId").asText();
+        config.governedDeadline = java.time.Instant.ofEpochMilli(input.path("deadlineUnixMs").asLong());
+        config.governedPrincipal = principal != null && principal.isObject() ? principal : null;
+        // Correlation only (ADR 031). Older executors send neither member.
+        config.governedExecution = input.path("executionContext").isObject() ? input.get("executionContext") : null;
+        config.governedTraceparent = input.path("traceparent").isTextual() ? input.get("traceparent").asText() : null;
+        config.responses = frames;
+        try {
+            config.location = io.ololabs.toolgate.sdk.ExecutionLocation.valueOf(env.getOrDefault("TOOLGATE_EXECUTION_TARGET", "SERVER"));
+        } catch (IllegalArgumentException invalid) {
+            write(out, failure("INVALID_TARGET", "Execution target must be SERVER or CLIENT"));
+            return 78;
+        }
+        // A device brokers its files area; a Tool Host refuses those operations, as a device refuses routes and secrets.
+        if (config.location == io.ololabs.toolgate.sdk.ExecutionLocation.CLIENT) config.deviceFiles = broker;
+        TestExchanges routes = broker;
         StandaloneRuntime runtime;
         try {
             runtime = StandaloneRuntime.startGoverned(loader, config, routes, Path.of(""), diagnostics);
@@ -175,8 +209,10 @@ final class Governed {
     }
 
     private static void write(OutputStream out, ObjectNode frame) throws IOException {
-        out.write(JSON.writeValueAsBytes(frame));
-        out.write('\n');
-        out.flush();
+        synchronized (out) {
+            out.write(JSON.writeValueAsBytes(frame));
+            out.write('\n');
+            out.flush();
+        }
     }
 }

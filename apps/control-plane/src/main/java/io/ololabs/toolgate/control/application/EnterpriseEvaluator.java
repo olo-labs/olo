@@ -33,6 +33,8 @@ public final class EnterpriseEvaluator {
         var extractor=directory.entries().get(Kind.EXTRACTOR.id(tool.extractorId()));
         return DirectoryService.digest(codec.json(tool.definition())+"\n"+tool.version()+"\n"+tool.packageDigest()+"\n"+(extractor==null?"":extractor.document()));
     }
+    /** M3.10: a DELEGATED binding naming no user acts for whichever verified user the Gateway authenticated. */
+    public static boolean onBehalfOf(ControlWorkloadBinding w) { return w.mode()==RequestMode.DELEGATED&&w.delegatedUserId()==null&&w.delegatedSessionEpoch()==null; }
     public static boolean selected(GroupSelection selection,String id) { return selection.all()||selection.ids().contains(id); }
     public static boolean intersects(GroupSelection selection,List<String> ids) { return selection.all()||ids.stream().anyMatch(selection.ids()::contains); }
     public static boolean resource(EnterpriseResourceRule rule,ResourceDescriptor actual) {
@@ -85,7 +87,8 @@ public final class EnterpriseEvaluator {
             evidence=records(Kind.DEVICE_EVIDENCE,ControlDeviceEvidence.class).stream().filter(e->e.deviceId().equals(device.id())&&e.verifiedAtUnixMs()<=request.nowUnixMs()&&e.expiresAtUnixMs()>request.nowUnixMs()).max(Comparator.comparing(ControlDeviceEvidence::verifiedAtUnixMs)).orElse(null);
             if(evidence!=null)validUntil=Math.min(validUntil,evidence.expiresAtUnixMs());
             identity();
-            var grants=records(Kind.GRANT,ControlAccessGrant.class);
+            var grants=new ArrayList<>(records(Kind.GRANT,ControlAccessGrant.class));
+            if(context.mode()!=RequestMode.SERVICE)grants.addAll(TenantSuperuser.grants(directory,codec,context.userId()));
             var witnesses=new ArrayList<EnterpriseWitness>();
             if(context.mode()==RequestMode.HUMAN) {
                 for(var team:teams)for(var grant:grants)if(grant.purpose()==EnterpriseGrantPurpose.HUMAN&&source(grant,Kind.TEAM,team)&&matches(grant.scope(),false,"GRANT:"+grant.id())&&secret(grants,Kind.TEAM,team))
@@ -129,8 +132,10 @@ public final class EnterpriseEvaluator {
             for(var hop:hops) {
                 require(seen.add(hop.agentId()),INVALID_CONTEXT);active(Kind.AGENT,hop.agentId(),ControlAgent.class,IDENTITY_DISABLED);
                 var workload=active(Kind.WORKLOAD_BINDING,hop.workloadBindingId(),ControlWorkloadBinding.class,IDENTITY_DISABLED);
-                require(workload.agentId().equals(hop.agentId())&&workload.mode()==context.mode()&&Objects.equals(workload.delegatedUserId(),context.userId())&&Objects.equals(workload.parentBindingId(),previous),INVALID_CONTEXT);
-                require(Objects.equals(workload.delegatedSessionEpoch(),context.sessionEpoch()),IDENTITY_DISABLED);
+                require(workload.agentId().equals(hop.agentId())&&workload.mode()==context.mode()&&(onBehalfOf(workload)&&context.mode()==RequestMode.DELEGATED||Objects.equals(workload.delegatedUserId(),context.userId()))&&Objects.equals(workload.parentBindingId(),previous),INVALID_CONTEXT);
+                // An on-behalf-of binding (M3.10) takes the user and session from the verified user credential; identity() already
+                // required that user enabled at this session epoch.
+                require(onBehalfOf(workload)||Objects.equals(workload.delegatedSessionEpoch(),context.sessionEpoch()),IDENTITY_DISABLED);
                 require(workload.expiresAtUnixMs()>request.nowUnixMs(),EXPIRED);
                 if(hop==hops.getLast())require(workload.credentialEpoch().equals(context.credentialEpoch()),IDENTITY_DISABLED);
                 validUntil=Math.min(validUntil,workload.expiresAtUnixMs());previous=workload.id();

@@ -4,7 +4,7 @@
   "area": "kill-delivery",
   "title": "Kill delivery and break-glass propagation",
   "sources": [
-    "plan.md §15",
+    "platform-requirements.md §15",
     "ADR 017"
   ],
   "cases": [
@@ -12,7 +12,7 @@
       "id": "kill/terminate-running",
       "title": "TERMINATE stops running work everywhere",
       "requirements": [
-        "plan.md §15.5",
+        "platform-requirements.md §15.5",
         "T-AD-5"
       ],
       "level": "integration",
@@ -35,7 +35,7 @@
       "id": "kill/stop-new",
       "title": "STOP_NEW hides and refuses new work",
       "requirements": [
-        "plan.md §15.5"
+        "platform-requirements.md §15.5"
       ],
       "level": "integration",
       "targets": [
@@ -53,7 +53,7 @@
       "id": "kill/partitioned-host",
       "title": "A partitioned host cannot start new work",
       "requirements": [
-        "plan.md §15.5",
+        "platform-requirements.md §15.5",
         "T-AD-5"
       ],
       "level": "integration",
@@ -61,11 +61,11 @@
         "tool-host",
         "control"
       ],
-      "when": "A host is partitioned from Control when a kill commits, with and without selfTerminateOnControlLoss",
+      "when": "A host is partitioned from Control when a kill commits, with and without a stricter current Control-loss grace",
       "then": [
         "No new admission, redemption or report",
-        "Without the setting: running work continues to its deadline",
-        "With it: running work terminates after the window"
+        "Without a stricter grace: running work stops by the earlier of its last accepted live lease and execution/runtime deadline",
+        "With a stricter grace: running work also stops within the configured window after its last successful renewal; no disconnected renewal is inferred"
       ],
       "status": "authored"
     },
@@ -73,8 +73,8 @@
       "id": "kill/breakglass-control-down",
       "title": "Break-glass and Control down",
       "requirements": [
-        "plan.md §15.4",
-        "plan.md §21 integration"
+        "platform-requirements.md §15.4",
+        "platform-requirements.md §21 integration"
       ],
       "level": "integration",
       "targets": [
@@ -85,7 +85,7 @@
       "when": "Control is fully down",
       "then": [
         "Nothing new runs",
-        "Running work is bounded by deadline and selfTerminateOnControlLoss",
+        "Running work is bounded by its last accepted live lease, execution/runtime deadline and any stricter configured Control-loss grace",
         "After recovery the break-glass kill is pushed and acknowledged"
       ],
       "status": "authored"
@@ -111,7 +111,7 @@
       "id": "kill/fencing",
       "title": "A kill invalidates the fencing token on every check",
       "requirements": [
-        "plan.md §15.2"
+        "platform-requirements.md §15.2"
       ],
       "level": "integration",
       "targets": [
@@ -144,7 +144,7 @@
       "id": "kill/suspended-lifecycle",
       "title": "A kill suspends the package version",
       "requirements": [
-        "plan.md §8.4"
+        "platform-requirements.md §8.4"
       ],
       "level": "integration",
       "targets": [

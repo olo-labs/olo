@@ -119,6 +119,10 @@
           },
           "uniqueItems": true,
           "maxItems": 32
+        },
+        "dataClearance": {
+          "$ref": "control.schema.json#/$defs/ControlDataClearance",
+          "description": "Absent means INTERNAL."
         }
       },
       "required": [
@@ -783,6 +787,12 @@
         },
         "requestDigest": {
           "$ref": "identifiers.schema.json#/$defs/Sha256"
+        },
+        "evidence": {
+          "$ref": "control.schema.json#/$defs/ControlAuditEvidence"
+        },
+        "triggerLifecycleEvidence": {
+          "$ref": "control.schema.json#/$defs/ControlTriggerLifecycleEvidence"
         }
       },
       "required": [
@@ -795,6 +805,127 @@
         "requestId",
         "occurredAt",
         "requestDigest"
+      ]
+    },
+    "ControlTriggerLifecycleEvidence": {
+      "type": "object",
+      "description": "Scope, reason and resolved state changes for a trigger assignment lifecycle action.",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "../v2/trigger.schema.json#/$defs/TriggerLifecycleAction"
+        },
+        "scopeKind": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 12,
+          "pattern": "^(devices|deviceGroups|instances)$"
+        },
+        "scopeIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "../v2/trigger.schema.json#/$defs/TriggerInstanceChange"
+          }
+        }
+      },
+      "required": ["action", "scopeKind", "scopeIds", "reason", "changes"]
+    },
+    "ControlAuditEvidence": {
+      "type": "object",
+      "description": "Authorization facts of an invocation event as separate fields (OLO M4.4). Never arguments, payloads or credentials.",
+      "additionalProperties": false,
+      "properties": {
+        "invocationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "mode": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "subjectUserId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "actorAgentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "delegationChain": {
+          "type": "array",
+          "items": {
+            "$ref": "identifiers.schema.json#/$defs/Identifier"
+          },
+          "maxItems": 16
+        },
+        "workloadBindingId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "credentialKind": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "toolId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "operation": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "maxItems": 16
+        },
+        "resourceCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "resourcesDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Sha256"
+        },
+        "decision": {
+          "$ref": "policy.schema.json#/$defs/Decision"
+        },
+        "state": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "authorizationEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policyRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "invocationId",
+        "mode",
+        "toolId",
+        "operation",
+        "resourceCount",
+        "resourcesDigest",
+        "state",
+        "authorizationEpoch",
+        "policyRevision"
       ]
     },
     "ControlAuditPage": {
@@ -834,6 +965,16 @@
       "description": "Server-verified administrator portal session.",
       "additionalProperties": false,
       "properties": {
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$"
+          },
+          "maxItems": 256,
+          "uniqueItems": true,
+          "description": "Server-derived available feature actions; target-specific authorization is rechecked for each request."
+        },
         "role": {
           "$ref": "control.schema.json#/$defs/UserRole"
         },
@@ -843,6 +984,16 @@
         "tenantId": {
           "description": "The tenant this session administers; ToolGate is multi-tenant.",
           "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "tenantName": {
+          "description": "Human-readable tenant display name, separate from its immutable UUID.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "canReadPublishedWorkflows": {
+          "type": "boolean",
+          "description": "Whether the current user has tenant-wide access to published workflow and agent configuration."
         }
       },
       "required": [
@@ -1107,7 +1258,11 @@
         "REPLACE_CONFLICTS",
         "ONE_DEVICE_PER_ACCOUNT",
         "REQUIRED_REVIEWS_CHANGE",
-        "RATE_LIMITED"
+        "RATE_LIMITED",
+        "BOUND_SERVICE_EFFECT_REQUIRED",
+        "EFFECT_CONSENT_REQUIRED",
+        "EFFECT_CONSENT_MISMATCH",
+        "EFFECT_CONSENT_EXHAUSTED"
       ]
     },
     "ControlErrorDetail": {
@@ -1150,6 +1305,16 @@
       "required": [
         "requiredReviews"
       ]
+    },
+    "ControlDataClearance": {
+      "type": "string",
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ],
+      "description": "Highest data classification members may read in trigger events and deliveries (ADR 058, plan 12.2)."
     }
   }
 }

@@ -41,6 +41,7 @@ async fn write<S: AsyncWrite + Unpin>(stream: &mut S, bytes: &[u8]) -> Result<()
 fn code(failure: Failure) -> ErrorCode {
     match failure {
         Failure::Unauthorized | Failure::Revoked => ErrorCode::Forbidden,
+        Failure::TenantMismatch => ErrorCode::TenantMismatch,
         Failure::EnrollmentRequired => ErrorCode::NotFound,
         Failure::Validation => ErrorCode::Validation,
         Failure::Conflict => ErrorCode::Conflict,
@@ -177,8 +178,8 @@ async fn handle<S: AsyncWrite + Unpin>(
         .await;
     }
     if envelope["protocolVersion"] == 2 {
-        let request: BuiltinIpcRequest = contracts.decode("BuiltinIpcRequest", bytes)?;
-        let mut response = BuiltinIpcResponse {
+        let request: LocalToolIpcRequest = contracts.decode("LocalToolIpcRequest", bytes)?;
+        let mut response = LocalToolIpcResponse {
             request_id: request.request_id,
             tools: None,
             output: None,
@@ -186,16 +187,24 @@ async fn handle<S: AsyncWrite + Unpin>(
         };
         if off {
             response.error = Some(code(Failure::Unavailable));
-            return write(stream, &contracts.encode("BuiltinIpcResponse", &response)?).await;
+            return write(
+                stream,
+                &contracts.encode("LocalToolIpcResponse", &response)?,
+            )
+            .await;
         }
         let mut state = match service.try_lock() {
             Ok(state) => state,
             Err(_) => {
                 response.error = Some(ErrorCode::Conflict);
-                return write(stream, &contracts.encode("BuiltinIpcResponse", &response)?).await;
+                return write(
+                    stream,
+                    &contracts.encode("LocalToolIpcResponse", &response)?,
+                )
+                .await;
             }
         };
-        let command = if request.operation == BuiltinOperation::Call {
+        let command = if request.operation == LocalToolOperation::Call {
             request
                 .invocation
                 .as_ref()
@@ -204,13 +213,13 @@ async fn handle<S: AsyncWrite + Unpin>(
             None
         };
         let result = match request.operation {
-            BuiltinOperation::Catalog if request.invocation.is_none() => state
+            LocalToolOperation::Catalog if request.invocation.is_none() => state
                 .tool_catalog(request.agent_id.as_deref())
                 .await
                 .map(|tools| response.tools = Some(tools)),
-            BuiltinOperation::Call => match request.invocation {
+            LocalToolOperation::Call => match request.invocation {
                 Some(invocation) => {
-                    let span = tracing::info_span!("builtin_call",request_id=%response.request_id,tool_id=%invocation.tool_id);
+                    let span = tracing::info_span!("local_tool_call",request_id=%response.request_id,tool_id=%invocation.tool_id);
                     state
                         .execute_tool(invocation)
                         .instrument(span)
@@ -226,14 +235,80 @@ async fn handle<S: AsyncWrite + Unpin>(
         }
         if let Err(failure) = result {
             response.error = Some(code(failure));
-            tracing::warn!(event="builtin_execution",result="rejected",error=?failure);
+            tracing::warn!(event="local_tool_call",result="rejected",error=?failure);
         }
-        let bytes = contracts.encode("BuiltinIpcResponse", &response)?;
+        let bytes = contracts.encode("LocalToolIpcResponse", &response)?;
         drop(state);
         return write(stream, &bytes).await;
     }
     if bytes.len() > 4096 {
         return Err(Failure::Validation);
+    }
+    if envelope.get("kind").and_then(serde_json::Value::as_str) == Some("console-tenant-state") {
+        use olo_toolgate_contracts::v2::{
+            ConsoleClientOperation, ConsoleClientRequest, ConsoleClientResponse,
+        };
+        let request: ConsoleClientRequest = contracts.decode("ConsoleClientRequest", bytes)?;
+        let mut response = ConsoleClientResponse {
+            request_id: request.request_id,
+            health: None,
+            challenge: None,
+            tenant_id: None,
+            error: None,
+        };
+        let mut state = match service.try_lock() {
+            Ok(state) => state,
+            Err(_) => {
+                response.error = Some(ErrorCode::Conflict);
+                return write(
+                    stream,
+                    &contracts.encode("ConsoleClientResponse", &response)?,
+                )
+                .await;
+            }
+        };
+        let result = match state
+            .authorize_console(&request.console_url, request.expected_tenant_id.as_deref())
+        {
+            Err(failure) => Err(failure),
+            Ok(()) => match request.operation {
+                ConsoleClientOperation::Health => {
+                    response.health = Some(state.health());
+                    Ok(())
+                }
+                ConsoleClientOperation::Enroll if !off => state
+                    .request_approval()
+                    .await
+                    .map(|prompt| response.challenge = Some(prompt)),
+                _ => Err(Failure::Unavailable),
+            },
+        };
+        if let Err(failure) = result {
+            response.error = Some(code(failure));
+            response.health = None;
+            response.challenge = None;
+        } else {
+            response.tenant_id = state.tenant_id().map(str::to_owned);
+        }
+        drop(state);
+        return write(
+            stream,
+            &contracts.encode("ConsoleClientResponse", &response)?,
+        )
+        .await;
+    }
+    if serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .is_some_and(|value| {
+            value.get("kind").and_then(serde_json::Value::as_str) == Some("console-device-proof")
+        })
+    {
+        let request: ConsoleDeviceProofRequest =
+            contracts.decode("ConsoleDeviceProofRequest", bytes)?;
+        let state = service.try_lock().map_err(|_| Failure::Conflict)?;
+        let proof = state.console_device_proof(&request.console_url, &request.nonce)?;
+        drop(state);
+        return write(stream, &contracts.encode("ConsoleDeviceProof", &proof)?).await;
     }
     let request: ClientIpcRequest = contracts.decode("ClientIpcRequest", bytes)?;
     let mut response = ClientIpcResponse {
@@ -450,32 +525,78 @@ pub async fn call(endpoint: &str, operation: ClientIpcOperation) -> Result<Clien
     }
     Ok(response)
 }
+/// The service checks context under its lock before exposing health or starting enrollment.
+pub async fn console_call(
+    endpoint: &str,
+    operation: olo_toolgate_contracts::v2::ConsoleClientOperation,
+    console_url: &str,
+) -> Result<olo_toolgate_contracts::v2::ConsoleClientResponse> {
+    console_call_expected(endpoint, operation, console_url, None).await
+}
+pub async fn console_call_expected(
+    endpoint: &str,
+    operation: olo_toolgate_contracts::v2::ConsoleClientOperation,
+    console_url: &str,
+    expected_tenant_id: Option<&str>,
+) -> Result<olo_toolgate_contracts::v2::ConsoleClientResponse> {
+    let contracts = Contracts::shared()?;
+    let request = olo_toolgate_contracts::v2::ConsoleClientRequest {
+        kind: "console-tenant-state".into(),
+        request_id: crate::identity::nonce()?,
+        operation,
+        console_url: console_url.into(),
+        expected_tenant_id: expected_tenant_id.map(str::to_owned),
+    };
+    let bytes = contracts.encode("ConsoleClientRequest", &request)?;
+    let bytes = exchange(endpoint, &bytes, 16384).await?;
+    let response: olo_toolgate_contracts::v2::ConsoleClientResponse =
+        contracts.decode("ConsoleClientResponse", &bytes)?;
+    if response.request_id != request.request_id {
+        return Err(Failure::Unauthorized);
+    }
+    Ok(response)
+}
+pub async fn console_proof(
+    endpoint: &str,
+    console_url: &str,
+    nonce: &str,
+) -> Result<ConsoleDeviceProof> {
+    let contracts = Contracts::new()?;
+    let request = ConsoleDeviceProofRequest {
+        kind: "console-device-proof".to_owned(),
+        console_url: console_url.to_owned(),
+        nonce: nonce.to_owned(),
+    };
+    let bytes = contracts.encode("ConsoleDeviceProofRequest", &request)?;
+    let response = exchange(endpoint, &bytes, 16384).await?;
+    contracts.decode("ConsoleDeviceProof", &response)
+}
 pub async fn call_tool(
     endpoint: &str,
-    invocation: Option<BuiltinInvocation>,
-) -> Result<BuiltinIpcResponse> {
+    invocation: Option<LocalToolCall>,
+) -> Result<LocalToolIpcResponse> {
     call_tool_for_agent(endpoint, invocation, None).await
 }
 pub async fn call_tool_for_agent(
     endpoint: &str,
-    invocation: Option<BuiltinInvocation>,
+    invocation: Option<LocalToolCall>,
     agent_id: Option<String>,
-) -> Result<BuiltinIpcResponse> {
+) -> Result<LocalToolIpcResponse> {
     let contracts = Contracts::new()?;
-    let request = BuiltinIpcRequest {
+    let request = LocalToolIpcRequest {
         protocol_version: 2,
         request_id: crate::identity::nonce()?,
         operation: if invocation.is_some() {
-            BuiltinOperation::Call
+            LocalToolOperation::Call
         } else {
-            BuiltinOperation::Catalog
+            LocalToolOperation::Catalog
         },
         invocation,
         agent_id,
     };
-    let bytes = contracts.encode("BuiltinIpcRequest", &request)?;
-    let response: BuiltinIpcResponse = contracts.decode(
-        "BuiltinIpcResponse",
+    let bytes = contracts.encode("LocalToolIpcRequest", &request)?;
+    let response: LocalToolIpcResponse = contracts.decode(
+        "LocalToolIpcResponse",
         &exchange(endpoint, &bytes, 131072).await?,
     )?;
     if response.request_id != request.request_id {

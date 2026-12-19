@@ -4,6 +4,8 @@
 resolver = "2"
 members = [
   "packages/contracts/rust",
+  "packages/tenant-identity/rust",
+  "crates/trigger-supervisor",
   "apps/gateway",
   "apps/endpoint-client",
   "apps/tool-host",
@@ -13,13 +15,17 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/olo-labs/olo-toolgate"
-version = "0.10.0-dev"
+repository = "https://github.com/olo-labs/olo"
+version = "1.0.0-dev.1"
 
 [workspace.dependencies]
+olo-toolgate-tenant-identity = { path = "packages/tenant-identity/rust" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
-olo-toolgate-contracts = { path = "packages/contracts/rust", version = "1.0.0" }
+olo-toolgate-contracts = { path = "packages/contracts/rust", version = "1.0.0-dev.1" }
+olo-toolgate-trigger-supervisor = { path = "crates/trigger-supervisor" }
+proptest = "1.12.0"
+proptest-state-machine = "0.9.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time", "io-util", "test-util", "fs", "process"] }
 jsonschema = { version = "0.58.4", default-features = false }
@@ -32,7 +38,10 @@ base64 = "0.22.1"
 hyper = { version = "1.11.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "service"] }
 ring = "0.17.14"
+# Test-only RSA signing; production verifiers use ring.
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 rustls = { version = "0.23.45", default-features = false, features = ["std", "tls12", "ring"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 x509-parser = { version = "0.18.1", features = ["verify"] }

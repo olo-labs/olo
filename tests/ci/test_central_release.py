@@ -32,11 +32,11 @@ class CentralReleaseTests(unittest.TestCase):
             '<project xmlns="http://maven.apache.org/POM/4.0.0">'
             '<groupId>io.github.olo-labs</groupId><artifactId>toolgate-contracts</artifactId>'
             f'<version>{VERSION}</version><name>Contracts</name><description>Contracts</description>'
-            '<url>https://github.com/olo-labs/olo-toolgate</url><licenses><license>'
+            '<url>https://github.com/olo-labs/olo</url><licenses><license>'
             '<name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url>'
             '</license></licenses><developers><developer><name>OLO Labs</name></developer></developers>'
-            '<scm><connection>scm:git:https://github.com/olo-labs/olo-toolgate.git</connection>'
-            '<url>https://github.com/olo-labs/olo-toolgate</url></scm></project>', encoding='utf-8')
+            '<scm><connection>scm:git:https://github.com/olo-labs/olo.git</connection>'
+            '<url>https://github.com/olo-labs/olo</url></scm></project>', encoding='utf-8')
         env = patch.dict(os.environ, {'MAVEN_REPOSITORY_URL':central.UPLOAD_URL,
             'MAVEN_USERNAME':'fixture-user', 'MAVEN_PASSWORD':'fixture-password',
             'MAVEN_GPG_PRIVATE_KEY':'fixture-private-key'}, clear=True)
@@ -128,7 +128,8 @@ class CentralReleaseTests(unittest.TestCase):
     def test_central_secrets_and_routing_are_in_one_shared_maven_job(self):
         for workflow in ('development-release', 'manual-development-release'):
             jobs=yaml.safe_load((ROOT/'.github/workflows'/f'{workflow}.yml').read_text())['jobs']
-            self.assertEqual(jobs['publish-maven']['uses'],'./.github/workflows/release-maven.yml')
+            self.assertNotIn('publish-maven',jobs)
+            self.assertFalse(any(job.get('uses')=='./.github/workflows/release-maven.yml' for job in jobs.values()))
             self.assertNotIn('MAVEN_GPG_PRIVATE_KEY',json.dumps(jobs))
         job=yaml.safe_load((ROOT/'.github/workflows/release-maven.yml').read_text())['jobs']['publish']
         step=job['steps'][-1]

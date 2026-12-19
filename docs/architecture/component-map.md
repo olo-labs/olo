@@ -1,21 +1,31 @@
-# Component Map
+# Component ownership and repository layout
 
-Control owns the device registry and approvals. Gateway applies filters and routes calls; the selected registered executor owns effects. Quickstart has distinct fixed-executor, HotFolder and REST-forwarding records; installed clients retain certificate-bound identity.
-
-See [Device registry and tool-call controls](../control-plane/device-registry.md).
-
-| Component | Language | Owns | Must Not Own |
+| Component | Source | Owns | Boundary |
 |---|---|---|---|
-| Gateway | Rust | Runtime auth, routing, permits, runtime audit | Admin UI, package execution |
-| Control Plane | Java | Org config, policies, fleet, approvals, imports | Arbitrary custom-code execution |
-| Admin UI | React/TS | Human management experience | Security decisions |
-| Endpoint Client | Rust | Package install, local runtime, HotFolder, protected execution | Org policy authoring |
-| Quickstart | Combined release | Single-user all-in-one experience | HA guarantees |
-| Drupal | PHP/Drupal | Public/community web UX | Package authority, signing |
-| Marketplace API | Java | Package/publisher/version/submission domain | Untrusted code execution |
-| Marketplace Worker | Java + sandbox | Scan/build/package/publish workflow | Public CRUD API |
-| Signing Service/KMS | External | Marketplace signing key operations | Package business logic |
+| Gateway | `apps/gateway/`, Rust | Caller authentication, MCP routing and observations | No database or independent authorization/permit signer |
+| Control Plane | `apps/control-plane/`, Java | Tenant configuration, current authorization, review, permits and durable state | Does not execute arbitrary tool code |
+| Console | `apps/admin-ui/`, React/TypeScript | Human authoring, administration and evidence presentation | Backend owns validation and security decisions |
+| LangGraph runtime | `apps/langgraph-runtime/`, Python | Governed external graph/agent execution | No independent grant or effect authority |
+| Endpoint Client | `apps/endpoint-client/`, Rust | Device identity, managed packages and brokered capabilities | Execution confinement depends on the declared runtime |
+| Tool Host | `apps/tool-host/`, Rust | Server admission, verified content, broker and execution | Native and qualified OCI tiers have different boundaries |
+| Quickstart | `apps/quickstart/` | Local composition, console and installation custody | Single-node evaluation; no HA guarantee |
 
-## Contributor Rule
+| Directory | Contents |
+|---|---|
+| `crates/` | Shared Rust libraries |
+| `backend-libs/` | Shared Java libraries |
+| `packages/contracts/` | Canonical schemas/OpenAPI and generated language bindings |
+| `tool-sdk/` | CLI, SDKs, canonical specifications and conformance fixtures |
+| `bot/` | Editable bot sources and bundle build support |
+| `examples/` | Tool and agent examples |
+| `deploy/` | Launchers, Compose, Helm and deployment assets |
+| `debug/` | Source-built persistent development installation |
+| `config/initial/` | Initial group/configuration presets |
+| `tools/`, `tests/` | Build/release/verification tooling and fixtures |
+| `docs/` | Maintained user, developer, operator and security guides |
+| `docs/plans/` | Genuinely unfinished work only |
 
-If a change moves responsibility from one row to another, create an ADR before coding.
+The external Marketplace is outside runtime authorization; see
+[registry integration](../control-plane/marketplace-integration.md).
+Keep credentials and generated output ignored. Cross-component changes start in
+[canonical contracts](../development/schema-workflow.md).

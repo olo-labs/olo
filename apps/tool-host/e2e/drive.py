@@ -1,8 +1,8 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
 """Runs a packaged tool through a real Tool Host: a fake Control and a fake upstream on loopback,
-a permit signed with a throwaway key, and the .tgpkg, service profile and globals placed in the
-content store under their digests. Usage: drive.py <tool-host binary> <package.tgpkg> <out dir>."""
+a permit signed with a throwaway key, and the .olotool, service profile and globals placed in the
+content store under their digests. Usage: drive.py <tool-host binary> <package.olotool> <out dir>."""
 
 import base64
 import hashlib
@@ -20,7 +20,6 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST_BIN, PACKAGE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
-FENCE = "fence-e2e"
 seen = {"consume": [], "report": [], "upstream": []}
 
 
@@ -59,7 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.removeprefix("/api/control/v1/access")
         if path == "/permits/consume":
             seen["consume"].append(body)
-            self.reply(200, {"invocationId": body["invocationId"], "fencingToken": FENCE, "leaseExpiresAtUnixMs": 0})
+            payload = body["permit"]["jws"].split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            self.reply(200, {
+                "invocationId": body["invocationId"], "fencingToken": claims["nonce"],
+                "leaseExpiresAtUnixMs": min(int(time.time()*1000)+10_000, claims["deadlineUnixMs"]),
+                "authorizationEpoch": claims["identity"]["authorizationEpoch"],
+                "killScope": {"packageDigest":claims["target"]["packageDigest"], "toolId":claims["target"]["toolId"]}
+            })
         elif path == "/effects/report":
             seen["report"].append(body)
             self.reply(200, {})
@@ -94,7 +100,7 @@ def main():
     with zipfile.ZipFile(PACKAGE) as z:
         package_digest = "sha256:" + hashlib.sha256(z.read("CHECKSUMS.sha256")).hexdigest()
         manifest = json.loads(z.read("toolgate-package.json"))
-    open(os.path.join(store, "packages", package_digest[7:] + ".tgpkg"), "wb").write(data)
+    open(os.path.join(store, "packages", package_digest[7:] + ".olotool"), "wb").write(data)
 
     control_port, upstream_port = serve(), serve()
     tool = {t["descriptor"]["toolId"].rsplit("/", 1)[-1]: t for t in manifest["tools"]}
@@ -123,8 +129,9 @@ def main():
         "hostId": "host-e2e", "listen": f"127.0.0.1:{port}",
         "permitKeys": [{"kid": "e2e", "publicKeyPath": public}], "permitIssuer": "control",
         "storeDir": store, "workDir": os.path.join(work, "w"),
-        "control": {"url": f"http://127.0.0.1:{control_port}", "developmentLoopbackHttp": True},
+        "control": {"tenantId":"10000000-0000-4000-8000-000000000001","url": f"http://127.0.0.1:{control_port}", "developmentLoopbackHttp": True},
         "developmentLoopbackHttp": True,
+        "developmentDispatchHttp": True,
     }
     config_path = os.path.join(work, "host.json")
     json.dump(config, open(config_path, "w"))
@@ -148,7 +155,7 @@ def main():
             claims = {
                 "jti": f"jti-{n}", "iss": "control", "aud": "host-e2e", "iat": now, "nbf": now, "exp": now + 20000,
                 "nonce": f"nonce-{n}", "invocationId": f"inv-{n}", "attempt": 1,
-                "identity": {"tenantId": "t1", "mode": "HUMAN", "userId": "u1", "chain": [], "authorizationEpoch": 1, "claims": {}},
+                "identity": {"tenantId": "10000000-0000-4000-8000-000000000001", "mode": "HUMAN", "userId": "u1", "chain": [], "authorizationEpoch": 1, "claims": {}},
                 "target": {
                     "toolId": t["descriptor"]["toolId"], "toolDescriptorDigest": t["toolDescriptorDigest"],
                     "packageDigest": package_digest, "artifactDigest": artifact["artifactDigest"],

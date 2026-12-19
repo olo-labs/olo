@@ -13,14 +13,14 @@ Java 17+ implementation of the [authoring contract](../spec/authoring/README.md)
 | [`processor/`](processor/) | `toolgate-sdk-processor` | `DescriptorProcessor`, a javac annotation processor |
 | [`protocol/`](protocol/) | `toolgate-protocol` | `ProtocolCore`, adapter A1 of [protocol-layer.md](../spec/protocol-layer.md) §3 (MCP 2026-07-28); `Tasks`, adapter A2, over the `TaskStore` port with `MemoryTaskStore`; `RequestStates`, adapter A3; `StdioServer` and `StreamableHttpServer` |
 | [`runtime-mcp/`](runtime-mcp/) | `toolgate-sdk-runtime-mcp` | `StandaloneRuntime` and its entry point `io.ololabs.toolgate.runtime.Main`; `SqliteTaskStore` |
-| [`testing/`](testing/) | `toolgate-sdk-testing` | `ToolHarness`, `RecordedExchange`: tools in test mode ([testing.md](../spec/authoring/testing.md)) |
+| [`testing/`](testing/) | `toolgate-sdk-testing` | `ToolHarness`, `RecordedExchange`: tools in test mode ([testing.md](../spec/authoring/testing.md)); `TriggerHarness`: POLL triggers over the real trigger frames |
 | [`build-support/`](build-support/) | `toolgate-sdk-build` | `check`, `stage` and `pack`, which both plugins fork |
 | [`gradle-plugin/`](gradle-plugin/) | `toolgate-gradle-plugin` | Plugin `io.ololabs.toolgate.sdk` |
 | [`maven-plugin/`](maven-plugin/) | `toolgate-maven-plugin` | Goals `toolgate:dev`, `toolgate:check`, `toolgate:package` |
 | [`conformance-server/`](conformance-server/README.md) | not published | The fixture server the official MCP conformance suite runs against |
 | [`e2e/`](e2e/) | not published | The starter, written by `toolgate init` and built end to end with both plugins |
 
-All compile with `--release 17`. The API and the processor have no runtime dependencies; the protocol and runtime modules depend on Jackson. There is no public repository yet: `./gradlew publishJavaSdkToMavenLocal` publishes every artifact to the local Maven repository, and `./gradlew publishJavaSdkLocally` to `build/sdk-repo`.
+All compile with `--release 17`. The API and the processor have no runtime dependencies; the protocol and runtime modules depend on Jackson, and the runtime and testing modules on the generated contracts (`toolgate-contracts`), which both publishing tasks publish beside the SDK. There is no public repository yet: `./gradlew publishJavaSdkToMavenLocal` publishes every artifact to the local Maven repository, and `./gradlew publishJavaSdkLocally` to `build/sdk-repo`.
 
 ## Getting started
 
@@ -30,7 +30,7 @@ toolgate init orders                    # or --build maven
 cd orders
 toolgate dev                            # an MCP server over stdio; --http 127.0.0.1:8080 for Streamable HTTP
 toolgate check                          # unit tests and every @Example
-toolgate pack                           # build/toolgate/orders-0.1.0.tgpkg, validated
+toolgate pack                           # build/toolgate/orders-0.1.0.olotool, validated
 ```
 
 The starter ([cli/starters/java](../cli/starters/java/)) has a tool that reads a global through its typed accessor, a tool that calls a declared route with a recorded exchange, an `@Example` on each, a `ToolHarness` unit test, a git-ignored `toolgate.dev.json`, and the Gradle bootstrap scripts. `toolgate dev --digests` prints the descriptor digests the governed package will carry.
@@ -59,7 +59,7 @@ Both add `toolgate-sdk-api`, the processor, `toolgate-sdk-runtime-mcp` (runtime)
 |---|---|---|
 | `toolgateDev` | `toolgate:dev` | Serves the tools over stdio in development mode, with `toolgate.dev.json` |
 | `toolgateCheck` (part of `check`) | `toolgate:check` (phase `test`) | Runs every `@Example` in test mode, with the dev file's values as fixtures, and fails if `toolgate.dev.json` is tracked by git |
-| `toolgatePackage` | `toolgate:package` (phase `package`) | Stages the package and packs it with the `toolgate` CLI (`TOOLGATE_CLI`, or `toolgate` on the `PATH`) into `build/toolgate/` or `target/toolgate/` as `<name>-<version>.tgpkg` |
+| `toolgatePackage` | `toolgate:package` (phase `package`) | Stages the package and packs it with the `toolgate` CLI (`TOOLGATE_CLI`, or `toolgate` on the `PATH`) into `build/toolgate/` or `target/toolgate/` as `<name>-<version>.olotool` |
 
 Tool code always runs in a forked JVM, never in the build tool. The staging directory holds `toolgate-package.json` and one artifact, `artifacts/tool.jar`: a fat jar of the project jar and its whole runtime class path, with sorted entries, fixed dates and `Main-Class: io.ololabs.toolgate.runtime.Main`, so a device needs only a JRE and `java -jar tool.jar` serves the tools over stdio. Resources go to the first jar on the class path that has them, `META-INF/services` files are merged, signatures and `module-info` are dropped, and two different copies of one class fail the build. Every tool's entry point is `io.ololabs.toolgate.runtime.Main`. The CLI computes the digests, so the same sources give the same `descriptorSetDigest` from either build.
 
@@ -90,7 +90,11 @@ Startup refuses what this runtime cannot serve honestly: client tools (`CLIENT_T
 
 ## Governed mode
 
-Under a [Tool Host](../../apps/tool-host/README.md) the same `Main` runs one invocation over tool protocol v2. With `TOOLGATE_PROTOCOL=2` it reads one `ToolInput` line from stdin, runs the named tool through the same pipeline as standalone mode, writes one `ResultFrame` line to stdout and exits; an async tool's task is awaited up to the invocation deadline. Globals and claims come from the input, a secret is redeemed through its handle, and every route call goes to the host's broker over `TOOLGATE_BROKER_SOCKET` with `TOOLGATE_BROKER_CAPABILITY`, in the recorded-exchange shape test mode uses. The broker adds credentials, so a tool's own auth never runs here. Business keys are Control's: the runtime reserves nothing. TCP destinations are not available under a Tool Host yet. Input that is not one v2 line exits with 65, a refused startup with 78.
+Under a [Tool Host](../../apps/tool-host/README.md) the same `Main` runs one invocation over tool protocol v2. With `TOOLGATE_PROTOCOL=2` it reads one `ToolInput` line from stdin, runs the named tool through the same pipeline as standalone mode, writes the final `RESULT` frame to stdout and exits; an async tool's task is awaited up to the invocation deadline. Globals and claims come from the input. Everything the tool needs from its executor is a `BROKER_REQUEST` frame on stdout answered by a `BROKER_RESPONSE` line on stdin ([Device files area and the HotFolder package](../../docs/client/hotfolder.md)): `SECRET_REDEEM` for a secret handle and `ROUTE_CALL` for every route call, in the recorded-exchange shape test mode uses, on a Tool Host; the `FILES_*` operations behind `context.files()` on a device (`TOOLGATE_EXECUTION_TARGET=CLIENT`). The broker adds credentials, so a tool's own auth never runs here. Business keys are Control's: the runtime reserves nothing. TCP destinations are not available under a Tool Host yet. Input that is not one v2 line exits with 65, a refused startup with 78.
+
+## Trigger mode
+
+With `TOOLGATE_PROTOCOL=2` and `TOOLGATE_EXECUTION_MODE=TRIGGER`, the same `Main` runs one POLL trigger instance under an executor's supervisor ([Trigger architecture](../../docs/architecture/triggers.md), plan section 6.2). The first stdin line is `TRIGGER_START`; once the config matches the signed `configSchema` (at most 8 KiB, defaults filled in) the runtime writes `READY`, checks at once and then every `intervalMs`, and writes `HEARTBEAT` every 10 s from its own thread. A check's events go out as `EMIT` frames with `emitSeq` 1, 2, … for the process; its checkpoint goes out as one `CHECKPOINT {checkpointId, afterEmitSeq, state}` only after every one of those emits is resolved, so a checkpoint never passes an unresolved event. A `RETRYABLE_REJECTION` re-sends the same `EMIT` (same `emitSeq` and id) after full-jitter backoff (1 s base, 60 s cap). A `TERMINAL_REJECTION` under `HALT` stops checking and reports `HEALTH UNHEALTHY`; under `SKIP_AND_RECORD` the supervisor's loss record resolves it. Each event is checked against the signed `eventSchema` and `maxEventBytes` before anything is emitted, and the checkpoint against `maxCheckpointBytes`; a failing check reports `HEALTH DEGRADED` and commits nothing. `RECONCILE` checks now, `PAUSE` and `RESUME` hold and release checks, and `STOP` lets the current check finish within `graceMs`, then writes `EXIT`. A `@ClientTrigger` with `@DeviceFileAccess` reads the files area through `FILES_LIST`, `FILES_READ` and `FILES_INFO` broker frames. Every frame is a generated binding of `trigger.schema.json` or `protocol.schema.json` (`toolgate-contracts`). Exit codes: 0 after `STOP` or end of input, 65 for a protocol violation (no `EXIT`), 78 for a refused start (an invalid config, an ineligible executor). [authoring/java.md](../spec/authoring/java.md#triggers-poll) lists the annotations and the processor's rules; `ToolHarness.trigger(name)` runs a trigger in tests.
 
 ## Streamable HTTP
 
@@ -122,7 +126,7 @@ Adapter A4 of [protocol-layer.md](../spec/protocol-layer.md) §3, configured as 
 
 ## Tasks
 
-The runtime serves the Tasks extension `io.modelcontextprotocol/tasks` (SEP-2663) as [plan.md](../../docs/sdk-plan/plan.md) §12.4 to §12.6 and [execution.md](../spec/authoring/execution.md) §6 describe it, and advertises it in `server/discover`.
+The runtime serves the Tasks extension `io.modelcontextprotocol/tasks` (SEP-2663) as [platform-requirements.md](../../docs/contracts/platform-requirements.md) §12.4 to §12.6 and [execution.md](../spec/authoring/execution.md) §6 describe it, and advertises it in `server/discover`.
 
 - An `async` tool is listed, with `execution.taskSupport: "required"`, only to a request that declares the extension in its own `_meta`; without it a call gets `-32021` naming the extension. Bounded sync mode, an admin opt-in, is not offered standalone.
 - With the extension, `tools/call` validates the arguments, creates the task and returns a flat `CreateTaskResult` (`resultType: "task"`, `taskId`, `status`, `createdAt`, `lastUpdatedAt`, `ttlMs`, `pollIntervalMs`). Invalid arguments are refused before any task exists. The deadline is `maxDurationMs`, capped at 15 minutes.
@@ -146,13 +150,13 @@ In a sync call `requestInput()` follows SEP-2322, the stateless multi-round flow
 
 A violation is a compile error at the declaration:
 
-- identifier grammars, the 128-character `toolId`, and the reserved `toolgate.`, `hotfolder.` and `builtin.` prefixes;
+- identifier grammars, the 128-character `toolId`, and the reserved `toolgate.` prefix;
 - exactly one `@ToolPackage`, unique tool names, and route, destination, auth and TCP ids unique per package;
 - `title` and `text` exclusive, required descriptions, length limits, and `maxDurationMs` within the platform ceiling (60 s sync, 15 min async);
 - variable names unique per tool across inputs, globals, secrets and claims, ignoring case, and no tool-level declaration with the name of a package- or class-level one;
-- client tools without routes, TCP, secrets or `@HttpAuth`;
+- client tools without routes, TCP, secrets or `@HttpAuth`, and `@DeviceFileAccess` only on client tools;
 - routes: declared destination and auth, no `Authorization`, `Proxy-Authorization`, `Cookie`, `Host`, `X-Forwarded-*` or auth header in the allowlist, path variables that are variable names with patterns other than `.*` and `.+`;
-- a reachable auth's secret declared by the tool, `businessKeyArgument` naming an input, at most 8 examples;
+- reachable auth references validated as vault names (no raw worker declaration is required), `businessKeyArgument` naming an input, at most 8 examples;
 - constraint keywords that fit the value type, defaults that parse as the type, and patterns that compile.
 
 ## What the analyser checks
@@ -208,7 +212,7 @@ Globals, secrets and claims on the `@ToolPackage` class apply to every tool; on 
 
 ## Business keys
 
-A tool that requires a business key (by default `NON_IDEMPOTENT` and destructive) or declares `businessKeyArgument` runs only after the runtime reserves its key in a local SQLite store (execution.md §4, plan.md §11.7). The key comes from that argument or from the `Idempotency-Key` header over HTTP; when both are present they must agree.
+A tool that requires a business key (by default `NON_IDEMPOTENT` and destructive) or declares `businessKeyArgument` runs only after the runtime reserves its key in a local SQLite store (execution.md §4, platform-requirements.md §11.7). The key comes from that argument or from the `Idempotency-Key` header over HTTP; when both are present they must agree.
 
 - **No key.** A tool that requires one gets `INVALID_ARGUMENT` naming the argument and the header, and nothing runs. Standalone mode has only the default `REJECT` policy.
 - **Namespaces.** `AGENT` keys belong to the caller, `TENANT` keys to the whole runtime, and `DELEGATED_USER` keys to the verified user. A `DELEGATED_USER` call without one gets `BUSINESS_KEY_NAMESPACE_MISMATCH`. The caller is the verified identity (in development, the fixture `sub`), or the single local caller when there is none. Identities never come from arguments.

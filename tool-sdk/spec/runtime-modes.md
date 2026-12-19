@@ -71,6 +71,30 @@ Verifier configuration (standalone): `TOOLGATE_AUTH_ISSUER`, `TOOLGATE_AUTH_AUDI
 - `claims` is read only when `TOOLGATE_MODE=development`; otherwise its presence is a startup warning and it is ignored.
 - Values are validated against the declarations exactly as governed configuration is.
 
+## Governed response frames
+
+Governed Java tools receive the supervisor's invocation ID and a deadline no
+later than the supervisor's deadline. Missing invocation bindings and expired
+inputs are rejected before tool code starts. `context.invocation().mode()` is
+`GOVERNED`; these diagnostics never grant runtime authority.
+
+Tool-emitted log and progress responses use the existing v2 `LOG` and `PROGRESS`
+frames on stdout, followed by the terminal `RESULT`. Messages pass through the
+invocation's sensitive-value redactor before they leave the process. Progress
+remains monotonic and contains only fractions the tool actually emitted.
+The pending response-stream integration in the package-first plan must retain
+and deliver these frames through the supervisor and Control before the Test UI
+can show them; SDK emission alone does not provide durable replay.
+
+Everything else a governed tool needs from its executor travels the same stdio:
+a `BROKER_REQUEST` frame on stdout (`ROUTE_CALL` and `SECRET_REDEEM` on a Tool
+Host, the `FILES_*` operations on a device) answered by one `BROKER_RESPONSE` line
+on stdin. This is the only protocol and the only channel; an executor refuses an
+operation it does not provide with `BROKER_REFUSED`
+([Device files area and the HotFolder package](../../docs/client/hotfolder.md)). Standalone mode
+has no broker: routes go to the network through the SDK client, and device files
+are an in-memory area that starts empty.
+
 ## Related Docs
 
 - [Authoring contract](authoring/README.md)

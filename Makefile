@@ -3,7 +3,7 @@
 SHELL := /bin/sh
 PYTHON ?= python3
 
-.PHONY: ci-local ci-plan ci-audit
+.PHONY: ci-local ci-plan ci-audit dev-status dev-logs dev-password dev-check
 
 ci-plan:
 	@$(PYTHON) tools/ci/local.py plan
@@ -22,6 +22,10 @@ help:
 	  '' \
 	  '  make dev          Start the contributor development environment' \
 	  '  make stop         Stop the development environment' \
+	  '  make dev-status   Show contributor service status' \
+	  '  make dev-logs     Follow contributor service logs' \
+	  '  make dev-password Show the local Admin password' \
+	  '  make dev-check    Execute Java/Python Hello World through real authority' \
 	  '  make preflight    Check release metadata before expensive builds' \
 	  '  make ci-plan      Inventory CI triggers and local coverage gaps' \
 	  '  make ci-audit     Audit CI metadata, admission tests and workflows' \
@@ -40,13 +44,25 @@ help:
 	  '  make tree         Print repository structure' \
 	  '  make clean        Remove local generated state' \
 	  '' \
-	  'Implementation is currently scaffold/pre-alpha.'
+	  'Development startup builds the current checkout; first startup needs Internet.'
 
 dev:
-	@./tools/dev/dev.sh
+	@$(PYTHON) tools/dev/manage.py start
 
 stop:
-	@./tools/dev/stop.sh
+	@$(PYTHON) tools/dev/manage.py stop
+
+dev-status:
+	@$(PYTHON) tools/dev/manage.py status
+
+dev-logs:
+	@$(PYTHON) tools/dev/manage.py logs
+
+dev-password:
+	@$(PYTHON) tools/dev/manage.py password
+
+dev-check:
+	@$(PYTHON) tools/dev/manage.py check
 
 preflight:
 	@$(PYTHON) tools/ci/preflight.py
@@ -104,8 +120,8 @@ tree:
 	@find . -path './.git' -prune -o -print | sort
 
 clean:
-	@rm -rf .dev .data logs tmp temp reports benchmark-results
-	@printf '%s\n' 'Local generated state removed.'
+	@rm -rf .data logs tmp temp reports benchmark-results
+	@printf '%s\n' 'Local scratch removed; .dev installations and caches retained.'
 
 java-projects:
 	@./gradlew projects

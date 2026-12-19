@@ -29,6 +29,8 @@ private/
 # Local ToolGate state
 # -----------------------------------------------------------------------------
 .dev/
+/debug/profiled/state/
+/debug/profiled/installation.env
 .toolgate/
 toolgate.dev.json
 .data/
@@ -40,6 +42,9 @@ artifacts/
 quarantine/
 hotfolder/
 HotFolder/
+# The HotFolder example package is code, not a local files area.
+!examples/java-tools/hotfolder/
+!**/src/**/hotfolder/
 logs/
 # Java source packages named logs are code, not local log output.
 !**/src/**/logs/
@@ -128,6 +133,9 @@ env/
 deploy/compose/QuickStart/env/*
 !deploy/compose/QuickStart/env/.env.db.example
 !deploy/compose/QuickStart/env/.env.cache.example
+!deploy/compose/GatewayControl/env/
+deploy/compose/GatewayControl/env/*
+!deploy/compose/GatewayControl/env/.env.cache.example
 pip-wheel-metadata/
 .pytest_cache/
 .mypy_cache/
@@ -230,3 +238,21 @@ deploy/client-assets/release/
 
 # Externally provisioned Compose custody must never enter Git.
 deploy/compose/GatewayControl/custody/
+deploy/compose/WorkflowStack/state/
+deploy/compose/WorkflowStack/data/
+deploy/compose/WorkflowStack/models/
+deploy/compose/WorkflowStack/monitoring/collector-vendors.yaml
+deploy/compose/WorkflowStack/monitoring/credentials.env
+
+*.olo
+*.olotool
+.seed
+
+# Generated build identity; version.json is the tracked source of truth.
+/release.json
+
+/bot/bin/
+/debug/profiled/monitoring/collector.yaml
+/debug/profiled/monitoring/prometheus.yaml
+!tests/fixtures/packages/cases/*.olotool
+!tool-sdk/conformance/fixtures/packages/*.olotool

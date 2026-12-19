@@ -4,16 +4,16 @@ name: Publish release images, Helm and GitHub assets
 'on':
   workflow_call:
     inputs:
-      manual:
-        type: boolean
-        default: false
-        description: Consume manual build artifacts instead of verified CI artifacts
+      selection_artifact_id:
+        type: string
+        default: ''
+        description: Immutable selection artifact ID emitted by the trusted manual controller
 permissions:
   contents: read
 jobs:
   publish:
     name: Publish images, Helm and GitHub release
-    if: github.ref == 'refs/heads/main' || (!inputs.manual && startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: development-release
@@ -31,22 +31,30 @@ jobs:
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
         python-version: '3.12'
-    - name: Install Helm for tagged publication
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+    - name: Install digest-preserving OCI promotion tooling
       run: |
-        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        sudo apt-get update
+        sudo apt-get install -y skopeo
+    - name: Install checksum-verified Helm for OLO publication
+      run: |
+        curl --fail --location --proto '=https' -o helm.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
         curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
-        sha256sum --check helm.sha256
-        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        printf '%s  helm.tar.gz\n' "$(cut -d ' ' -f 1 helm.sha256)" | sha256sum --check
+        tar -xzf helm.tar.gz
         sudo install linux-amd64/helm /usr/local/bin/helm
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
-        name: ${{ inputs.manual && 'manual-development-assets' || 'verified-release-packages' }}
-        path: ${{ inputs.manual && 'build/manual-development/assets' || 'build/development' }}
+        name: verified-release-packages
+        path: build/development
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
-        name: ${{ inputs.manual && 'manual-development-images' || 'verified-release-images' }}
-        path: ${{ inputs.manual && 'build/manual-development' || 'build/development' }}
+        name: verified-release-images
+        path: build/development
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ inputs.selection_artifact_id }}
+        merge-multiple: true
+        path: build/manual-development/selection
     - name: Publish tested images and development prerelease
       id: push
       env:
@@ -55,57 +63,77 @@ jobs:
         DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
         DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        MANUAL_RELEASE: ${{ inputs.manual }}
-      run: |
-        if [ "$MANUAL_RELEASE" = true ]; then
-          docker load --input build/manual-development/images.tar
-          python tools/release/manual_development.py publish
-        else
-          python tools/release/development.py publish
-        fi
+      run: python tools/release/development.py publish
+    - name: Attest managed Tool Host promotion
+      if: ${{ success() }}
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      with:
+        subject-name: ${{ steps.push.outputs.tool_host_image }}
+        subject-digest: ${{ steps.push.outputs.tool_host_digest }}
+    - name: Attest JVM worker promotion
+      if: ${{ success() }}
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      with:
+        subject-name: ${{ steps.push.outputs.jvm_worker_image }}
+        subject-digest: ${{ steps.push.outputs.jvm_worker_digest }}
+    - name: Attest separated broker promotion
+      if: ${{ success() }}
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      with:
+        subject-name: ${{ steps.push.outputs.invocation_broker_image }}
+        subject-digest: ${{ steps.push.outputs.invocation_broker_digest }}
+    - name: Attest coherent development release checksums
+      if: ${{ success() }}
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      with:
+        subject-path: build/development/assets/SHA256SUMS
     - name: Attest Control image
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-name: ${{ steps.push.outputs.control_image }}
         subject-digest: ${{ steps.push.outputs.control_digest }}
-        push-to-registry: true
     - name: Attest Gateway image
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-name: ${{ steps.push.outputs.gateway_image }}
         subject-digest: ${{ steps.push.outputs.gateway_digest }}
-        push-to-registry: true
     - name: Attest Quickstart image
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-name: ${{ steps.push.outputs.quickstart_image }}
         subject-digest: ${{ steps.push.outputs.quickstart_digest }}
-        push-to-registry: true
     - name: Attest Device image
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-name: ${{ steps.push.outputs.device_image }}
         subject-digest: ${{ steps.push.outputs.device_digest }}
-        push-to-registry: true
     - name: Attest secured Device image
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-name: ${{ steps.push.outputs.secured_device_image }}
         subject-digest: ${{ steps.push.outputs.secured_device_digest }}
-        push-to-registry: true
+    - name: Attest LangGraph runtime image
+      if: ${{ success() }}
+      uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+      with:
+        subject-name: ${{ steps.push.outputs.langgraph_runtime_image }}
+        subject-digest: ${{ steps.push.outputs.langgraph_runtime_digest }}
     - name: Attest versioned release assets and SBOMs
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ success() }}
       uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
       with:
         subject-path: build/development/assets/*
-    - name: Create immutable tagged GitHub release after provenance
-      if: ${{ !inputs.manual && startsWith(github.ref, 'refs/tags/') }}
+    - name: Publish coherent development snapshot after provenance
+      if: ${{ success() }}
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_SHA: ${{ github.sha }}
-      run: python tools/release/development.py finalize
+        DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+        DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      run: python tools/release/development.py finalize-development

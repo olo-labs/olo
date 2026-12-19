@@ -8,41 +8,41 @@ package io.ololabs.toolgate.contracts;
  * @param deviceId canonical deviceId value
  * @param sequence canonical sequence value
  * @param serverTimeUnixMs canonical serverTimeUnixMs value
- * @param nextIntervalSeconds canonical nextIntervalSeconds value
  * @param nextIntervalMs canonical nextIntervalMs value
  * @param identity canonical identity value
  * @param adoption canonical adoption value
  * @param task canonical task value
  * @param serverName canonical serverName value
+ * @param triggers canonical triggers value
  */
 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 public record EndpointCheckInAck(
     @com.fasterxml.jackson.annotation.JsonProperty(value = "deviceId", required = true) String deviceId,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "sequence", required = true) Long sequence,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "serverTimeUnixMs", required = true) Long serverTimeUnixMs,
-    @com.fasterxml.jackson.annotation.JsonProperty(value = "nextIntervalSeconds", required = true) Long nextIntervalSeconds,
-    @com.fasterxml.jackson.annotation.JsonProperty(value = "nextIntervalMs", required = false) Long nextIntervalMs,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "nextIntervalMs", required = true) Long nextIntervalMs,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "identity", required = false) DeviceIdentity identity,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "adoption", required = false) EndpointAdoption adoption,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "task", required = false) RemoteToolTask task,
-    @com.fasterxml.jackson.annotation.JsonProperty(value = "serverName", required = false) String serverName
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "serverName", required = false) String serverName,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "triggers", required = false) io.ololabs.toolgate.contracts.v2.TriggerSyncAck triggers
 ) {
     /** Reject absent required references and copy collections to retain value semantics.
      *
      * @param deviceId canonical deviceId value
      * @param sequence canonical sequence value
      * @param serverTimeUnixMs canonical serverTimeUnixMs value
-     * @param nextIntervalSeconds canonical nextIntervalSeconds value
      * @param nextIntervalMs canonical nextIntervalMs value
      * @param identity canonical identity value
      * @param adoption canonical adoption value
      * @param task canonical task value
      * @param serverName canonical serverName value
+     * @param triggers canonical triggers value
      */
     public EndpointCheckInAck {
         java.util.Objects.requireNonNull(deviceId, "deviceId");
         java.util.Objects.requireNonNull(sequence, "sequence");
         java.util.Objects.requireNonNull(serverTimeUnixMs, "serverTimeUnixMs");
-        java.util.Objects.requireNonNull(nextIntervalSeconds, "nextIntervalSeconds");
+        java.util.Objects.requireNonNull(nextIntervalMs, "nextIntervalMs");
     }
 }

@@ -28,6 +28,20 @@ safe logs / trace ID
 
 Never attach credentials.
 
+A fictional report for a local text-normalization tool could read:
+
+```text
+Tool: demo-trim 0.1.0; toolgate-sdk 1.0.0.dev1; Python 3.12
+From the project root: python -m unittest discover -s tests -p test_trim.py
+Failing case: TrimTest.test_trailing_space
+Input: {"text": "Blue "}
+Expected: {"text": "Blue"}
+Actual: {"text": "Blue "}
+```
+
+Use synthetic input and include the exact command and versions from your run.
+Report suspected vulnerabilities through [the security reporting process](SECURITY.md).
+
 ## Feature Requests
 
 Open a Feature Request or Discussion.

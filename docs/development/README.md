@@ -1,27 +1,138 @@
-# Development
+# Develop ToolGate
 
-Use the [current execution guide](../operations/execution-guide.md) and
-[debugging guide](../operations/debugging.md) for implemented commands.
-`make dev` remains a scaffold; the contributor contract below is the target experience.
+ToolGate is in Beta Release. See [production and security status](../../README.md#production-and-security-status)
+for current limitations and their open enhancement tickets.
 
-## Contributor Contract
+Run commands from the repository root. `make dev` builds and starts the local
+contributor stack; `make stop` stops it while retaining data. `make client`
+remains a scaffold.
 
-A contributor should be able to:
+## Dev container setup
 
-```bash
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate
-make dev
-```
+Install Docker with Linux containers and VS Code's Dev Containers extension.
+No host Java, Node, Python or Rust installation is needed.
 
-and get a useful development environment without manually assembling six stacks.
+1. Open the cloned repository in VS Code and run **Dev Containers: Reopen in
+   Container**. For better performance, use **Dev Containers: Clone Repository
+   in Container Volume**, especially on Windows.
+2. Wait for dependency installation and the first source build. Setup starts
+   Gateway, Control, the console, embedded package registry, LangGraph and the
+   local device automatically. First startup downloads and compiles dependencies;
+   later starts reuse source-matched images and build caches.
+3. Open [the local console](http://127.0.0.1:8080/console/). VS Code also opens
+   port 8080 in a browser. Sign in as `admin`; run `make dev-password` in the
+   container terminal to show your local password. No `.env` editing is required.
 
-Read:
+Use the host's native CPU architecture; emulated containers are not supported by
+the Docker-in-Docker feature. Ports 8080 and 8443 must be available on the host.
+The internal registry uses port 18552 inside the development container.
 
-- [Run CI locally from the workflow definitions](local-ci.md)
-- `local-development.md`
-- `coding-standards.md`
-- `schema-workflow.md`
-- [Directory membership and default policies](directory-membership.md)
-- [User roles and privilege templates](../security/user-roles.md)
-- [Managed roles and permission scopes](managed-roles.md)
+The configuration in [`.devcontainer`](../../.devcontainer/devcontainer.json)
+provides Python 3.12, Node 22, Java 21, Maven, PHP, Helm 3.17.3, native build tools
+and Docker with Compose. Creation installs the Rust toolchain and components from
+`rust-toolchain.toml`, Python validation requirements, npm workspace dependencies,
+Git hooks and Playwright Chromium with its system dependencies, and builds the
+TypeScript contracts used by the UI. Initial setup
+needs network access and can take several minutes. Failed setup stops with a
+nonzero result; fix the reported error and rerun `bash .devcontainer/post-create.sh`
+for dependency setup, then `make dev` for service startup. Service startup waits
+for Compose health checks and a successful console response before reporting ready.
+
+Docker's storage drive needs space for toolchains, application images and build
+caches. If Docker reports `read-only file system` or I/O errors after running out
+of space, free host disk space and restart Docker Desktop before retrying
+`make dev`. Restarting Docker Desktop interrupts other local containers.
+
+Terminals use a Python virtual environment at `/home/vscode/.venvs/toolgate`;
+the container does not reuse a host `.venv`. Prefer a fresh clone in a Linux
+filesystem (WSL on Windows) or **Dev Containers: Clone Repository in Container
+Volume** for filesystem performance and to avoid sharing native npm/build outputs
+with host tools. Run builds and checks inside the container.
+Setup adds only the opened checkout to the container user's Git `safe.directory`
+list so Git hooks also install on bind mounts with a different reported owner.
+
+The [Docker-in-Docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker)
+runs a separate daemon and requires a privileged development container. Use it
+only for trusted code on a development machine that permits privileged containers.
+Test containers, workspace bind mounts and their published `localhost` ports are
+managed inside the development container. Its Docker images and volumes are
+separate from the host daemon and persist in feature-managed Docker volumes;
+rebuilding the editor container does not reset that state. Do not remove those
+volumes if they contain state you need.
+
+The launcher reuses the [source-built installation](../../debug/profiled/README.md)
+and its current credential provisioning and ownership checks. Contributor state
+and credentials live in ignored `.dev/contributor/`, with separate
+`toolgate-contributor` Docker volumes. Startup preserves existing accounts,
+credentials and current-schema data; unsupported stores are refused without
+conversion or deletion. `make clean` retains `.dev` installations and caches.
+
+The console starts blank. Model-provider credentials, bot import and device
+approval remain explicit tasks in the [community guides](../help/README.md).
+Startup does not grant runtime access, seed bot effects or replay uncertain runs.
+Optional local CI replay tools such as `act` still require the
+[local CI setup](local-ci.md).
+
+## Everyday contributor commands
+
+| Task | Command |
+|---|---|
+| Start, resume, or rebuild changed source | `make dev` |
+| Stop services and retain data | `make stop` |
+| Show service status | `make dev-status` |
+| Follow service logs | `make dev-logs` |
+| Display the current local Admin password | `make dev-password` |
+| Verify console login and real Java/Python Hello World execution | `make dev-check` |
+
+`make dev-check` first signs into the running console using the saved Admin
+password, checks the dashboard and session refresh, then signs out. Browser
+evidence is written under ignored `build/devcontainer/`. It then uses the
+source-built Quickstart image in a disposable test installation and checks
+authentication, reviewed grants, discovery, actual tool
+execution, exact retries and live revocation; it leaves the contributor store
+unchanged. It does not qualify model-backed bots or wider component acceptance.
+Evidence is written under ignored `build/quickstart/hello-world-smoke.json`.
+Run the component checks below for the code you change.
+
+After UI/backend/device/runtime edits, run `make dev` to build changed images and
+replace affected services while retaining their volumes. The source-built
+console remains available on port 8080.
+
+## Native setup prerequisites
+
+Use Java 21, Python 3.12+, Node 22, Docker and the Rust toolchain pinned in
+`rust-toolchain.toml`. The Gradle wrapper downloads its pinned distribution.
+PHP, Helm and other check-specific tools are described in the
+[foundation workflow](foundation.md) and [local CI guide](local-ci.md).
+
+Install Python requirements from `tools/requirements.txt` in a virtual environment.
+Run `npm ci` to install workspace packages and the repository's commit hooks.
+Browser checks need Playwright Chromium; follow the foundation guide for setup.
+
+## Run and verify
+
+| Task | Command or guide |
+|---|---|
+| Build and verify Quickstart with disposable fixtures | `python tools/quickstart/check.py --build` |
+| Persistent Windows debug installation | `debug/profiled/start.bat`; [debug guide](../../debug/README.md) |
+| Published-image local installation | [Community Quickstart](../../deploy/docker/quickstart/dev/README.md) |
+| Run an evaluation image and retain its state | [Quickstart Compose](../../deploy/compose/QuickStart/README.md) |
+| Full repository checks | `python tools/check.py` (or `make check`) |
+| Contract checks | `python tools/check.py --contracts-only` |
+| Java checks | `./gradlew javaCheck` or `gradlew.bat javaCheck` |
+| UI checks | `npm run ui:check` |
+| Documentation structure | `make docs` |
+| Inspect CI coverage | `python tools/ci/local.py plan` |
+| Replay supported CI jobs | [Local CI](local-ci.md) |
+
+Docker-backed integration checks need their documented dependencies and may build
+images. Missing tooling is a failure, not a silently skipped check.
+
+## Find the right guide
+
+- [Repository layout](../architecture/component-map.md) and [component ownership](../architecture/component-map.md)
+- [Gradle build](gradle.md), [schema workflow](schema-workflow.md) and [release guide](how-to-release.md)
+- [Testing](../testing/README.md) and [debugging](../operations/debugging.md)
+- [How to release: two manual jobs](how-to-release.md), [release process](how-to-release.md) and [development releases](development-releases.md)
+- [CI ownership](ci-check-ownership.md) and [CI admission](ci-admission.md)
+- [Directory membership](../security/enterprise-access-control.md) and [managed roles](../security/user-roles.md)

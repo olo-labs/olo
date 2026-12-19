@@ -82,7 +82,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_all_schemas_and_every_definition_have_valid_fixtures(self):
         self.assertEqual(set(self.validators), set(self.fixtures))
-        self.assertEqual(18, len(self.schemas))
+        self.assertEqual(19, len(self.schemas))
         for name, fixture in self.fixtures.items():
             with self.subTest(model=name):
                 self.validators[name].validate(fixture)
@@ -116,26 +116,52 @@ class FoundationTests(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 self.validators[target].validate(self.fixtures[source])
 
-    def test_frozen_compatibility_corpus_and_schema(self):
+    def test_archived_corpus_is_preserved_but_does_not_define_current_acceptance(self):
         baseline = schemas_at(ROOT/'tests/fixtures/contracts/v1/schemas')
         corpus = json.loads((ROOT/'tests/fixtures/contracts/v1/compatibility.json').read_text())
         self.assertEqual(1, corpus['readerMajor'])
-        archival=validators(baseline)
-        for name,fixture in corpus['fixtures'].items():archival[name].validate(fixture)
-        # Group-only runtime contracts deliberately reject the frozen principal shape.
-        # The request context is defined in v2 now; it still rejects the frozen device-bound shape.
-        with self.assertRaises(ValidationError):validators(schemas_at(ROOT/'packages/contracts/schemas/v2'))['RequestContext'].validate(corpus['fixtures']['RequestContext'])
-        with self.assertRaises(ValueError):compatible(baseline['common.schema.json'],self.schemas['common.schema.json'])
-        for name,schema in baseline.items():
-            if name not in ('common.schema.json','policy.schema.json','runtime.schema.json'):
-                current = self.schemas[name]
-                if name == 'client.schema.json':
-                    # The local power switch requires a current Control reader. Its
-                    # precise extension is covered below; all other frozen fields
-                    # retain the strict reader compatibility check.
-                    current = copy.deepcopy(current)
-                    del current['$defs']['ClientReport']['properties']['power']
-                compatible(schema,current,name)
+        archival = validators(baseline)
+        for name, fixture in corpus['fixtures'].items():
+            archival[name].validate(fixture)
+        # S20 is a fresh coordinated build. Archives are historical evidence,
+        # not a promise that current readers accept obsolete authority.
+        current = validators(schemas_at(ROOT/'packages/contracts/schemas/v2'))
+        for name in ('RequestContext', 'PackageManifest'):
+            with self.subTest(model=name), self.assertRaises(ValidationError):
+                current[name].validate(corpus['fixtures'][name])
+
+    def test_reconciliation_requires_current_readers_without_weakening_other_fields(self):
+        baseline = schemas_at(ROOT/'tests/fixtures/contracts/v1/schemas')
+        archived = validators(baseline)['ToolDefinition']
+        tool = copy.deepcopy(self.fixtures['ToolDefinition'])
+        tool.pop('reconciliation', None)
+        archived.validate(tool)
+        self.assertEqual(
+            {'$ref':'tool.schema.json#/$defs/ReconciliationMethod'},
+            self.schemas['tool.schema.json']['$defs']['ToolDefinition']['properties']['reconciliation'])
+        methods = ['DOWNSTREAM_IDEMPOTENCY','STATUS_LOOKUP','MANUAL']
+        self.assertEqual(methods, self.schemas['tool.schema.json']['$defs']['ReconciliationMethod']['enum'])
+        for method in methods:
+            with self.subTest(method=method):
+                current = dict(tool, reconciliation=method)
+                self.validators['ToolDefinition'].validate(current)
+                with self.assertRaises(ValidationError):archived.validate(current)
+        with self.assertRaises(ValidationError):
+            self.validators['ToolDefinition'].validate(dict(tool, reconciliation='RETRY_ALWAYS'))
+        with self.assertRaises(ValueError):
+            compatible(baseline['tool.schema.json'],self.schemas['tool.schema.json'])
+
+    def test_tenant_error_codes_require_the_current_reader(self):
+        baseline = schemas_at(ROOT/'tests/fixtures/contracts/v1/schemas')
+        previous = baseline['error.schema.json']['$defs']['ErrorCode']['enum']
+        added = {'TENANT_MISMATCH','TENANT_UNAVAILABLE','MISDIRECTED_REQUEST','INVALID_TENANT_ID'}
+        self.assertEqual(set(previous) | added,set(self.schemas['error.schema.json']['$defs']['ErrorCode']['enum']))
+        archived = validators(baseline)['ErrorEnvelope']
+        for code in added:
+            envelope = {'code':code,'requestId':'tenant-error','retryable':False}
+            self.validators['ErrorEnvelope'].validate(envelope)
+            with self.subTest(code=code),self.assertRaises(ValidationError):archived.validate(envelope)
+        with self.assertRaises(ValueError):compatible(baseline['error.schema.json'],self.schemas['error.schema.json'])
 
     def test_device_power_report_requires_current_control_reader(self):
         baseline = schemas_at(ROOT/'tests/fixtures/contracts/v1/schemas')
@@ -269,7 +295,12 @@ class FoundationTests(unittest.TestCase):
         with self.assertRaises(Exception): licenses.accepted('Unknown-Private-License')
 
     def test_foundation_documentation_local_links(self):
-        paths = [ROOT/'docs/development/foundation.md', ROOT/'docs/development/foundation-upgrades.md', ROOT/'docs/adr/001-foundation-contract-generation.md', ROOT/'deploy/helm/olo-toolgate/README.md']
+        paths = [ROOT/'docs/development/foundation.md', ROOT/'docs/development/schema-workflow.md', ROOT/'deploy/helm/olo-toolgate/README.md']
+        workflow = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text(encoding='utf-8'))
+        assets = next(step for step in workflow['jobs']['check']['steps']
+                      if step.get('name') == 'Create raw contract release smoke assets')
+        # Validate the guides actually shipped by CI, including renamed release assets.
+        paths += [ROOT/name for name in re.findall(r'\bdocs/[\w./-]+\.md\b', assets['run'])]
         paths += [ROOT/f'packages/contracts/{language}/README.md' for language in ('java','rust','typescript','php','schemas')]
         for path in paths:
             text = path.read_text(encoding='utf-8')

@@ -13,13 +13,13 @@ import yaml
 from tools.ci.admission import decision, trigger_message, merged_pr_title, main
 
 
-REPOSITORY = 'olo-labs/olo-toolgate'
+REPOSITORY = 'olo-labs/olo'
 MERGE_SHA = '6dd6ee460fb440615e0ca70c9468e3988c3831f6'
 RC_TITLE = 'RC: Tool SDK: MRTR requestState in the Java runtime (M0 part 6, adapter A3)'
 
 
 class AdmissionTests(unittest.TestCase):
-    def run_admission(self, enabled, payload=None, event_name='push', ref='refs/heads/main'):
+    def run_admission(self, enabled, payload=None, event_name='push', ref='refs/heads/main', branch_checks='false'):
         with tempfile.TemporaryDirectory() as directory:
             event=Path(directory)/'event.json'
             output=Path(directory)/'output.txt'
@@ -28,7 +28,7 @@ class AdmissionTests(unittest.TestCase):
             event.write_text(json.dumps(payload),encoding='utf-8')
             environment={'GITHUB_EVENT_PATH':str(event),'GITHUB_EVENT_NAME':event_name,
                          'GITHUB_OUTPUT':str(output),'GITHUB_REPOSITORY':REPOSITORY,
-                         'GITHUB_SHA':MERGE_SHA,'GITHUB_REF':ref}
+                         'GITHUB_SHA':MERGE_SHA,'GITHUB_REF':ref,'BRANCH_CHECKS':branch_checks}
             if enabled is not None:
                 environment['CI_ENABLED']=enabled
             # Isolate credentials and refs from the launching process.
@@ -43,13 +43,73 @@ class AdmissionTests(unittest.TestCase):
             events=document.get('on',document.get(True,{}))
             if not any(event in events for event in ('push','pull_request','workflow_dispatch','workflow_run','schedule','issue_comment')):
                 continue
+            if path.name=='pr-policy.yml':
+                self.assertEqual(set(events),{'pull_request'})
+                self.assertEqual(document['permissions'],{'contents':'read'})
+                self.assertEqual(set(document['jobs']),{'contribution-policy'})
+                job=document['jobs']['contribution-policy']
+                self.assertLessEqual(job['timeout-minutes'],5)
+                for field in ('if','secrets','environment'):
+                    self.assertNotIn(field,job)
+                continue
+            if path.name=='tenant-qualification.yml':
+                # Manual evidence collection; automatic native checks belong to CI.
+                self.assertEqual(set(events),{'workflow_dispatch'})
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read'})
+                jobs=document['jobs'];self.assertEqual(set(jobs),{'native','evidence'})
+                self.assertEqual(jobs['native']['if'],"vars.TOOLGATE_CI_ENABLED == 'true' && github.ref == 'refs/heads/feature/multitenant-support-gap'")
+                self.assertEqual(jobs['native']['uses'],'./.github/workflows/client.yml')
+                self.assertEqual(jobs['native']['with'],{'run_tests':True})
+                self.assertEqual(jobs['evidence']['needs'],'native')
+                commands=[s['run'] for s in jobs['evidence']['steps'] if 'run' in s]
+                self.assertEqual(commands,['python tools/tenancy/native_evidence.py --directory build/tenant-native --assets deploy/client-assets/release --output build/tenant-native-qualified.json'])
+                for job in jobs.values():
+                    self.assertNotIn('secrets',job);self.assertNotIn('permissions',job);self.assertNotIn('environment',job)
+                continue
             jobs=document['jobs']
+            if path.name=='ci-manual.yml':
+                # Explicit operator validation bypasses admission, including CI pause.
+                self.assertEqual(set(events),{'workflow_dispatch'})
+                self.assertNotIn('admission',jobs)
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read'})
+                self.assertEqual(set(jobs),{'preflight','foundation','clients','images','coverage','zero-trust-diagnostics'})
+                for name,job in jobs.items():
+                    self.assertNotIn('if',job)
+                    if name=='coverage':
+                        self.assertEqual(job['needs'],'foundation')
+                        self.assertEqual(job['uses'],'./.github/workflows/quality-summary.yml')
+                        self.assertEqual(job['secrets'],{'SONAR_TOKEN':'${{ secrets.SONAR_TOKEN }}'})
+                    else:
+                        self.assertNotIn('secrets',job)
+                continue
+            if path.name in ('create-release-branch.yml','build-release.yml'):
+                # Operator-selected product releases have their own immutable-source
+                # and full-test gates, independent of development RC admission.
+                self.assertEqual(set(events),{'workflow_dispatch'})
+                entry='prepare' if path.name=='create-release-branch.yml' else 'select'
+                self.assertEqual(jobs[entry]['if'], "github.ref == 'refs/heads/main'" if entry == 'prepare' else "startsWith(github.ref, 'refs/heads/release/')")
+                self.assertNotIn('admission',jobs)
+                if entry=='select':
+                    self.assertEqual(jobs['foundation']['needs'],['select','preflight'])
+                    self.assertEqual(jobs['clients']['needs'],['select','preflight','foundation'])
+                    self.assertTrue(jobs['clients']['with']['run_tests'])
+                    self.assertTrue(jobs['images']['with']['run_tests'])
+                    self.assertEqual(jobs['publish']['environment'],'production-release')
+                continue
             if path.name=='manual-development-release.yml':
                 # Explicit operator-only publishing is exempt; automatic workflows stay gated.
                 self.assertEqual(set(events),{'workflow_dispatch'})
                 for job in jobs.values():
-                    self.assertEqual(job['if'],"github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
+                    self.assertEqual(job['if'],"github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')")
                 self.assertNotIn('admission',jobs)
+                continue
+            if path.name=='artifacthub.yml':
+                # Ownership of existing public charts is independent of RC releases.
+                self.assertEqual(set(events),{'workflow_dispatch'})
+                self.assertEqual(set(jobs),{'metadata'})
+                self.assertNotIn('needs',jobs['metadata'])
+                self.assertEqual(jobs['metadata']['if'], "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TOOLGATE_CI_ENABLED == 'true'")
+                self.assertEqual(jobs['metadata']['environment'],'production-release')
                 continue
             self.assertEqual(jobs['admission']['uses'],'./.github/workflows/admission.yml')
             def gated(name,seen=None):
@@ -94,19 +154,23 @@ class AdmissionTests(unittest.TestCase):
         document=yaml.safe_load((root/'.github/workflows/development-release.yml').read_text())
         events=document.get('on',document.get(True,{}))
         self.assertEqual(set(events),{'workflow_call'})
-        self.assertIn("github.ref == 'refs/heads/main'",document['jobs']['publish']['if'])
-        self.assertIn("startsWith(github.ref, 'refs/tags/v')",document['jobs']['publish']['if'])
+        self.assertNotIn('admission',document['jobs'])
+        self.assertIn("github.event_name == 'workflow_dispatch'",document['jobs']['publish']['if'])
         pipeline=yaml.safe_load((root/'.github/workflows/ci.yml').read_text())
         self.assertNotIn('main_only',pipeline['jobs']['admission'].get('with',{}))
-        self.assertEqual(set(pipeline['jobs']['release']['needs']),{'foundation','clients','images'})
+        self.assertNotIn('release',pipeline['jobs'])
 
-    def test_no_workflow_is_triggered_by_pull_requests(self):
+    def test_only_read_only_contribution_policy_is_triggered_by_pull_requests(self):
         root=Path(__file__).resolve().parents[2]
         for path in (root/'.github/workflows').glob('*.yml'):
             document=yaml.safe_load(path.read_text())
             events=document.get('on',document.get(True,{}))
             with self.subTest(workflow=path.name):
-                self.assertNotIn('pull_request',events)
+                if path.name=='pr-policy.yml':
+                    self.assertEqual(set(events),{'pull_request'})
+                    self.assertEqual(document['permissions'],{'contents':'read'})
+                else:
+                    self.assertNotIn('pull_request',events)
                 self.assertNotIn('pull_request_target',events)
 
     def test_unified_ci_is_the_only_main_push_entrypoint(self):
@@ -119,7 +183,8 @@ class AdmissionTests(unittest.TestCase):
         document=yaml.safe_load((root/'.github/workflows/ci.yml').read_text())
         events=document.get('on',document.get(True,{}))
         self.assertEqual(set(events),{'push','workflow_dispatch'})
-        self.assertEqual(events['push'],{'branches':['main'],'tags':['v*']})
+        self.assertEqual(events['push'],{'branches':['**']})
+        self.assertTrue(document['jobs']['admission']['with']['branch_checks'])
         self.assertNotIn('main_only',document['jobs']['admission'].get('with',{}))
 
     def test_main_only_admission_is_opt_in_for_compatibility_callers(self):
@@ -130,7 +195,7 @@ class AdmissionTests(unittest.TestCase):
         self.assertIs(events['workflow_call']['inputs']['main_only']['default'],False)
         release=yaml.safe_load((root/'.github/workflows/ci.yml').read_text())
         events=release.get('on',release.get(True,{}))
-        self.assertEqual(events['push'],{'branches':['main'],'tags':['v*']})
+        self.assertEqual(events['push'],{'branches':['**']})
         self.assertNotIn('main_only',release['jobs']['admission'].get('with',{}))
 
     def test_main_entrypoint_requires_exact_enabled_variable(self):
@@ -143,31 +208,18 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(self.run_admission('false',{'after':MERGE_SHA},'push'),'allow=false\n')
         lookup.assert_not_called()
 
-    def test_manual_development_release_has_no_test_or_ci_dependencies(self):
+    def test_manual_release_qualifies_and_publishes_inside_its_own_run(self):
         root=Path(__file__).resolve().parents[2]
-        document=yaml.safe_load((root/'.github/workflows/manual-development-release.yml').read_text(encoding='utf-8'))
-        self.assertEqual(set(document['jobs']),{'native','build','publish','publish-typescript','publish-maven'})
-        self.assertNotIn('needs',document['jobs']['native'])
-        self.assertEqual(document['jobs']['native']['uses'],'./.github/workflows/client.yml')
-        self.assertIs(document['jobs']['native']['with']['run_tests'],False)
-        self.assertEqual(document['jobs']['build']['uses'],'./.github/workflows/images.yml')
-        self.assertIs(document['jobs']['build']['with']['run_tests'],False)
-        self.assertEqual(document['jobs']['build']['needs'],'native')
-        for name,job in document['jobs'].items():
-            if name.startswith('publish'):
-                self.assertEqual(job['needs'],'build')
-        # Reusable build jobs explicitly disable every test/smoke step for manual runs.
-        for name in ('client','images'):
-            shared=yaml.safe_load((root/'.github/workflows'/f'{name}.yml').read_text())
-            for job in shared['jobs'].values():
-                for step in job['steps']:
-                    command=step.get('run','')
-                    if any(check in command for check in ('cargo test','cargo clippy','cargo fmt','unittest','--smoke','service_smoke.py','installer_smoke.py','uninstall_test.ps1','runtime_check.py','check.py')):
-                        self.assertIn('inputs.run_tests',step.get('if',''))
-                        self.assertNotIn('!inputs.run_tests',step['if'])
-        script=(root/'tools/release/manual_development.py').read_text(encoding='utf-8')
-        self.assertIn("'--no-verify'",script)
-        self.assertNotIn('workflow_runs',script)
+        document=yaml.safe_load((root/'.github/workflows/manual-development-release.yml').read_text())
+        jobs=document['jobs']
+        self.assertEqual(set(jobs),{'select','prepare','preflight','foundation','native','build','publish'})
+        self.assertEqual(set(jobs['publish']['needs']),{'select','preflight','foundation','native','build'})
+        self.assertEqual(jobs['publish']['uses'],'./.github/workflows/development-release.yml')
+        self.assertEqual(jobs['foundation']['uses'],'./.github/workflows/foundation.yml')
+        for name in ('native','build'):
+            self.assertIs(jobs[name]['with']['run_tests'],True)
+        self.assertNotIn('admission',jobs)
+        self.assertEqual(set(document['on']),{'workflow_dispatch'})
 
     def test_disabled_and_non_rc_triggers_cannot_start_work(self):
         self.assertFalse(decision('RC: build', enabled=False)[0])
@@ -213,6 +265,44 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(self.run_admission('true',payload={'after':'b'*40},ref='refs/tags/v1.0.0'),'allow=true\n')
         lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
 
+    def test_opt_in_branch_checks_admit_push_and_manual_without_pr_lookup(self):
+        for event in ('push','workflow_dispatch'):
+            for branch in ('feature/multitenant-support-gap','develop','release/1.0'):
+                with self.subTest(event=event,branch=branch), patch('tools.ci.admission.merged_pr_title') as lookup:
+                    self.assertEqual(self.run_admission('true',event_name=event,
+                        ref='refs/heads/'+branch,branch_checks='true'),'allow=true\n')
+                    lookup.assert_not_called()
+
+    def test_branch_opt_in_preserves_pause_and_main_rc_gate(self):
+        with patch('tools.ci.admission.merged_pr_title',return_value='fix: ordinary PR') as lookup:
+            self.assertEqual(self.run_admission('false',ref='refs/heads/feature/test',branch_checks='true'),'allow=false\n')
+            lookup.assert_not_called()
+            self.assertEqual(self.run_admission('true',branch_checks='true'),'allow=false\n')
+            lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
+        with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE):
+            self.assertEqual(self.run_admission('true',branch_checks='true'),'allow=true\n')
+
+    def test_branch_opt_in_does_not_admit_pr_or_workflow_run_events(self):
+        for event in ('pull_request','workflow_run'):
+            with self.subTest(event=event), patch('tools.ci.admission.merged_pr_title') as lookup:
+                self.assertEqual(self.run_admission('true',event_name=event,
+                    ref='refs/heads/feature/test',branch_checks='true'),'allow=false\n')
+                lookup.assert_not_called()
+
+    def test_branch_opt_in_cannot_bypass_tag_or_invalid_ref_admission(self):
+        for ref in ('refs/tags/v1.0.0','refs/pull/176/merge',''):
+            with self.subTest(ref=ref), patch('tools.ci.admission.merged_pr_title',return_value='fix: ordinary PR'):
+                self.assertEqual(self.run_admission('true',ref=ref,branch_checks='true'),'allow=false\n')
+
+    def test_branch_checks_are_opt_in_and_main_only_takes_precedence(self):
+        document=yaml.safe_load((Path(__file__).resolve().parents[2]/'.github/workflows/admission.yml').read_text())
+        inputs=document.get('on',document.get(True))['workflow_call']['inputs']
+        self.assertIs(inputs['branch_checks']['default'],False)
+        job=document['jobs']['admit']
+        self.assertIn('inputs.branch_checks && !inputs.main_only',job['if'])
+        self.assertEqual(job['steps'][1]['env']['BRANCH_CHECKS'],
+                         '${{ inputs.branch_checks && !inputs.main_only }}')
+
     def test_release_uses_upstream_sha_and_merged_pr_title(self):
         event={'workflow_run':{'event':'push','conclusion':'success','head_sha':MERGE_SHA,'head_branch':'main',
                               'head_repository':{'full_name':REPOSITORY}}}
@@ -231,6 +321,26 @@ class AdmissionTests(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(os.environ,{'GITHUB_REPOSITORY':REPOSITORY}), \
                  patch('tools.ci.admission.merged_pr_title') as lookup:
                 self.assertEqual(trigger_message(event,'workflow_run'),'')
+                lookup.assert_not_called()
+
+    def test_completed_manual_ci_keeps_rc_admission_and_does_not_dispatch_ci(self):
+        event={'workflow_run':{'event':'workflow_dispatch','path':'.github/workflows/ci-manual.yml',
+                              'conclusion':'success','head_sha':MERGE_SHA,'head_branch':'main',
+                              'head_repository':{'full_name':REPOSITORY}}}
+        with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE) as lookup:
+            self.assertEqual(self.run_admission('true',event,'workflow_run'),'allow=true\n')
+        lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
+        with patch('tools.ci.admission.merged_pr_title',return_value='Regular change'):
+            self.assertEqual(self.run_admission('true',event,'workflow_run'),'allow=false\n')
+        with patch('tools.ci.admission.merged_pr_title') as lookup:
+            self.assertEqual(self.run_admission('false',event,'workflow_run'),'allow=false\n')
+        lookup.assert_not_called()
+        for changes in ({'path':'.github/workflows/manual-development-release.yml'}, {'path':None},
+                        {'conclusion':'failure'}, {'conclusion':'cancelled'}, {'head_branch':'feature/rc'},
+                        {'head_repository':{'full_name':'foreign/repository'}}):
+            with self.subTest(changes=changes), patch('tools.ci.admission.merged_pr_title') as lookup:
+                candidate={'workflow_run':{**event['workflow_run'],**changes}}
+                self.assertEqual(self.run_admission('true',candidate,'workflow_run'),'allow=false\n')
                 lookup.assert_not_called()
 
     def test_rc_prs_targeting_any_branch_are_rejected(self):

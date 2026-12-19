@@ -16,10 +16,7 @@ COLLECTIONS = ('users', 'teams', 'agents', 'tools', 'policies', 'devices', 'role
                'toolGroups', 'grants', 'delegations', 'agentDelegations', 'bindings', 'extractors', 'workloadBindings',
                'identityBindings', 'deviceEvidence')
 # File-level fields read only here; they never become directory records.
-FILE_FIELDS = {'formatVersion', 'tenantId', 'revision', 'settings', 'requiredIdentities', 'visitorPool', 'reservedRecords'}
-# The installation's own management identities, team and role: a configuration file never replaces them.
-PROTECTED = dict(users={'admin', 'reviewer-1', 'reviewer-2'}, teams={'installation-administrators'},
-                 roles={'installation-management'})
+FILE_FIELDS = {'formatVersion', 'tenantId', 'tenantName', 'revision', 'settings', 'requiredIdentities', 'visitorPool', 'reservedRecords'}
 TOOL_HOST = 'tool-host-local'  # Enrolls on first start; its device record counts against the directory.
 PER_ACCOUNT = 5  # Pool account: user, agent, workload binding, identity binding and one owned device.
 YEAR_MS = 365 * 86400000
@@ -61,6 +58,11 @@ def read_initialize():
         if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get('id'), str) for row in rows) \
                 or len({row['id'] for row in rows}) != len(rows):
             raise Refused('Invalid or duplicate '+name+' in the initialize file')
+    for name, field in (('teams','userIds'),('agentGroups','agentIds'),('toolGroups','toolIds'),('deviceGroups','deviceIds')):
+        for row in document.get(name,[]):
+            for key in (field,):
+                if not isinstance(row.get(key),list) or any(not isinstance(value,str) for value in row[key]) or len(set(row[key]))!=len(row[key]):
+                    raise Refused('Initialize groups must contain an explicit, unique member array')
     if not number(document.get('reservedRecords', 0), 0, 100000): raise Refused('Invalid reservedRecords in the initialize file')
     return document
 
@@ -129,22 +131,21 @@ def initialize(snapshot, tenant, issuer, now):
     and the record budget. Pool accounts start disabled and without any usable credential.
     """
     document = read_initialize()
+    if 'tenantId' in document and document['tenantId'] != tenant:
+        raise Refused('Initialize file tenantId must match the installation UUID; common templates omit it')
+    tenant_name = os.environ.get('TOOLGATE_TENANT_NAME', document.get('tenantName', 'Quickstart'))
+    if not isinstance(tenant_name, str) or not tenant_name.strip() or len(tenant_name.encode('utf-16-le')) > 512:
+        raise Refused('tenantName / TOOLGATE_TENANT_NAME must be a non-blank display name of at most 256 characters')
     values = environment(document.get('settings'))
+    installed_users={user['id'] for user in snapshot['users']}
     for name in COLLECTIONS:
         rows = {row['id']: row for row in snapshot[name]}
         for row in document.get(name, []):
-            if row['id'] in PROTECTED.get(name, ()): continue
             row = dict(row)
-            if name == 'teams': row['userIds'] = sorted(set(rows.get(row['id'], {}).get('userIds', [])) | set(row.get('userIds', [])))
             rows[row['id']] = row
         snapshot[name] = list(rows.values())
-    # A tool, device or agent belongs to exactly one group: the file's group takes it from the installation's group.
-    for name, members in (('toolGroups', 'toolIds'), ('deviceGroups', 'deviceIds'), ('agentGroups', 'agentIds')):
-        claimed = {member for row in document.get(name, []) for member in row.get(members, [])}
-        listed = {row['id'] for row in document.get(name, [])}
-        for index, row in enumerate(snapshot[name]):
-            if row['id'] not in listed and claimed & set(row.get(members, [])):
-                snapshot[name][index] = {**row, members: [member for member in row[members] if member not in claimed]}
+    # Records replace by kind/id; arrays replace exactly. Control validates final references,
+    # group exclusivity and the protected administrator instead of silently repairing an override.
     users = {user['id'] for user in snapshot['users']}
     teams = {team['id']: team for team in snapshot['teams']}
     # Initialize resolves every required identity as existing or as a disabled placeholder, added to its teams.
@@ -158,7 +159,7 @@ def initialize(snapshot, tenant, issuer, now):
     identities = {binding['id'] for binding in snapshot['identityBindings']}
     logins = []
     for user in document.get('users', []):
-        if user['id'] in PROTECTED['users'] or user.get('enabled') is not True: continue
+        if user['id'] in installed_users or user.get('enabled') is not True: continue
         if not re.fullmatch(LOCAL_ID, user['id']): raise Refused('User id '+user['id']+' cannot be a local login')
         if 'installed-'+user['id'] not in identities: snapshot['identityBindings'].append(installed_identity(user['id'], issuer, now))
         logins.append(dict(id=user['id'], showOnLogin=user.get('showOnLogin') is True))
@@ -211,25 +212,15 @@ def initialize(snapshot, tenant, issuer, now):
     for entry in agents+accounts:
         binding = by_id[entry['workloadBindingId']]
         entry['context'] = workload_context(tenant, binding, execution_binding(snapshot, binding['agentId']))
-    return dict(users=logins, agents=agents, pool=accounts, environment=values, maxPool=largest, fixedCredentials=1+len(agents))
+    return dict(tenantName=tenant_name, users=logins, agents=agents, pool=accounts, environment=values, maxPool=largest, fixedCredentials=1+len(agents))
 
 
-def prepare(data, tenant, issuer, key, atomic, profiles):
-    state = data / 'state/native'
-    state.mkdir(mode=0o700, exist_ok=True)
-    device_key = state / 'device-key'
-    if not device_key.exists():
-        private = ec.generate_private_key(ec.SECP256R1())
-        atomic(device_key, private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                serialization.NoEncryption()))
-    private = serialization.load_pem_private_key(device_key.read_bytes(), password=None)
-    device = 'device-' + hashlib.sha256(private.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).hexdigest()[:32]
+def prepare(data, tenant, issuer, key, atomic):
     packet_path = data / 'installation-review.json'
     trust_path = data / 'installation-trust.json'
     # Keep the original signed installation packet. Restart cannot recreate it or restore permissions.
     if packet_path.exists():
-        return device, packet_path, trust_path
+        return packet_path, trust_path
     if (data / 'state/control.sqlite').exists():
         raise ValueError('Existing state requires externally reviewed recovery; automatic privilege conversion is unavailable')
     admin_email = os.environ.get('TOOLGATE_ADMIN_EMAIL', 'admin@admin.com').strip()
@@ -241,8 +232,10 @@ def prepare(data, tenant, issuer, key, atomic, profiles):
                     policies=[], devices=[], roles=[], deviceGroups=[], agentGroups=[], toolGroups=[], grants=[],
                     delegations=[], agentDelegations=[], bindings=[], extractors=[], workloadBindings=[],
                     identityBindings=[], deviceEvidence=[])
-    administrators = ['admin', 'reviewer-1', 'reviewer-2']
-    subjects = administrators + ['test-readonly', 'test-readwrite', 'test-admin']
+    mode=os.environ.get('TOOLGATE_QUICKSTART_ADMIN_ONLY','false')
+    if mode not in ('true','false'):raise Refused('Invalid admin-only initialization mode')
+    administrators = ['admin'] if mode=='true' else ['admin', 'reviewer-1', 'reviewer-2']
+    subjects = administrators if mode=='true' else administrators + ['test-readonly', 'test-readwrite', 'test-admin']
     snapshot['users'] = [dict(id=user, name='Quickstart '+user, enabled=user in administrators, revision=1) for user in subjects]
     snapshot['users'][0]['email'] = admin_email
     snapshot['teams'] = [dict(id='team-default', name='Default team', enabled=True, revision=1,
@@ -255,9 +248,10 @@ def prepare(data, tenant, issuer, key, atomic, profiles):
     ceiling = dict(toolGroups=all_groups, deviceGroups=all_groups, actions=[], allActions=True,
                    resources=[dict(kind=kind, locator='', match='ANY') for kind in ['FILE','URL','DATABASE','CUSTOM']],
                    conditions=conditions)
-    actions = ['read','create','update','delete','enable','disable','recover','manage-role','grant','import','export',
-               'audit','simulate','publish','policy','attest','rotate-credential','approve-configuration',
-               'approve-operation','cancel-operation','approve-device','revoke','build','deploy','vault-read','vault-write']
+    catalog_path=Path(__file__).with_name('management-permissions.json')
+    if not catalog_path.is_file():catalog_path=Path(__file__).resolve().parents[2]/'packages/contracts/management-permissions.json'
+    catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
+    actions=sorted(f"{resource['id']}.{action}" for resource in catalog['resources'] for action in resource['actions'])
     snapshot['roles'] = [dict(id='installation-management', name='Super Admin', enabled=True,
                              revision=1, portalRole='SUPER_ADMIN', roleType='MANAGEMENT',
                              managementRules=[dict(actions=actions, groupType=kind, groups=all_groups,
@@ -270,17 +264,16 @@ def prepare(data, tenant, issuer, key, atomic, profiles):
                                    revision=1, agentIds=['agent-local'], roleIds=[])]
     snapshot['deviceGroups'] = [dict(id='default-devices', name='Default device group', enabled=True,
                                     revision=1, deviceIds=[])]
-    for profile in profiles:
-        snapshot['tools'].append({**profile['tool'], 'enabled': False})
-        snapshot['extractors'].append(profile['extractor'])
     snapshot['toolGroups'] = [dict(id='default-tools', name='Default tool group', enabled=True, revision=1,
                                   toolIds=[tool['id'] for tool in snapshot['tools']])]
     snapshot['bindings'] = [dict(id='binding-default', name='Reviewed default execution boundary', enabled=True,
                                 revision=1, toolGroupId='default-tools', deviceGroupId='default-devices',
-                                actions=sorted({action['name'] for tool in snapshot['tools']
-                                                for action in tool['definition']['actions']}),
-                                allowedPackageDigests=sorted({tool['packageDigest'] for tool in snapshot['tools']}),
+                                actions=['invoke'], allowedPackageDigests=[],
                                 requireOnline=True, ownerDependency=False)]
+    if mode=='true':
+        snapshot['agents']=[]
+        snapshot['agentGroups']=[]
+        snapshot['bindings']=[]
     installation = json.loads(json.dumps(snapshot))
     installed = initialize(snapshot, tenant, issuer, now)
     # The packet carries only installation records; Control applies the file's records as its own first import.
@@ -304,4 +297,4 @@ def prepare(data, tenant, issuer, key, atomic, profiles):
     atomic(trust_path, json.dumps(dict(keys=[dict(kid='installation-local', n=number(numbers.n), e=number(numbers.e))])))
     atomic(packet_path, json.dumps(dict(authorization=authorization,
                                       proofs=[dict(keyId='installation-local', signature=encode(proof))])))
-    return device, packet_path, trust_path
+    return packet_path, trust_path

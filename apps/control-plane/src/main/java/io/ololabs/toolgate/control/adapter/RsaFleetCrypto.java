@@ -11,7 +11,7 @@ import java.security.spec.RSAPublicKeySpec;
 import java.util.*;
 
 /** RFC7515 RS256, strict protected headers, canonical base64url and disjoint trust domains. */
-public final class RsaFleetCrypto implements FleetCrypto {
+public final class RsaFleetCrypto implements FleetCrypto, KillCrypto, TriggerCrypto {
     private static final String RELEASE="toolgate-package-release+jws", DESIRED="toolgate-fleet-desired+jws", GRANT="toolgate-fleet-artifact+jws";
     private final Codec codec;
     private final RSAPrivateCrtKey signing;
@@ -40,10 +40,13 @@ public final class RsaFleetCrypto implements FleetCrypto {
     private static String encode(byte[] bytes){return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
     private <T> Verified<T> verify(FleetSignedDocument signed,String type,Class<T> model,Map<String,RSAPublicKey> keys){
         codec.model(codec.json(signed),FleetSignedDocument.class);
-        var parts=signed.jws().split("\\.",-1);if(parts.length!=3||parts[0].length()>1024||parts[1].length()>87384)throw Failure.validation();
+        return verify(signed.jws(),type,model,keys,87384,65536);
+    }
+    private <T> Verified<T> verify(String jws,String type,Class<T> model,Map<String,RSAPublicKey> keys,int maxEncoded,int maxBytes){
+        var parts=jws.split("\\.",-1);if(parts.length!=3||parts[0].length()>1024||parts[1].length()>maxEncoded)throw Failure.validation();
         var header=codec.model(new String(decode(parts[0]),StandardCharsets.UTF_8),FleetSignatureHeader.class);
         var key=keys.get(header.kid());if(key==null||!type.equals(header.typ()))throw unauthorized();
-        byte[] bytes=decode(parts[1]),signature=decode(parts[2]);if(bytes.length>65536||signature.length!=key.getModulus().bitLength()/8)throw unauthorized();
+        byte[] bytes=decode(parts[1]),signature=decode(parts[2]);if(bytes.length>maxBytes||signature.length!=key.getModulus().bitLength()/8)throw unauthorized();
         try{var verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(key);verifier.update((parts[0]+"."+parts[1]).getBytes(StandardCharsets.US_ASCII));if(!verifier.verify(signature))throw unauthorized();}
         catch(GeneralSecurityException failure){throw unauthorized();}
         // Strict UTF-8 conversion does not permit replacement characters to alter signed semantics.
@@ -53,15 +56,69 @@ public final class RsaFleetCrypto implements FleetCrypto {
         return new Verified<>(codec.model(document,model),bytes);
     }
     private static Failure unauthorized(){return new Failure(ErrorCode.FORBIDDEN,403,"Fleet signature rejected");}
-    private FleetSignedDocument sign(Object document,String type){
+    private String compact(Object document,String type){
         var header=codec.json(new FleetSignatureHeader("RS256",type,keyId));
         var message=encode(header.getBytes(StandardCharsets.UTF_8))+"."+encode(codec.json(document).getBytes(StandardCharsets.UTF_8));
-        try{var signature=Signature.getInstance("SHA256withRSA");signature.initSign(signing);signature.update(message.getBytes(StandardCharsets.US_ASCII));return new FleetSignedDocument(message+"."+encode(signature.sign()));}
+        try{var signature=Signature.getInstance("SHA256withRSA");signature.initSign(signing);signature.update(message.getBytes(StandardCharsets.US_ASCII));return message+"."+encode(signature.sign());}
         catch(GeneralSecurityException failure){throw Failure.unavailable();}
+    }
+    private FleetSignedDocument sign(Object document,String type){return new FleetSignedDocument(compact(document,type));}
+    /** A desired trigger document is at most 3 MiB of JSON (256 instances with 8 KiB configs), so its JWS fits TriggerDesiredJws. */
+    private static final int TRIGGER_DESIRED_BYTES=3*1024*1024;
+    public io.ololabs.toolgate.contracts.v2.SignedTriggerDesiredDocument desired(io.ololabs.toolgate.contracts.v2.TriggerDesiredDocument document){
+        var json=codec.json(document);codec.model(json,io.ololabs.toolgate.contracts.v2.TriggerDesiredDocument.class);
+        if(json.getBytes(StandardCharsets.UTF_8).length>TRIGGER_DESIRED_BYTES)throw Failure.validation();
+        return new io.ololabs.toolgate.contracts.v2.SignedTriggerDesiredDocument(compact(document,TriggerCrypto.TYPE));
+    }
+    public io.ololabs.toolgate.contracts.v2.TriggerDesiredDocument verify(io.ololabs.toolgate.contracts.v2.SignedTriggerDesiredDocument signed){
+        codec.model(codec.json(signed),io.ololabs.toolgate.contracts.v2.SignedTriggerDesiredDocument.class);
+        return verify(signed.document(),TriggerCrypto.TYPE,io.ololabs.toolgate.contracts.v2.TriggerDesiredDocument.class,organizations,4*1024*1024,TRIGGER_DESIRED_BYTES).model();
     }
     public Verified<FleetPackageDocument> release(FleetSignedDocument signed){var verified=verify(signed,RELEASE,FleetPackageDocument.class,releases);if(verified.bytes().length>32768)throw Failure.validation();return verified;}
     public FleetArtifactGrantClaims grant(FleetSignedDocument signed){return verify(signed,GRANT,FleetArtifactGrantClaims.class,organizations).model();}
     public FleetSignedDocument desired(FleetDesiredDocument document){codec.model(codec.json(document),FleetDesiredDocument.class);return sign(document,DESIRED);}
     public FleetSignedDocument grant(FleetArtifactGrantClaims document){codec.model(codec.json(document),FleetArtifactGrantClaims.class);return sign(document,GRANT);}
-    public FleetSignedDocument builder(BuilderTestTask document){codec.model(codec.json(document),BuilderTestTask.class);return sign(document,"toolgate-builder-test+jws");}
+    public java.util.List<io.ololabs.toolgate.contracts.v2.KillTrustKey> publicKeys(){
+        return organizations.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(entry->{
+            byte[] bytes=entry.getValue().getModulus().toByteArray();if(bytes[0]==0)bytes=Arrays.copyOfRange(bytes,1,bytes.length);
+            return new io.ololabs.toolgate.contracts.v2.KillTrustKey(entry.getKey(),encode(bytes),"AQAB");
+        }).toList();
+    }
+    private static final String KILL_EVENT="toolgate-kill-event+jws",KILL_PUSH="toolgate-kill-push+jws";
+    public String signEvent(com.fasterxml.jackson.databind.node.ObjectNode unsigned){return signKill(unsigned,KILL_EVENT,24000);}
+    public String signPush(com.fasterxml.jackson.databind.node.ObjectNode unsigned){return signKill(unsigned,KILL_PUSH,1500000);}
+    public com.fasterxml.jackson.databind.node.ObjectNode verifyEvent(String signature){return verifyKill(signature,KILL_EVENT,32768);}
+    public com.fasterxml.jackson.databind.node.ObjectNode verifyPush(String signature){return verifyKill(signature,KILL_PUSH,2097152);}
+    private String signKill(com.fasterxml.jackson.databind.node.ObjectNode unsigned,String type,int limit){
+        if(unsigned.has("signature"))throw Failure.validation();
+        byte[] bytes=Canonical.jcs(unsigned);if(bytes.length>limit)throw Failure.validation();
+        String header=encode(Canonical.jcs((com.fasterxml.jackson.databind.JsonNode)codec.value(
+            codec.json(Map.of("alg","RS256","typ",type,"kid",keyId)))));
+        String message=header+"."+encode(bytes);
+        try{var signature=Signature.getInstance("SHA256withRSA");signature.initSign(signing);
+            signature.update(message.getBytes(StandardCharsets.US_ASCII));return message+"."+encode(signature.sign());
+        }catch(GeneralSecurityException failure){throw Failure.unavailable();}
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode verifyKill(String signed,String type,int limit){
+        if(signed==null||signed.length()>limit)throw unauthorized();
+        String[] parts=signed.split("\\.",-1);
+        if(parts.length!=3||parts[0].length()>1024)throw unauthorized();
+        var header=(com.fasterxml.jackson.databind.JsonNode)codec.value(new String(decode(parts[0]),StandardCharsets.UTF_8));
+        if(!header.isObject()||header.size()!=3||!"RS256".equals(header.path("alg").asText())
+            ||!type.equals(header.path("typ").asText()))throw unauthorized();
+        var key=organizations.get(header.path("kid").asText());if(key==null)throw unauthorized();
+        byte[] signature=decode(parts[2]),payload=decode(parts[1]);
+        if(signature.length!=key.getModulus().bitLength()/8)throw unauthorized();
+        try{
+            var verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(key);
+            verifier.update((parts[0]+"."+parts[1]).getBytes(StandardCharsets.US_ASCII));
+            if(!verifier.verify(signature))throw unauthorized();
+            String text=StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(payload)).toString();
+            var node=(com.fasterxml.jackson.databind.JsonNode)codec.value(text);
+            if(!node.isObject()||node.has("signature")||!MessageDigest.isEqual(payload,Canonical.jcs(node)))throw unauthorized();
+            return (com.fasterxml.jackson.databind.node.ObjectNode)node;
+        }catch(GeneralSecurityException|java.nio.charset.CharacterCodingException failure){throw unauthorized();}
+    }
+
 }

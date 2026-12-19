@@ -1,0 +1,55 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='384' viewBox='0 0 760 384' font-family='Segoe UI, Helvetica, Arial, sans-serif'>
+<rect width='760' height='384' rx='10' fill='#ffffff' stroke='#e5e7eb'/>
+<text x='20' y='30' font-size='17' font-weight='600' fill='#1f2328'>Hit rate: base model vs trained adapter</text>
+<text x='20' y='50' font-size='12' fill='#57606a'>Qwen/Qwen3.5-9B - 300 held-out prompts</text>
+<rect x='230' y='55' width='11' height='11' rx='2' fill='#a3acb9'/>
+<text x='246' y='64' font-size='12' fill='#57606a'>Base model</text>
+<rect x='360' y='55' width='11' height='11' rx='2' fill='#2563eb'/>
+<text x='376' y='64' font-size='12' fill='#57606a'>Trained adapter</text>
+<line x1='230.0' y1='78' x2='230.0' y2='358' stroke='#e5e7eb'/>
+<text x='230.0' y='374' font-size='10' fill='#57606a' text-anchor='middle'>0%</text>
+<line x1='330.0' y1='78' x2='330.0' y2='358' stroke='#e5e7eb'/>
+<text x='330.0' y='374' font-size='10' fill='#57606a' text-anchor='middle'>25%</text>
+<line x1='430.0' y1='78' x2='430.0' y2='358' stroke='#e5e7eb'/>
+<text x='430.0' y='374' font-size='10' fill='#57606a' text-anchor='middle'>50%</text>
+<line x1='530.0' y1='78' x2='530.0' y2='358' stroke='#e5e7eb'/>
+<text x='530.0' y='374' font-size='10' fill='#57606a' text-anchor='middle'>75%</text>
+<line x1='630.0' y1='78' x2='630.0' y2='358' stroke='#e5e7eb'/>
+<text x='630.0' y='374' font-size='10' fill='#57606a' text-anchor='middle'>100%</text>
+<text x='220' y='103' font-size='12' fill='#1f2328' text-anchor='end'><title>Pass rate</title>Pass rate</text>
+<rect x='230' y='84' width='353.3' height='15' rx='3' fill='#a3acb9'/>
+<text x='588.3' y='96' font-size='11' fill='#57606a'>88.3%</text>
+<rect x='230' y='102' width='389.3' height='15' rx='3' fill='#2563eb'/>
+<text x='624.3' y='114' font-size='11' fill='#1f2328'>97.3%</text>
+<text x='744' y='103' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+9.0 pts</text>
+<text x='220' y='149' font-size='12' fill='#1f2328' text-anchor='end'><title>Right tool</title>Right tool</text>
+<rect x='230' y='130' width='382.8' height='15' rx='3' fill='#a3acb9'/>
+<text x='617.8' y='142' font-size='11' fill='#57606a'>95.7%</text>
+<rect x='230' y='148' width='396.6' height='15' rx='3' fill='#2563eb'/>
+<text x='631.6' y='160' font-size='11' fill='#1f2328'>99.1%</text>
+<text x='744' y='149' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+3.4 pts</text>
+<text x='220' y='195' font-size='12' fill='#1f2328' text-anchor='end'><title>Strict JSON</title>Strict JSON</text>
+<rect x='230' y='176' width='370.8' height='15' rx='3' fill='#a3acb9'/>
+<text x='605.8' y='188' font-size='11' fill='#57606a'>92.7%</text>
+<rect x='230' y='194' width='400.0' height='15' rx='3' fill='#2563eb'/>
+<text x='635.0' y='206' font-size='11' fill='#1f2328'>100.0%</text>
+<text x='744' y='195' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+7.3 pts</text>
+<text x='220' y='241' font-size='12' fill='#1f2328' text-anchor='end'><title>Schema-valid arguments</title>Schema-valid arguments</text>
+<rect x='230' y='222' width='382.8' height='15' rx='3' fill='#a3acb9'/>
+<text x='617.8' y='234' font-size='11' fill='#57606a'>95.7%</text>
+<rect x='230' y='240' width='396.6' height='15' rx='3' fill='#2563eb'/>
+<text x='631.6' y='252' font-size='11' fill='#1f2328'>99.1%</text>
+<text x='744' y='241' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+3.4 pts</text>
+<text x='220' y='287' font-size='12' fill='#1f2328' text-anchor='end'><title>Exact arguments</title>Exact arguments</text>
+<rect x='230' y='268' width='360.5' height='15' rx='3' fill='#a3acb9'/>
+<text x='595.5' y='280' font-size='11' fill='#57606a'>90.1%</text>
+<rect x='230' y='286' width='394.8' height='15' rx='3' fill='#2563eb'/>
+<text x='629.8' y='298' font-size='11' fill='#1f2328'>98.7%</text>
+<text x='744' y='287' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+8.6 pts</text>
+<text x='220' y='333' font-size='12' fill='#1f2328' text-anchor='end'><title>No-tool correct</title>No-tool correct</text>
+<rect x='230' y='314' width='322.4' height='15' rx='3' fill='#a3acb9'/>
+<text x='557.4' y='326' font-size='11' fill='#57606a'>80.6%</text>
+<rect x='230' y='332' width='364.2' height='15' rx='3' fill='#2563eb'/>
+<text x='599.2' y='344' font-size='11' fill='#1f2328'>91.0%</text>
+<text x='744' y='333' font-size='13' font-weight='600' fill='#15803d' text-anchor='end'>+10.4 pts</text>
+</svg>

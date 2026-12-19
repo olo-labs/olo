@@ -1,0 +1,159 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+# Unprivileged cloud-neutral core; opt into devices separately.
+global:
+  imageRegistry: ghcr.io/olo-labs
+  imagePullSecrets: []
+core:
+  gateway:
+    enabled: true
+    publicOrigin: https://gateway.example.invalid
+    credentialsSecret: olo-gateway-workloads
+    control:
+      tenantId: ''
+      url: https://control.example.invalid
+      tokenSecret: olo-gateway-service
+    ingress:
+      enabled: true
+      className: ''
+      host: gateway.example.invalid
+      tlsSecret: olo-gateway-tls
+      exposeReadiness: true
+  control:
+    enabled: true
+    publicKeySecret: olo-idp
+    vaultKeyRingSecret: olo-vault
+    database:
+      credentialsSecret: olo-database
+      caSecret: olo-database-ca
+    effect:
+      signingSecret: olo-effect
+    runtimeBuilder:
+      enabled: true
+      origin: https://{{ include "olo.name" . }}-runtime:19460
+      credentialsSecret: olo-control-builder
+    endpoint:
+      enabled: true
+      serverId: ''
+      organization: ''
+      controlUrl: https://control.example.invalid
+      gatewayUrl: https://gateway.example.invalid
+      identityCustodySecret: olo-tenant-identity
+      tlsSecret: olo-control-tls
+      trustStoreSecret: olo-device-trust
+    clientImages:
+      enabled: true
+      registryUrl: ''
+      repository: ''
+      base: ''
+      credentialsSecret: olo-registry
+    packageRelease:
+      signingSecret: olo-package-release
+      keyId: ''
+    fleet:
+      enabled: true
+      keyId: ''
+      signingSecret: olo-fleet
+      trustSecret: olo-fleet-trust
+      artifactOrigin: ''
+      artifactSecret: olo-artifact-store
+runtime:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: olo-toolgate-langgraph-runtime
+    tag: ''
+    digest: ''
+    pullPolicy: IfNotPresent
+  controlOrigin: https://control.example.invalid
+  gatewayOrigin: https://gateway.example.invalid
+  tenantId: ''
+  credentialsSecret: olo-runtime
+  tlsSecret: olo-runtime-tls
+  controlClientNames:
+  - olo-control
+  graphPackagesClaim: ''
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: '2'
+      memory: 1Gi
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations: []
+  affinity: {}
+listener:
+  enabled: true
+  credentialsSecret: olo-trigger-listener
+  maximumSubscriptions: 64
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+devices:
+  enabled: false
+  replicaCount: 2
+  image:
+    repository: olo-toolgate-device
+    tag: ''
+    digest: ''
+    pullPolicy: IfNotPresent
+  gatewayUrls:
+  - https://control.example.invalid
+  caSecret: olo-device-ca
+  executionSecret: olo-device-execution
+  storage:
+    size: 20Gi
+    storageClassName: ''
+  engine:
+    image: docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        cpu: '2'
+        memory: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations: []
+  affinity: {}
+  networkPolicy:
+    enabled: true
+    controlTo: []
+    gatewayTo: []
+    registryTo: []
+    artifactTo: []
+    dnsTo: []
+networkPolicy:
+  enabled: true
+  controlTo: []
+  gatewayTo: []
+  registryTo: []
+  artifactTo: []
+  dnsTo: []
+controlService:
+  enabled: false
+  annotations: {}
+  loadBalancerClass: ''
+  externalTrafficPolicy: Cluster
+  sourceRanges: []

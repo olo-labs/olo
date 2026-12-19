@@ -1,9 +1,18 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
 .git
+bot/bin
 .dev
+debug/profiled/state
+debug/profiled/installation.env
 .data
 examples/langchain/.state
+deploy/compose/WorkflowStack/state
+deploy/compose/WorkflowStack/data
+deploy/compose/WorkflowStack/models
+deploy/compose/WorkflowStack/monitoring/.env
+deploy/compose/WorkflowStack/monitoring/collector-vendors.yaml
+deploy/compose/WorkflowStack/monitoring/credentials.env
 .gradle
 target
 **/build
@@ -12,6 +21,17 @@ target
 # Same-run CI may select the explicitly verified prebuilt console stage.
 !apps/admin-ui/dist
 !apps/admin-ui/dist/**
+# Explicit immutable CI payloads; other build outputs remain excluded.
+!build/
+build/*
+!build/ci/
+build/ci/*
+!build/ci/compiled/
+!build/ci/compiled/**
+!build/core-mcp/
+!build/core-mcp/**
+!build/workflow-stack-packages/
+!build/workflow-stack-packages/**
 **/coverage
 **/test-results
 **/__pycache__

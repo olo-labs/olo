@@ -5,33 +5,568 @@ permissions:
   contents: read
   pull-requests: read
 jobs:
-  check:
+  python:
     runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-    - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
       with:
-        distribution: temurin
-        java-version: '21'
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '22'
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
         python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
     - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
       run: |
         python -m pip install -r tools/requirements.txt
-        rustup show
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
         curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
         curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
         sha256sum --check helm.sha256
         tar -xzf helm-v3.17.3-linux-amd64.tar.gz
         sudo install linux-amd64/helm /usr/local/bin/helm
         rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
-    - name: Required foundation gates
+    - name: Python, contract, PHP and Helm gates
       run: |
-        python tools/check.py --ci-common
+        python tools/check.py --ci-common --ci-part python
+    - name: Documentation structure and link checks
+      run: make docs
+    - name: Verify LangChain lifecycle and package contracts before image builds
+      run: |
+        python -m unittest discover -s examples/langchain -p test_manage.py -v
+        python -m unittest discover -s examples/langchain -p test_packages.py -v
+  ui:
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - name: Contracts and admin UI build, tests and package
+      run: |
+        python tools/check.py --ci-common --ci-part ui
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-ui
+        path: |
+          apps/admin-ui/dist/
+          build/ui/
+          packages/contracts/typescript/dist/
+        retention-days: 1
+        if-no-files-found: error
+  rust:
+    needs:
+    - starter-jvm
+    - examples
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - name: Rust format, tests and clippy
+      run: |
+        python tools/check.py --ci-common --ci-part rust
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-starter-jvm
+        path: build/ci/starter-jvm
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-tool-packages
+        path: .
+    - name: Rootless OCI worker containment
+      env:
+        SANDBOX_IMAGE: docker.io/library/python@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y podman crun uidmap slirp4netns fuse-overlayfs musl-tools
+        # Avoid cold full-image copies for each explicit UID/GID mapping.
+        install -d -m 700 "$HOME/.config/containers"
+        test ! -e "$HOME/.config/containers/storage.conf"
+        printf '[storage]\ndriver = "overlay"\n[storage.options.overlay]\nmount_program = "/usr/bin/fuse-overlayfs"\n' > "$HOME/.config/containers/storage.conf"
+        podman pull "$SANDBOX_IMAGE"
+        python tools/ci/starter_jvm_image.py import
+        python tools/ci/demo3_packages.py --image-digest "$(python tools/ci/starter_jvm_image.py verify)"
+        rustup target add x86_64-unknown-linux-musl
+        python tools/security/broker_image.py
+        cargo test -p olo-toolgate-tool-host --lib --test sandbox --test jvm_sandbox --locked --no-run
+        sudo --preserve-env=PATH,RUSTUP_HOME,CARGO_HOME python tools/security/sandbox.py --service-user "$USER" --cargo "$(command -v cargo)" --image "$SANDBOX_IMAGE" --jvm-image "$(cat build/ci/starter-jvm/image-ref.txt)" --jvm-samples build/security/jvm-samples/samples.json --broker-image "$(cat build/security/broker-image/image-ref.txt)" --broker-image-evidence build/security/broker-image/image.json
+    - name: Qualified interface and egress conformance
+      run: python tools/security/containment.py
+    - name: Managed deployment crash and restart qualification
+      env:
+        SANDBOX_IMAGE: docker.io/library/python@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
+      run: |
+        sudo --preserve-env=PATH,RUSTUP_HOME,CARGO_HOME python tools/security/deployment.py --service-user "$USER" --cargo "$(command -v cargo)" --image "$SANDBOX_IMAGE" --broker-image "$(cat build/security/broker-image/image-ref.txt)" --broker-image-evidence build/security/broker-image/image.json
+    - name: Prepare managed runtime publication candidate from retained broker bytes
+      run: python tools/ci/managed_runtime_image.py
+    - name: Scan exact isolated OCI archives and retain image SBOMs
+      run: |
+        mkdir -p build/security/runtime-scans
+        for row in "jvm-worker:build/ci/starter-jvm/jvm-worker.oci.tar" "invocation-broker:build/security/broker-image/broker.oci.tar" "tool-host:build/security/managed-runtime-image/tool-host.oci.tar"; do
+          name="${row%%:*}"
+          archive="${row#*:}"
+          python tools/ci/oci_scan_input.py "$archive" "build/ci/oci-scan-inputs/$name"
+          docker run --rm -v "$PWD/build/ci/oci-scan-inputs/$name:/image:ro" -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -v "$PWD/build/security/runtime-scans:/evidence" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 aquasec/trivy:0.61.1 image --input /image --no-progress --format cyclonedx --output "/evidence/$name-sbom.cdx.json"
+          docker run --rm -v "$PWD/build/ci/oci-scan-inputs/$name:/image:ro" -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 aquasec/trivy:0.61.1 image --input /image --no-progress --exit-code 1 --severity HIGH,CRITICAL
+        done
+    - name: Retain containment evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: rootless-containment-evidence
+        path: |
+          build/security/sandbox/
+          build/security/broker-image/
+          build/security/containment/
+          build/security/deployment/
+          build/security/jvm-samples/
+          build/security/managed-runtime-image/
+          build/security/runtime-scans/
+        if-no-files-found: error
+  starter-jvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Prepare immutable JVM package input (not runtime qualification)
+      run: python tools/ci/starter_jvm_image.py build
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-starter-jvm
+        path: build/ci/starter-jvm/
+        retention-days: 1
+        if-no-files-found: error
+  examples:
+    needs:
+    - starter-jvm
+    - trigger-package-sdk
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Restore Java dependency downloads
+      id: java-downloads
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-examples
+        seed: 'true'
+        maven-repository: build/java-sdk-e2e-m2
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: trigger-package-sdk
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-starter-jvm
+        path: build/ci/starter-jvm
+    - name: Verify JVM package input and export its actual manifest digest
+      run: python tools/ci/starter_jvm_image.py verify --github-env "$GITHUB_ENV"
+    - name: Java SDK plugins and Java example tools end to end
+      run: |
+        python tools/check.py --ci-common --ci-part examples
+    - name: Retain SDK dependency resolution diagnostics
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-java-bootstrap-diagnostics
+        path: |
+          build/ci/gradle/java-sdk-bootstrap/
+          build/ci/gradle/java-examples-bootstrap/
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-tool-packages
+        path: |
+          examples/java-tools/*/build/toolgate/*.olotool
+          examples/mocked-tools/*/build/toolgate/*.olotool
+          bot/tools/*/build/toolgate/*.olotool
+        retention-days: 1
+        if-no-files-found: error
+    - name: Retain the built SDK repository for starter fixture compilation
+      run: tar -cf build/ci/compiled-sdk.tar -C build sdk-repo
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: compiled-sdk
+        path: build/ci/compiled-sdk.tar
+        if-no-files-found: error
+        retention-days: 1
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-examples
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
+    - name: Save Java dependency downloads
+      continue-on-error: true
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-examples
+        maven-repository: build/java-sdk-e2e-m2
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  trigger-package-sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.packages.outputs.matrix }}
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_USER_HOME: ${{ github.workspace }}/.dev/trigger-package-gradle
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Restore Java dependency downloads
+      id: java-downloads
+      if: ${{ !inputs.development_source }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-trigger-package-sdk
+        gradle-home: ${{ env.GRADLE_USER_HOME }}
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Discover every registered trigger package and require its README
+      id: packages
+      run: python tools/triggers/package_tests.py --matrix --github-output
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Prepare the shared test SDK and offline package CLI once
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        export PATH="$CARGO_HOME/bin:$PATH"
+        python tools/triggers/package_tests.py --prepare-sdk
+        cargo build --locked -p toolgate-cli
+        mkdir -p build/trigger-package-sdk
+        cp target/debug/toolgate build/trigger-package-sdk/toolgate
+        cp VERSION build/trigger-package-sdk/VERSION
+        python tools/triggers/package_tests.py --prepare-dependencies --sdk-repo build/sdk-repo
+        python tools/ci/prepare_java_dependencies.py
+        python tools/ci/java_dependency_seed.py create --home "$GRADLE_USER_HOME"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: trigger-package-sdk
+        path: |
+          build/sdk-repo/
+          build/trigger-package-sdk/
+          build/java-dependency-seed.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: true
+    - name: Save Java dependency downloads
+      continue-on-error: true
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-trigger-package-sdk
+        gradle-home: ${{ env.GRADLE_USER_HOME }}
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  trigger-package-tests:
+    needs: trigger-package-sdk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.trigger-package-sdk.outputs.matrix) }}
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_USER_HOME: ${{ github.workspace }}/.dev/trigger-package-gradle
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: trigger-package-sdk
+        path: .dev/trigger-package-sdk
+    - name: Run isolated package mock tests, descriptor examples, pack validation and runtime smoke
+      env:
+        TOOLGATE_TEST_PACKAGE: ${{ matrix.package }}
+        TOOLGATE_TEST_SDK_REPO: ${{ github.workspace }}/.dev/trigger-package-sdk/sdk-repo
+        TOOLGATE_CLI: ${{ github.workspace }}/.dev/trigger-package-sdk/trigger-package-sdk/toolgate
+        TOOLGATE_TEST_PROVIDER_MODE: mock
+      run: |
+        chmod +x "$TOOLGATE_CLI"
+        test ! -e "$GRADLE_USER_HOME/caches"
+        mkdir -p "$GRADLE_USER_HOME"
+        tar -xzf .dev/trigger-package-sdk/trigger-package-sdk/gradle-cache.tar.gz -C "$GRADLE_USER_HOME"
+        python tools/triggers/package_tests.py --offline --sdk-version-file .dev/trigger-package-sdk/trigger-package-sdk/VERSION
+    - name: Retain individual package test evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: trigger-tests-${{ matrix.key }}
+        path: |
+          build/trigger-package-tests/
+          ${{ matrix.package }}/build/test-results/
+          ${{ matrix.package }}/build/reports/
+          ${{ matrix.package }}/build/toolgate/*.olotool
+        if-no-files-found: warn
+        retention-days: 7
+  scans:
+    needs:
+    - trigger-package-sdk
+    - core-mcp
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Restore Java dependency downloads
+      id: java-downloads
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-scans
+        seed: 'true'
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-core-mcp
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
     - name: Dependency, license and secret scan hooks
       run: |
         python tools/check.py --scans --ci-common
@@ -42,8 +577,413 @@ jobs:
         name: source-scan-findings
         path: build/source-scan/
         if-no-files-found: ignore
+    - name: Save Java dependency downloads
+      continue-on-error: true
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-scans
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  browser:
+    needs: ui
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-ui
+        path: .
+    - name: Admin UI browser and public download gates
+      run: |
+        python tools/check.py --ci-common --ci-part browser
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-browser
+        path: |
+          build/ui/browser-results.json
+          build/ui/browser-output/
+        retention-days: 1
+        if-no-files-found: ignore
+  java:
+    needs:
+    - ui
+    - trigger-package-sdk
+    - examples
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Restore Java dependency downloads
+      id: java-downloads
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-java
+        seed: 'true'
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-examples
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-ui
+        path: .
+    - name: Java build, publication proof and enterprise evidence
+      timeout-minutes: 35
+      run: |
+        python tools/check.py --ci-common --ci-part java
+    - name: Build and retain the distinct Quickstart profile
+      run: python tools/ci/production_build.py java-quickstart
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: compiled-java
+        path: build/ci/compiled-java.tar
+        if-no-files-found: error
+        retention-days: 1
+    - name: Preserve Java dependency-resolution attempts
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-java-resolution
+        path: build/ci/gradle/
+        retention-days: 1
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-java
+        path: |
+          packages/contracts/java/build/libs/
+          packages/contracts/java/build/publications/
+          packages/contracts/java/build/reports/tests/
+          packages/contracts/java/build/test-results/
+          apps/*/build/reports/tests/
+          apps/control-plane/build/test-results/
+          build/enterprise/
+          tool-sdk/java-sdk/*/build/libs/
+        retention-days: 1
+        if-no-files-found: error
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-java
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
+    - name: Save Java dependency downloads
+      continue-on-error: true
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-java
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  core-mcp:
+    needs:
+    - ui
+    - starter-jvm
+    - trigger-package-sdk
+    - java
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_USER_HOME: ${{ github.workspace }}/.dev/core-mcp-gradle
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Restore Java dependency downloads
+      id: java-downloads
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-core-mcp
+        seed: 'true'
+        gradle-home: ${{ env.GRADLE_USER_HOME }}
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-java
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-ui
+        path: .
+    - name: Build configured core MCP packages
+      run: |
+        cargo build --locked -p toolgate-cli
+        TOOLGATE_CLI="$PWD/target/debug/toolgate" python -m unittest discover -s tool-sdk/python-sdk/tests -v
+        python core-mcp/test_build.py
+        python core-mcp/build.py --cli target/debug/toolgate
+        TOOLGATE_CLI="$PWD/target/debug/toolgate" python tools/ci/gradle_build.py --log-directory build/ci/gradle/core-mcp-sdk-worker -- ./gradlew --no-daemon --info :control-plane:sdkWorkerTest -PprebuiltAdminUi=true
+    - name: Retain Core MCP Gradle resolution diagnostics
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-core-mcp-resolution
+        path: build/ci/gradle/core-mcp-sdk-worker/
+        retention-days: 7
+        if-no-files-found: ignore
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-starter-jvm
+        path: build/ci/starter-jvm
+    - name: Verify JVM package input and export its actual manifest digest
+      run: python tools/ci/starter_jvm_image.py verify --github-env "$GITHUB_ENV"
+    - name: Build versioned profiles including their tool and trigger archives
+      run: |
+        TOOLGATE_CLI="$PWD/target/debug/toolgate" python bot/build.py
+        python -m unittest discover -s tests/ci -p test_profiles.py -v
+        npm ci --ignore-scripts
+        PROFILE_BUNDLE_DIRECTORY=bot/bin PROFILE_BUNDLE_VERSION="$(cat VERSION)" npm --workspace @olo-labs/toolgate-admin-ui exec -- vitest run tests/profilesBuiltAcceptance.test.ts
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-profiles
+        path: bot/bin/
+        retention-days: 1
+        if-no-files-found: error
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: foundation-stage-core-mcp
+        path: build/core-mcp/
+        retention-days: 1
+        if-no-files-found: error
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-core-mcp
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
+    - name: Save Java dependency downloads
+      continue-on-error: true
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: foundation-core-mcp
+        gradle-home: ${{ env.GRADLE_USER_HOME }}
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  check:
+    needs:
+    - python
+    - ui
+    - rust
+    - starter-jvm
+    - examples
+    - trigger-package-sdk
+    - trigger-package-tests
+    - scans
+    - browser
+    - java
+    - core-mcp
+    - python-sdk
+    runs-on: ubuntu-24.04
+    env:
+      TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      DEVELOPMENT_IMAGE_REGISTRY: ${{ vars.DOCKERHUB_NAMESPACE }}
+      DEVELOPMENT_SOURCE: ${{ inputs.development_source }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Install validation dependencies
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python -m pip install setuptools wheel
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        curl --fail --location --proto '=https' -o helm-v3.17.3-linux-amd64.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        sha256sum --check helm.sha256
+        tar -xzf helm-v3.17.3-linux-amd64.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
+        rm -rf linux-amd64 helm-v3.17.3-linux-amd64.tar.gz helm.sha256
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-ui
+        path: .
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-browser
+        path: build/ui
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-java
+        path: .
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-core-mcp
+        path: build/core-mcp
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-profiles
+        path: bot/bin
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-tool-packages
+        path: .
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-starter-jvm
+        path: build/ci/starter-jvm
     - name: Create raw contract release smoke assets
       run: |
+        python tools/release/profiles.py --source bot/bin --output build/release --version "$(cat VERSION)" --commit "$(git rev-parse HEAD)"
+        python tools/release/tool_packages.py --output build/release --version "$(cat VERSION)" --commit "$(git rev-parse HEAD)"
         python tools/release/bundle.py
         contracts_version="$(cat packages/contracts/VERSION)"
         for classifier in "" "-sources" "-javadoc"; do
@@ -51,24 +991,106 @@ jobs:
         done
         cp packages/contracts/java/build/publications/mavenJava/pom-default.xml "build/release/toolgate-contracts-${contracts_version}.pom"
         cp packages/contracts/java/build/publications/mavenJava/module.json "build/release/toolgate-contracts-${contracts_version}.module"
-        helm package deploy/helm/olo-toolgate --destination build/release
-        cp CHANGELOG.md docs/development/foundation-upgrades.md build/release/
-        cp docs/gateway/upgrades.md build/release/gateway-upgrades.md
-        cp docs/control-plane/upgrades.md build/release/control-upgrades.md
-        docker run --rm -v "$PWD:/repo" aquasec/trivy:0.61.1 fs --no-progress --include-dev-deps --format cyclonedx --scanners vuln --skip-dirs '.dev,**/build,**/node_modules,target,.gradle,.git' --output /repo/build/release/sbom.cdx.json /repo
+        python tools/release/artifacts.py
+        chart=deploy/helm/olo-toolgate
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          chart="$(python tools/release/compiled_chart.py prepare --namespace "$DEVELOPMENT_IMAGE_REGISTRY")"
+        fi
+        helm package "$chart" --destination build/release
+        olo_registry=ghcr.io/olo-labs
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          olo_registry="$DEVELOPMENT_IMAGE_REGISTRY"
+        fi
+        python tools/release/olo_chart.py package --version "$(cat VERSION)" --registry "$olo_registry" --destination build/release
+        python -m unittest discover -s tests/ci -p test_olo_chart.py -v
+        python -m unittest discover -s tests/ci -p test_release_coordinates.py -v
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          python tools/release/compiled_chart.py verify --namespace "$DEVELOPMENT_IMAGE_REGISTRY" --archive "build/release/olo-toolgate-$(cat VERSION).tgz"
+        fi
+        cp CHANGELOG.md build/release/
+        cp docs/architecture/compatibility.md build/release/foundation-upgrades.md
+        cp docs/architecture/compatibility.md build/release/gateway-upgrades.md
+        cp docs/architecture/compatibility.md build/release/control-upgrades.md
+        docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v "$PWD:/repo" aquasec/trivy:0.61.1 fs --no-progress --include-dev-deps --format cyclonedx --scanners vuln --skip-dirs '.dev,**/build,**/node_modules,target,.gradle,.git' --output /repo/build/release/sbom.cdx.json /repo
         python tools/release/bundle.py --checksums-only
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: foundation-evidence
         path: |
           build/release/
+          build/core-mcp/
           build/ui/
           packages/contracts/java/build/reports/tests/
           apps/*/build/reports/tests/
           build/enterprise/
+          build/ci/starter-jvm/
           apps/admin-ui/dist/
           packages/contracts/java/build/test-results/
           apps/control-plane/build/test-results/
         if-no-files-found: error
+  python-sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: ubuntu-24.04
+          python: '3.10'
+        - os: ubuntu-24.04
+          python: '3.11'
+        - os: ubuntu-24.04
+          python: '3.12'
+        - os: ubuntu-24.04
+          python: '3.13'
+        - os: ubuntu-24.04
+          python: '3.14'
+        - os: windows-latest
+          python: '3.12'
+        - os: macos-latest
+          python: '3.12'
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: ${{ matrix.python }}
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      if: runner.os == 'Windows'
+      with:
+        node-version: '22'
+    - name: Windows batch argument security regressions
+      if: runner.os == 'Windows'
+      run: |
+        npm.cmd ci --ignore-scripts --no-audit --no-fund --prefix tool-sdk/spec/sdk-compat/2026-10-10/pins/typescript
+        node --test tests/security/cross_spawn_windows.cjs
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - run: python -m pip install -e "tool-sdk/python-sdk[identity,build]"
+    - run: python -m unittest discover -s tool-sdk/python-sdk/tests -v
+    - run: python -m pip wheel --no-deps --wheel-dir build/python-dist tool-sdk/python-sdk
 'on':
-  workflow_call: null
+  workflow_call:
+    inputs:
+      development_source:
+        type: boolean
+        default: false
+        description: Apply the immutable same-run development source overlay
+      build_number:
+        type: string
+        default: ''
+        description: Allocated product build number embedded in the UI
+      source_sha:
+        type: string
+        default: ''
+        description: Source commit pinned by the calling workflow

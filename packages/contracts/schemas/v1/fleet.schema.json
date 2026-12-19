@@ -14,7 +14,7 @@
     },
     "FleetSignatureHeader": {
       "type": "object",
-      "description": "Signed fleet lifecycle contract; organization deployment trust never grants runtime permission.",
+      "description": "Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. trigger-desired is the desired trigger document (ADR 058), signed by the same organization key.",
       "additionalProperties": false,
       "properties": {
         "alg": {
@@ -23,7 +23,7 @@
         },
         "typ": {
           "type": "string",
-          "pattern": "^toolgate-(package-release|fleet-desired|fleet-artifact|builder-test)\\+jws$",
+          "pattern": "^toolgate-(package-release|fleet-desired|fleet-artifact|trigger-desired)\\+jws$",
           "maxLength": 64
         },
         "kid": {
@@ -75,9 +75,53 @@
         "expectedOutput"
       ]
     },
+    "FleetTriggerRegistration": {
+      "type": "object",
+      "description": "A trigger export of a released package (ADR 058): how a device runs it. The device fetches the full descriptor by digest and checks it against this signed digest and the signed desired document.",
+      "additionalProperties": false,
+      "properties": {
+        "triggerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9-]{1,30}(\\.[a-z][a-z0-9-]{1,30}){1,3}/[a-z][a-z0-9_-]{0,47}$"
+        },
+        "packageDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "triggerDescriptorDigest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "runtimeId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "entryPoint": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^/opt/tool/[a-z0-9][a-z0-9._/-]*$"
+        },
+        "fileAccess": {
+          "$ref": "execution.schema.json#/$defs/LocalFileAccess"
+        }
+      },
+      "required": [
+        "triggerId",
+        "packageDigest",
+        "triggerDescriptorDigest",
+        "runtimeId",
+        "entryPoint",
+        "fileAccess"
+      ]
+    },
     "FleetPackageDocument": {
       "type": "object",
-      "description": "Signed fleet lifecycle contract; organization deployment trust never grants runtime permission.",
+      "description": "Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. A package carries at least one tool or trigger.",
       "additionalProperties": false,
       "properties": {
         "formatVersion": {
@@ -122,13 +166,21 @@
           "items": {
             "$ref": "execution.schema.json#/$defs/LocalToolRegistration"
           },
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 16
         },
         "selfTests": {
           "type": "array",
           "items": {
             "$ref": "fleet.schema.json#/$defs/FleetSelfTest"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "$ref": "fleet.schema.json#/$defs/FleetTriggerRegistration"
           },
           "minItems": 1,
           "maxItems": 16

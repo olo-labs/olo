@@ -1,11 +1,11 @@
 {
   "name": "@olo-labs/toolgate-contracts",
-  "version": "1.0.0",
+  "version": "1.0.0-dev.1",
   "description": "Shared protocol and data contracts for OLO ToolGate",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/olo-labs/olo-toolgate.git",
+    "url": "https://github.com/olo-labs/olo.git",
     "directory": "packages/contracts/typescript"
   },
   "type": "module",

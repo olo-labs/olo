@@ -1,0 +1,13 @@
+{
+  "capturedDate": "2026-11-19",
+  "inventory": "screenshots.json",
+  "scope": "Current OLO console route refresh and two-agent run in three cloud consoles; not all possible product states.",
+  "capturedEntries": 58,
+  "loadedConsoleRoutes": 44,
+  "acceptanceEvidence": "olo-2026-11/evidence.json",
+  "limitations": [
+    "No current independent-approval interaction or native desktop-client capture.",
+    "Older Operator Insights, Grafana and New Relic captures are historical, not this run.",
+    "Published development images remain unavailable; captures use the existing debug stack."
+  ]
+}

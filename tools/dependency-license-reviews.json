@@ -80,6 +80,16 @@
         "https://www.gnu.org/software/classpath/license.html"
       ]
     },
+    "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0": {
+      "expression": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
+      "scope": "runtime",
+      "reason": "Unmodified Jakarta REST 4.0 framework API required by the aligned Quarkus 4 platform; EPL-2.0 option selected. The published source artifact contains META-INF/LICENSE.md and META-INF/NOTICE.md. Preserve upstream notices; this review covers only version 4.0.0 and runtime scope.",
+      "sourceArtifact": "https://repo.maven.apache.org/maven2/jakarta/ws/rs/jakarta.ws.rs-api/4.0.0/jakarta.ws.rs-api-4.0.0-sources.jar",
+      "licenseUrls": [
+        "https://www.eclipse.org/legal/epl-2.0/",
+        "https://www.gnu.org/software/classpath/license.html"
+      ]
+    },
     "jakarta.ws.rs:jakarta.ws.rs-api:3.1.0": {
       "expression": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
       "scope": "runtime",

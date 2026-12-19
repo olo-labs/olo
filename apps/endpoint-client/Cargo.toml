@@ -9,9 +9,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+olo-toolgate-tenant-identity.workspace = true
 axum.workspace = true
 subtle.workspace = true
 olo-toolgate-contracts.workspace = true
+olo-toolgate-trigger-supervisor.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
@@ -37,3 +39,7 @@ libc.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_Time", "Win32_System_SystemServices"] }
 windows-service.workspace = true
+
+[dev-dependencies]
+rsa.workspace = true
+rand = "0.10.0"

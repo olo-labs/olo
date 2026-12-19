@@ -1,0 +1,35 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+# Context contains the verified release binary and the accompanying packaging files.
+FROM ubuntu:24.04@sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+ARG TOOL_HOST_SHA256
+ARG VERSION
+ARG REVISION
+LABEL org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.revision=$REVISION \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo"
+ENV container=docker DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
+    systemd systemd-sysv dbus podman crun uidmap fuse-overlayfs python3 ca-certificates openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && test "$(id -u ubuntu):$(id -g ubuntu)" = '1000:1000' \
+    && usermod --groups '' --lock --login toolgate --home /var/lib/toolgate-tool-host ubuntu \
+    && groupmod --new-name toolgate ubuntu \
+    && test "$(id -u toolgate):$(id -g toolgate):$(id -G toolgate)" = '1000:1000:1000' \
+    && printf 'toolgate:100000:65536\n' > /etc/subuid \
+    && printf 'toolgate:100000:65536\n' > /etc/subgid
+COPY olo-toolgate-tool-host /usr/local/bin/olo-toolgate-tool-host
+RUN printf '%s  /usr/local/bin/olo-toolgate-tool-host\n' "$TOOL_HOST_SHA256" | sha256sum --check --strict \
+    && chmod 0755 /usr/local/bin/olo-toolgate-tool-host
+COPY prepare-images.py runtime-init.py enrollment-status.py qualification_status.py block_device.py /usr/local/lib/toolgate/
+COPY LICENSE NOTICE.md /usr/share/doc/toolgate-tool-host/
+COPY olo-toolgate-tool-host.service /etc/systemd/system/olo-toolgate-tool-host.service
+RUN mkdir -p /etc/systemd/system/multi-user.target.wants /etc/containers/containers.conf.d \
+    && chmod 0644 /etc/systemd/system/olo-toolgate-tool-host.service \
+    && systemd-analyze verify /etc/systemd/system/olo-toolgate-tool-host.service \
+    && ln -s /etc/systemd/system/olo-toolgate-tool-host.service /etc/systemd/system/multi-user.target.wants/olo-toolgate-tool-host.service \
+    && ln -s /dev/null /etc/systemd/system/systemd-modules-load.service \
+    && ln -s /dev/null /etc/systemd/system/systemd-sysctl.service \
+    && printf '[engine]\ncgroup_manager="cgroupfs"\nevents_logger="file"\nruntime="crun"\n' > /etc/containers/containers.conf.d/toolgate.conf
+STOPSIGNAL SIGRTMIN+3
+ENTRYPOINT ["/usr/bin/python3", "/usr/local/lib/toolgate/runtime-init.py"]

@@ -11,7 +11,8 @@
 
 use crate::digest;
 use olo_toolgate_contracts::v2::{
-    PermitTarget, RouteDeclaration, RuntimeDeclaration, ServiceProfile, ToolDefinition,
+    McpProxyDocument, PermitTarget, RouteDeclaration, RuntimeDeclaration, ServiceProfile,
+    ToolDefinition,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -33,6 +34,9 @@ pub enum StoreError {
 /// Everything one invocation runs, all of it matched against the permit.
 #[derive(Debug, Clone)]
 pub struct Prepared {
+    /// Identity from the verified package manifest, never worker input.
+    pub package_id: String,
+    pub publisher: String,
     pub tool: ToolDefinition,
     pub runtime: RuntimeDeclaration,
     /// The tool's one self-contained executable in the unpacked package: for the JVM, a fat jar.
@@ -41,6 +45,8 @@ pub struct Prepared {
     pub globals: BTreeMap<String, Value>,
     /// The permit's routes, from the service profile.
     pub routes: Vec<RouteDeclaration>,
+    /// For the mcp-proxy runtime: the approved upstream and tools, from the package's mcp-proxy.json.
+    pub proxy: Option<McpProxyDocument>,
 }
 
 pub struct Store {
@@ -49,7 +55,10 @@ pub struct Store {
 }
 
 /// Runtimes this host can launch, by `runtimeId`.
-pub const RUNTIMES: [&str; 1] = ["jvm"];
+pub const RUNTIMES: [&str; 3] = ["jvm", "python", MCP_PROXY];
+/// The native MCP proxy runtime: no process, the proxy document is its artifact.
+pub const MCP_PROXY: &str = "mcp-proxy";
+pub const MCP_PROXY_MEDIA_TYPE: &str = "application/vnd.ololabs.toolgate.mcp-proxy+json";
 
 fn not_present(why: impl Into<String>) -> StoreError {
     StoreError::NotPresent(why.into())
@@ -95,6 +104,9 @@ impl Store {
                     == Some(target.tool_id.as_str())
             })
             .ok_or_else(|| not_present(format!("the package has no tool {}", target.tool_id)))?;
+        if tool.pointer("/descriptor/kind").and_then(Value::as_str) != Some("SERVER") {
+            return Err(not_present("a Tool Host can only execute SERVER tools"));
+        }
         let tool: ToolDefinition = serde_json::from_value(tool.clone())
             .map_err(|e| not_present(format!("the tool definition is invalid: {e}")))?;
         if tool.tool_descriptor_digest != target.tool_descriptor_digest {
@@ -149,6 +161,26 @@ impl Store {
         {
             return Err(not_present("a JVM tool must run from one jar"));
         }
+        if runtime.runtime_id == "python"
+            && (artifact.get("mediaType").and_then(Value::as_str) != Some("application/zip")
+                || !artifact
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .ends_with(".pyz")
+                || tool.entry_point.as_deref() != Some("toolgate.runtime"))
+        {
+            return Err(not_present(
+                "a Python tool must run the SDK runtime from one pyz",
+            ));
+        }
+        if (runtime.runtime_id == MCP_PROXY)
+            != (artifact.get("mediaType").and_then(Value::as_str) == Some(MCP_PROXY_MEDIA_TYPE))
+        {
+            return Err(not_present(
+                "an mcp-proxy tool runs from exactly its mcp-proxy.json",
+            ));
+        }
         let executable = package_dir.join(artifact_name(
             artifact
                 .get("path")
@@ -188,13 +220,27 @@ impl Store {
             Value::Object(map) => map.into_iter().collect(),
             _ => return Err(not_present("the globals document is not an object")),
         };
+        let proxy = if runtime.runtime_id == MCP_PROXY {
+            Some(proxy_document(&executable, &manifest, &target.tool_id)?)
+        } else {
+            None
+        };
         Ok(Prepared {
+            package_id: manifest["id"]
+                .as_str()
+                .ok_or_else(|| not_present("package id missing"))?
+                .to_owned(),
+            publisher: manifest["publisher"]
+                .as_str()
+                .ok_or_else(|| not_present("publisher missing"))?
+                .to_owned(),
             tool,
             runtime,
             executable,
             profile,
             globals,
             routes,
+            proxy,
         })
     }
 
@@ -224,7 +270,10 @@ impl Store {
             return Ok((dir, manifest));
         }
         let data = read(
-            &self.store_dir.join("packages").join(format!("{hex}.tgpkg")),
+            &self
+                .store_dir
+                .join("packages")
+                .join(format!("{hex}.olotool")),
             "the package",
         )?;
         let report = package::validate(&data)
@@ -250,6 +299,29 @@ impl Store {
         result?;
         Ok((dir, verified.manifest))
     }
+}
+
+/// The proxy document of a generated MCP_PROXY package, which must approve `tool_id` for the package's own upstream.
+fn proxy_document(
+    path: &Path,
+    manifest: &Value,
+    tool_id: &str,
+) -> Result<McpProxyDocument, StoreError> {
+    let bytes = read(path, "the proxy document")?;
+    let document: McpProxyDocument = serde_json::from_slice(&bytes)
+        .map_err(|e| not_present(format!("the proxy document is invalid: {e}")))?;
+    let package = manifest
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if manifest.get("kind").and_then(Value::as_str) != Some("MCP_PROXY")
+        || document.format_version != 1
+        || package != format!("mcp.{}", document.server.slug)
+        || !document.tools.iter().any(|t| t.tool_id == tool_id)
+    {
+        return Err(not_present("the proxy document does not approve this tool"));
+    }
+    Ok(document)
 }
 
 /// The file name an artifact is unpacked under.

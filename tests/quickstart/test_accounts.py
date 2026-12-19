@@ -28,7 +28,7 @@ FILE=dict(formatVersion=2,tenantId='quickstart',revision=0,
                   configuration=dict(requiredReviews=0)),
     users=[dict(id='public',name='Public visitor',email='public@demo.invalid',enabled=True,revision=1,showOnLogin=True,claims={'employee_id':'E-101'}),
            dict(id='readiness',name='Readiness',enabled=True,revision=1),dict(id='admin',name='Replaced',enabled=False,revision=1)],
-    teams=[group('VisitorTeam',roleIds=[]),group('team-default',userIds=['public'],roleIds=[]),group('installation-administrators',userIds=[],roleIds=[])],
+    teams=[group('VisitorTeam',userIds=[],roleIds=[]),group('team-default',userIds=['public'],roleIds=[]),group('installation-administrators',userIds=[],roleIds=[])],
     agents=[dict(id='public-agent',name='Public agent',enabled=True,revision=1,ownerUserId='admin')],
     agentGroups=[group('VisitorAgentGroup',agentIds=[],roleIds=[]),group('PublicAgentGroup',agentIds=['public-agent'],roleIds=[])],
     toolGroups=[group('MockToolGroup',toolIds=[])],deviceGroups=[group('ToolHostGroup',deviceIds=[])],
@@ -46,12 +46,12 @@ sha=lambda value:hashlib.sha256(value.encode() if isinstance(value,str) else val
 
 class Control:
     """Stands in for Control and the Gateway management listener, as the supervisor sees them over HTTP."""
-    def __init__(self):self.calls=[];self.loaded=None;self.role='SUPER_ADMIN';self.epochs={}
+    def __init__(self):self.calls=[];self.loaded=None;self.role='SUPER_ADMIN';self.permissions=['workload_binding.rotate_credential'];self.epochs={}
     def signal(self):self.loaded=sha((quickstart.DATA/'run/credentials.json').read_bytes())
     def __call__(self,path,token=None,body=None,port=8082,secure=False,method=None,extra_headers=None):
         self.calls.append((path,token,body))
         if port==9091:return 200,json.dumps({'sha256':self.loaded,'count':1}).encode(),{}
-        if path=='/api/control/v1/admin-session':return 200,json.dumps({'role':self.role}).encode(),{}
+        if path=='/api/control/v1/admin-session':return 200,json.dumps({'role':self.role,'permissions':self.permissions}).encode(),{}
         if path.endswith('/enable'):return 200,b'{}',{}
         if path.endswith('/credential'):
             binding_id=path.split('/')[-2];snapshot=strict_packet()
@@ -85,17 +85,20 @@ class AccountTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
         quickstart.DATA=self.root/'data';quickstart.TRUST=self.root/'trust'
         for name in ('','keys','state','run'):(quickstart.DATA/name).mkdir(mode=0o700,exist_ok=True)
-        (self.root/'initialize.json').write_text(json.dumps(FILE))
+        quickstart.TENANT=quickstart.tenant_identity()
+        (self.root/'initialize.json').write_text(json.dumps({**FILE,'tenantId':quickstart.TENANT}))
         self.env=patch.dict(os.environ,{'TOOLGATE_INITIALIZE_FILE':str(self.root/'initialize.json'),'TOOLGATE_DEMO_ACCOUNT_POOL':'3',
                                          'TOOLGATE_DEMO_REFRESH_AT':'2026-10-15T03:00:00Z'});self.env.start()
     def tearDown(self):self.env.stop();self.temp.cleanup()
     def prepare(self):
-        return bootstrap.prepare(quickstart.DATA,quickstart.TENANT,quickstart.ISSUER,quickstart.key,quickstart.atomic,[])
+        return bootstrap.prepare(quickstart.DATA,quickstart.TENANT,quickstart.ISSUER,quickstart.key,quickstart.atomic)
     def install(self):
         """A prepared installation with its directory identities, the admin login and generated accounts."""
         self.prepare()
         with sqlite3.connect(quickstart.DATA/'state/control.sqlite') as db:
-            for version in range(1,10):db.executescript((ROOT/f'apps/control-plane/src/main/resources/db/quickstart/V{version}.sql').read_text(encoding='utf-8'))
+            db.executescript((ROOT/'apps/control-plane/src/main/resources/db/quickstart/V1.sql').read_text(encoding='utf-8'))
+            db.execute("INSERT INTO control_tenants(tenant_id,alias,display_name,status,created_at,updated_at) VALUES(?,?,?,'ACTIVE',1,1)",(quickstart.TENANT,'quickstart','Test tenant'))
+            db.execute('INSERT INTO control_tenant_authority(tenant_id) VALUES(?)',(quickstart.TENANT,))
             for binding in strict_packet()['identityBindings']:
                 db.execute('INSERT INTO control_records VALUES(?,?,?,?,?)',(quickstart.TENANT,'IDENTITY_BINDING',binding['id'],1,json.dumps(binding)))
         quickstart.atomic(quickstart.DATA/'identity.json',json.dumps(quickstart.password_record('admin-Initial-Password-2026')))
@@ -144,9 +147,12 @@ class AccountTests(unittest.TestCase):
         snapshot=strict_packet();state=json.loads((quickstart.DATA/'state/installation.json').read_text())
         rows=lambda kind:{row['id']:row for row in snapshot[kind]}
         users,teams=rows('users'),rows('teams')
-        self.assertTrue(users['admin']['enabled']);self.assertEqual(users['admin']['email'],'admin@admin.com')
-        self.assertEqual(teams['installation-administrators']['roleIds'],['installation-management'])
-        self.assertIn('admin',teams['team-default']['userIds']);self.assertIn('public',teams['team-default']['userIds'])
+        # Profiles are no longer silently rewritten by a legacy reserved-record list.
+        # Control's common authority guard rejects these proposed setup-login changes.
+        self.assertFalse(users['admin']['enabled']);self.assertEqual(users['admin']['name'],'Replaced')
+        self.assertTrue(next(u for u in installation_packet()['users'] if u['id']=='admin')['enabled'])
+        self.assertEqual(teams['installation-administrators']['roleIds'],[])
+        self.assertEqual(teams['team-default']['userIds'],['public'])
         self.assertEqual(users['public']['claims'],{'employee_id':'E-101'});self.assertTrue(users['public']['showOnLogin'])
         self.assertFalse(users['alice']['enabled']);self.assertIn('alice',teams['VisitorTeam']['userIds'])  # Placeholder.
         self.assertIn('installed-public',rows('identityBindings'));self.assertIn('installed-readiness',rows('identityBindings'))
@@ -185,6 +191,27 @@ class AccountTests(unittest.TestCase):
         state=json.loads((quickstart.DATA/'state/installation.json').read_text())
         self.assertEqual(state['maxPool'],largest)
 
+    def test_layers_replace_arrays_and_never_move_omitted_group_members(self):
+        snapshot={name:[] for name in bootstrap.COLLECTIONS}
+        snapshot['users']=[group('admin')]
+        snapshot['teams']=[group('team',userIds=['admin'],roleIds=['old'])]
+        snapshot['agentGroups']=[group('original',agentIds=['agent'],roleIds=[])]
+        document={'teams':[group('team',userIds=[],roleIds=[])],
+                  'agentGroups':[group('new',agentIds=['agent'],roleIds=[])]}
+        with patch.object(bootstrap,'read_initialize',return_value=document):
+            bootstrap.initialize(snapshot,quickstart.TENANT,quickstart.ISSUER,1)
+        self.assertEqual(snapshot['teams'][0]['userIds'],[])
+        self.assertEqual(snapshot['teams'][0]['roleIds'],[])
+        self.assertEqual(snapshot['agentGroups'][0]['agentIds'],['agent'])
+        self.assertEqual(snapshot['agentGroups'][1]['agentIds'],['agent'])  # Control rejects the explicit exclusivity conflict.
+
+    def test_local_database_enforces_registry_ownership_foreign_keys(self):
+        self.install()
+        with quickstart.Database() as db:
+            self.assertEqual(db.execute('PRAGMA foreign_keys').fetchone()[0],1)
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO control_secrets(tenant_id,name,tool_group_id,device_group_id,version,key_version,cipher) VALUES(?,?,?,?,1,1,?)",('00000000-0000-4000-8000-000000000099','test','tools','devices','opaque'))
+
     def test_credentials_file_logins_hints_and_no_forced_password_change(self):
         saved=self.install();path=quickstart.DATA/'credentials.json'
         self.assertEqual(path.stat().st_mode&0o777,0o600)
@@ -210,6 +237,11 @@ class AccountTests(unittest.TestCase):
         url=self.serve(Control())
         with urllib.request.urlopen(url+'/api/quickstart/v1/login-hints') as response:
             self.assertEqual(json.load(response)['accounts'][0]['username'],'public')
+        # The shared agent's token is listed only when TOOLGATE_LOGIN_HINT_AGENT names an agent that has one.
+        with patch.dict(os.environ,{'TOOLGATE_LOGIN_HINT_AGENT':'public-agent'}):
+            self.assertEqual(quickstart.login_hints()['accounts'],[dict(username='public',password=users['public']['password'],agentToken=saved['agents'][0]['token'])])
+        with patch.dict(os.environ,{'TOOLGATE_LOGIN_HINT_AGENT':'unknown-agent'}):
+            self.assertNotIn('agentToken',quickstart.login_hints()['accounts'][0])
         status,_=self.post(url+'/api/quickstart/v1/login',dict(username='public',password=users['public']['password'],newPassword='replacement-Strong-Password-2026'))
         self.assertEqual(status,403)
         status,_=self.post(url+'/api/quickstart/v1/login',dict(username='public',password=users['public']['password']))
@@ -249,16 +281,16 @@ class AccountTests(unittest.TestCase):
         self.assertEqual({u:a['requester'] for u,a in recorded.items()},{'visitor-001':'marketplace-user-1','visitor-002':'marketplace-user-2','visitor-003':'marketplace-user-3'})
         self.assertNotIn(first['password'],(quickstart.DATA/'state/demo-accounts.json').read_text())
 
-    def test_super_admin_reauthorizes_a_workload_with_a_new_token(self):
+    def test_feature_permission_reauthorizes_a_workload_with_a_new_token(self):
         saved=self.install();control=Control();url=self.serve(control)
         old=saved['agents'][0]['token']
         quickstart.gateway_credentials()
         admin=quickstart.jwt(quickstart.GROUPS,'admin',generation=1)
         with patch.object(quickstart,'call',control):
-            control.role='USER'
+            control.role='USER';control.permissions=[]
             status,_=self.post(url+'/api/quickstart/v1/workloads/public-workload/reauthorize',{},{'Authorization':'Bearer '+admin})
             self.assertEqual(status,403);self.assertEqual(self.gateway()['public-workload']['tokenSha256'],sha(old))
-            control.role='SUPER_ADMIN'
+            control.role='ADMINISTRATOR';control.permissions=['workload_binding.rotate_credential']
             status,body=self.post(url+'/api/quickstart/v1/workloads/public-workload/reauthorize',{},{'Authorization':'Bearer '+admin})
         self.assertEqual((status,set(body)),(200,{'token'}))
         live=self.gateway()['public-workload']
@@ -268,6 +300,17 @@ class AccountTests(unittest.TestCase):
         rotation=next(c for c in control.calls if c[0].endswith('/credential'))
         self.assertEqual((rotation[1],rotation[2]),(admin,{'credentialSha256':sha(body['token']),'enable':True}))
         self.assertEqual(json.loads((quickstart.DATA/'credentials.json').read_text())['agents'][0]['token'],old)  # Shown once only.
+
+    def test_reauthorizing_the_login_hint_agent_keeps_its_listed_token_live(self):
+        saved=self.install();control=Control();url=self.serve(control)
+        quickstart.gateway_credentials()
+        admin=quickstart.jwt(quickstart.GROUPS,'admin',generation=1)
+        with patch.object(quickstart,'call',control),patch.dict(os.environ,{'TOOLGATE_LOGIN_HINT_AGENT':'public-agent'}):
+            status,body=self.post(url+'/api/quickstart/v1/workloads/public-workload/reauthorize',{},{'Authorization':'Bearer '+admin})
+            self.assertEqual(status,200);self.assertNotEqual(body['token'],saved['agents'][0]['token'])
+            self.assertEqual(quickstart.login_hints()['accounts'][0]['agentToken'],body['token'])
+        path=quickstart.DATA/'credentials.json'
+        self.assertEqual(path.stat().st_mode&0o777,0o600);self.assertEqual(self.gateway()['public-workload']['tokenSha256'],sha(body['token']))
 
 
 if __name__=='__main__':unittest.main()

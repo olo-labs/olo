@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,11 +15,11 @@ from unittest.mock import patch
 
 import yaml
 from tools.ci import preflight
-from tools.release import development as shared, tagged
+from tools.release import development as shared, tagged, notes
 
 ROOT=Path(__file__).resolve().parents[2]
 SHA='a'*40
-REPO='olo-labs/olo-toolgate'
+REPO='olo-labs/olo'
 
 
 class TaggedReleaseTests(unittest.TestCase):
@@ -32,9 +33,11 @@ class TaggedReleaseTests(unittest.TestCase):
         self.assets=self.output/'assets';self.assets.mkdir()
         names=['LICENSE','NOTICE.md','RELEASE-NOTES.md','CHANGELOG.md','compatibility.json',
                'foundation-upgrades.md','gateway-upgrades.md','control-upgrades.md',
-               'sbom.cdx.json','olo-toolgate-1.2.3.tgz','olo-toolgate-contracts-1.2.3.tar.gz']
+               'sbom.cdx.json','olo-toolgate-1.2.3.tgz','olo-1.2.3.tgz','olo-device-1.2.3.tgz','olo-toolgate-contracts-1.2.3.tar.gz']
         names += [f'toolgate-contracts-1.2.3{c}.jar' for c in ('','-sources','-javadoc')]
         for name in names:(self.foundation/name).write_bytes(('checked '+name).encode())
+        (self.root/'RELEASE-NOTES.md').write_bytes((self.foundation/'RELEASE-NOTES.md').read_bytes())
+        shutil.copytree(ROOT/'.changes', self.root/'.changes')
         (self.foundation/'toolgate-contracts-1.2.3.pom').write_text(
             '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
             '<groupId>io.github.olo-labs</groupId><artifactId>toolgate-contracts</artifactId>'
@@ -50,11 +53,29 @@ class TaggedReleaseTests(unittest.TestCase):
             'GITHUB_ACTOR':'actor','MAVEN_REPOSITORY_URL':'https://maven.example.invalid',
             'GITHUB_OUTPUT':str(self.root/'outputs.txt')},clear=True)
         environment.start();self.addCleanup(environment.stop)
+        tools=patch('tools.release.tool_packages.validate');tools.start();self.addCleanup(tools.stop)
+        olo=patch('tools.release.olo_chart.publish',return_value='oci://ghcr.io/olo-labs/charts/olo:1.2.3')
+        self.olo_publish=olo.start();self.addCleanup(olo.stop)
+        verify_olo=patch('tools.release.olo_chart.verify');verify_olo.start();self.addCleanup(verify_olo.stop)
         tagged.prepare_assets(dict.fromkeys(shared.WORKFLOWS,123))
         for component in shared.IMAGES:
             folder=self.output/component;folder.mkdir()
             (folder/'image.tar').write_bytes(('tested '+component).encode())
             (folder/'SHA256SUMS').write_text(shared.digest(folder/'image.tar')+'  image.tar\n',encoding='utf-8')
+
+    def test_contributor_assets_preserve_foundation_documents_and_are_checksummed(self):
+        tagged.verified_assets()
+        self.assertEqual((self.assets/'RELEASE-NOTES.md').read_bytes(), (self.foundation/'RELEASE-NOTES.md').read_bytes())
+        combined = (self.assets/'RELEASE-NOTES.combined.md').read_text(encoding='utf-8')
+        self.assertIn('Rahul Nigam', combined)
+        self.assertIn('Anupriya Srivastava', combined)
+        manifest = json.loads((self.assets/'contributors.json').read_text(encoding='utf-8'))
+        # Publication reads the fixture root. The checkout can have generated
+        # release metadata selecting a different contributor collection in CI.
+        version, fragments = notes.load(self.root)
+        self.assertEqual(manifest['version'], version)
+        self.assertEqual(manifest['fragments'], fragments)
+        self.assertIn('RELEASE-NOTES.combined.md', tagged.verified_files(self.assets))
 
     def foundation_checksums(self):
         (self.foundation/'SHA256SUMS').write_text(''.join(f'{shared.digest(p)}  {p.name}\n'
@@ -225,7 +246,7 @@ class TaggedReleaseTests(unittest.TestCase):
 
 class UnifiedPublicationWorkflowTests(unittest.TestCase):
     def test_portal_and_standard_urls_are_routed_but_invalid_urls_fail(self):
-        for url in ('https://maven.pkg.github.com/olo-labs/olo-toolgate','https://maven.example.invalid/releases',
+        for url in ('https://maven.pkg.github.com/olo-labs/olo','https://maven.example.invalid/releases',
                     'https://central.sonatype.com/api/v1/publisher/upload'):
             with patch.dict(os.environ,{'MAVEN_REPOSITORY_URL':url}):shared.validate_maven_repository()
         for url in ('https://central.sonatype.com','https://central.sonatype.com/api/v1/publisher/status','https://s01.oss.sonatype.org',
@@ -238,6 +259,7 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
         workflows={p.stem:yaml.safe_load(p.read_text()) for p in (ROOT/'.github/workflows').glob('*.yml')}
         automatic=[name for name,doc in workflows.items() if 'push' in doc.get('on',{})]
         self.assertEqual(automatic,['ci'])
+        self.assertEqual(set(workflows['tenant-qualification']['on']),{'workflow_dispatch'})
         self.assertNotIn('release-foundation',workflows)
         for name in ('control','gateway','quickstart'):
             self.assertNotIn('publish',workflows[name]['jobs'])
@@ -247,29 +269,28 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
         steps=job['steps'];attest=[s for s in steps if s.get('uses','').startswith('actions/attest-build-provenance@')]
         # Marketplace publication belongs to its own repository.
         self.assertNotIn('publish-marketplace',workflows['development-release']['jobs'])
-        self.assertEqual(len(attest),len(shared.IMAGES)+1)
-        self.assertEqual({a['with'].get('subject-name') for a in attest if a['with'].get('push-to-registry')},
-            {'${{ steps.push.outputs.'+c+'_image }}' for c in shared.IMAGES})
-        self.assertEqual(steps[-1]['run'],'python tools/release/development.py finalize')
-        self.assertTrue(all("refs/tags/" in a['if'] for a in attest))
+        self.assertEqual(len(attest),len(shared.IMAGES)+5)
+        subjects={a['with'].get('subject-name') for a in attest if 'subject-name' in a['with']}
+        self.assertEqual(subjects,{'${{ steps.push.outputs.'+c+'_image }}' for c in set(shared.IMAGES)|{'tool_host','jvm_worker','invocation_broker'}})
+        self.assertEqual(steps[-1]['run'],'python tools/release/development.py finalize-development')
+        self.assertTrue(all(a['if']=='${{ success() }}' for a in attest))
 
     def test_publishers_can_run_when_any_sibling_publisher_fails(self):
         for name,prerequisite,expected in (
-                ('development-release','prepare',{'publish','publish-maven'}),
-                ('manual-development-release','build',{'publish','publish-typescript','publish-maven'})):
+                ('development-release','prepare',{'publish','publish-typescript'}),):
             jobs=yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())['jobs']
             publishers={key for key in jobs if key.startswith('publish')}
             self.assertEqual(publishers,expected)
             for failed in publishers:
                 # GitHub only considers each job's needs when a sibling fails.
-                outcomes={prerequisite:'success',failed:'failure'}
+                outcomes={prerequisite:'success', 'select':'success', failed:'failure'}
                 for sibling in publishers-{failed}:
                     with self.subTest(workflow=name,failed=failed,sibling=sibling):
                         needs=jobs[sibling]['needs']
                         if isinstance(needs,str):needs=[needs]
-                        self.assertEqual(needs,[prerequisite])
+                        self.assertEqual(needs, ['select',prerequisite] if name == 'manual-development-release' else [prerequisite])
                         self.assertTrue(all(outcomes.get(parent)=='success' for parent in needs))
-                        self.assertNotIn('needs.',jobs[sibling]['if'])
+                        self.assertNotIn('needs.',jobs[sibling].get('if',''))
                         body=yaml.safe_load((ROOT/jobs[sibling]['uses'][2:]).read_text())['jobs']['publish']
                         self.assertEqual(body['environment'],'development-release')
                         self.assertNotIn('needs',body)
@@ -287,10 +308,9 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
         self.assertIn('maven_version="$(cat build/development/MAVEN_VERSION)"',step['run'])
         self.assertIn('"-PcontractsPublicationVersion=$maven_version"',step['run'])
         self.assertNotIn('version.py --set',step['run'])
-        for name,manual in (('development-release',False),('manual-development-release',True)):
+        for name in ('development-release','manual-development-release'):
             jobs=yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())['jobs']
-            self.assertEqual(jobs['publish-maven']['uses'],'./.github/workflows/release-maven.yml')
-            self.assertIs(jobs['publish-maven']['with']['manual'],manual)
+            self.assertNotIn('MAVEN_REPOSITORY_URL',json.dumps(jobs))
         other=yaml.safe_load((ROOT/'.github/workflows/release-images.yml').read_text())['jobs']['publish']
         self.assertNotIn('MAVEN_REPOSITORY_URL',json.dumps(other))
 
@@ -303,22 +323,25 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
         self.assertNotIn('needs',maven)
         for name,prerequisite in (('development-release','prepare'),('manual-development-release','build')):
             jobs=yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())['jobs']
-            self.assertEqual(jobs['publish']['needs'],prerequisite)
+            self.assertEqual(jobs['publish']['needs'], ['select','preflight','foundation','native',prerequisite] if name == 'manual-development-release' else prerequisite)
             self.assertNotIn('publish-maven',jobs['publish']['if'])
 
-    def test_parallel_publishers_receive_prepared_packages_and_images(self):
+    def test_retained_publishers_can_consume_prepared_packages_and_images(self):
         for workflow,preparation,prefix,output in (
                 ('development-release','prepare','verified-release','build/development'),
-                ('manual-development-release','build','manual-development','build/manual-development')):
+                ('development-release','prepare','verified-release','build/development')):
             jobs=yaml.safe_load((ROOT/'.github/workflows'/f'{workflow}.yml').read_text())['jobs']
             prepared=jobs[preparation]
-            if 'uses' in prepared:prepared=yaml.safe_load((ROOT/prepared['uses'][2:]).read_text())['jobs']['verify']
+            if 'uses' in prepared:
+                called=yaml.safe_load((ROOT/prepared['uses'][2:]).read_text())['jobs'].values()
+                prepared={'steps':[step for job in called for step in job.get('steps',[])]}
             uploads={s['with']['name']:s['with'] for s in prepared['steps']
                      if s.get('uses','').startswith('actions/upload-artifact@')}
-            for publisher in ('publish','publish-maven'):
-                body=yaml.safe_load((ROOT/jobs[publisher]['uses'][2:]).read_text())['jobs']['publish']
+            for publisher in ('release-images','release-maven'):
+                body=yaml.safe_load((ROOT/'.github/workflows'/f'{publisher}.yml').read_text())['jobs']['publish']
                 for step in body['steps']:
                     if not step.get('uses','').startswith('actions/download-artifact@'):continue
+                    if 'artifact-ids' in step.get('with',{}):continue
                     download=dict(step['with'])
                     for field in ('name','path'):
                         if download[field].startswith('${{ inputs.manual'):
@@ -329,7 +352,7 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
                         self.assertTrue(download['path'].startswith(output))
                         self.assertEqual(uploads[download['name']]['if-no-files-found'],'error')
             image_body=yaml.safe_load((ROOT/jobs['publish']['uses'][2:]).read_text())['jobs']['publish']
-            maven_body=yaml.safe_load((ROOT/jobs['publish-maven']['uses'][2:]).read_text())['jobs']['publish']
+            maven_body=yaml.safe_load((ROOT/'.github/workflows/release-maven.yml').read_text())['jobs']['publish']
             self.assertIn(prefix+'-images',json.dumps(image_body))
             self.assertNotIn(prefix+'-images',json.dumps(maven_body))
 

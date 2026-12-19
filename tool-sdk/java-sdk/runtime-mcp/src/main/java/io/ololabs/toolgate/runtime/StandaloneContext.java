@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,8 +55,11 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
     private volatile Tasks tasks;
     private volatile JsonNode progressToken;
     private volatile java.util.function.Consumer<ObjectNode> notifications;
+    private volatile java.util.function.Consumer<ObjectNode> responseFrames;
+    private InvocationMode invocationMode = InvocationMode.STANDALONE;
     private volatile String taskId;
     private volatile ObjectNode responses;
+    private io.ololabs.toolgate.sdk.context.DeviceFiles files;
     private volatile ObjectNode pendingInput;
     volatile Thread worker;
     private HttpClient http;
@@ -101,6 +105,17 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
     public TcpConnector tcp() {
         if (tcp == null) throw new ToolConfigurationError("The TCP connector is not available here");
         return tcp;
+    }
+
+    @Override
+    public io.ololabs.toolgate.sdk.context.DeviceFiles files() {
+        if (files == null) throw new ToolConfigurationError("The device files area is available only to a ClientTool declared with @DeviceFileAccess on a device");
+        return files;
+    }
+
+    /** Attaches the device files area this tool declared. */
+    void attachFiles(io.ololabs.toolgate.sdk.context.DeviceFiles files) {
+        this.files = files;
     }
 
     /** Attaches the TCP connector for the tool's declared destinations. */
@@ -154,6 +169,20 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
         this.notifications = sink;
     }
 
+    /** The governed supervisor receives the same canonical frames for sync calls and tasks. */
+    void attachResponses(java.util.function.Consumer<ObjectNode> sink) { responseFrames = sink; }
+    void attachMode(InvocationMode mode) { invocationMode = mode; }
+    /** The principal the Tool Host verified in the permit; absent in standalone runs. */
+    void attachPrincipal(JsonNode verified) { principal = verified != null && verified.isObject() ? verified : null; }
+    private JsonNode principal;
+    /** The executor's correlation context and trace parent (ADR 031); governed only, never read for any decision. */
+    void attachExecution(JsonNode context, String traceparent) {
+        execution = context != null && context.isObject() ? context : null;
+        this.traceparent = traceparent;
+    }
+    private JsonNode execution;
+    private String traceparent;
+
     /**
      * Bounded and monotonic (case {@code context/progress}): a fraction outside 0..1, or lower than the last one, is
      * ignored. A task reports it as its status message; a sync call as {@code notifications/progress} when the request
@@ -165,6 +194,12 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
         double bounded = fraction;
         progressed = bounded;
         String safe = message == null || message.isBlank() ? null : Redactor.cap(redactor.apply(message), 256);
+        var sink = responseFrames;
+        if (sink != null) {
+            ObjectNode frame = JsonNodeFactory.instance.objectNode().put("kind", "PROGRESS").put("fraction", bounded);
+            if (safe != null && !safe.isEmpty()) frame.put("message", safe);
+            sink.accept(frame);
+        }
         if (tasks != null) {
             tasks.progress(taskId, Math.round(bounded * 100) + "%" + (safe == null ? "" : " " + safe));
         } else if (progressToken != null && notifications != null) {
@@ -275,13 +310,46 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
     // Invocation
     @Override public String invocationId() { return invocationId; }
     @Override public String toolId() { return toolId; }
-    @Override public Optional<String> agentId() { return Optional.empty(); }
-    @Override public Optional<String> userId() { return Optional.empty(); }
+    @Override public Optional<String> agentId() { return text("agentId"); }
+    @Override public Optional<String> userId() { return text("userId"); }
     @Override public Optional<Long> catalogRevision() { return Optional.empty(); }
     @Override public Instant deadline() { return deadline; }
     @Override public Optional<String> businessKey() { return Optional.ofNullable(businessKey); }
-    @Override public int attempt() { return 1; }
-    @Override public InvocationMode mode() { return InvocationMode.STANDALONE; }
+    @Override public int attempt() {
+        JsonNode attempt = execution == null ? null : execution.get("attemptNumber");
+        return attempt != null && attempt.canConvertToInt() && attempt.asInt() >= 1 ? attempt.asInt() : 1;
+    }
+    @Override public Optional<String> executionId() { return executionText("executionId"); }
+    @Override public Optional<String> toolCallId() { return executionText("toolCallId"); }
+    @Override public Optional<String> sessionId() { return executionText("sessionId"); }
+    @Override public Optional<String> agentRunId() { return executionText("agentRunId"); }
+    @Override public Optional<String> traceparent() { return Optional.ofNullable(traceparent); }
+    @Override public Map<String, String> traceHeaders() {
+        if (traceparent == null) return Map.of();
+        return executionText("tracestate").map(state -> Map.of("traceparent", traceparent, "tracestate", state))
+                .orElse(Map.of("traceparent", traceparent));
+    }
+    private Optional<String> executionText(String field) {
+        return execution != null && execution.path(field).isTextual() ? Optional.of(execution.get(field).asText()) : Optional.empty();
+    }
+    @Override public InvocationMode mode() { return invocationMode; }
+    @Override public Optional<String> tenantId() { return text("tenantId"); }
+    @Override public Optional<String> operation() { return text("operation"); }
+    @Override public List<Invocation.Resource> resources() {
+        if (principal == null) return List.of();
+        var out = new java.util.ArrayList<Invocation.Resource>();
+        principal.path("resources").forEach(r -> { if (r.path("kind").isTextual() && r.path("locator").isTextual()) out.add(new Invocation.Resource(r.get("kind").asText(), r.get("locator").asText())); });
+        return List.copyOf(out);
+    }
+    @Override public List<String> delegationChain() {
+        if (principal == null) return List.of();
+        var out = new java.util.ArrayList<String>();
+        principal.path("chain").forEach(agent -> { if (agent.isTextual()) out.add(agent.asText()); });
+        return List.copyOf(out);
+    }
+    private Optional<String> text(String field) {
+        return principal != null && principal.path(field).isTextual() ? Optional.of(principal.get(field).asText()) : Optional.empty();
+    }
 
     // ToolLogger: redacted, 4 KiB per entry, 256 KiB per invocation, kept as local diagnostics
     @Override public void debug(String message) { write("debug", message); }
@@ -293,6 +361,8 @@ final class StandaloneContext implements ToolContext, CancellationToken, Invocat
         String entry = Redactor.cap(redactor.apply(String.valueOf(message)), LOG_ENTRY_BYTES);
         long size = entry.getBytes(StandardCharsets.UTF_8).length;
         if (logged.addAndGet(size) > LOG_INVOCATION_BYTES) return;
+        var sink = responseFrames;
+        if (sink != null && !entry.isEmpty()) sink.accept(JsonNodeFactory.instance.objectNode().put("kind", "LOG").put("level", level).put("message", entry));
         diagnostics.println("[" + level + "] " + toolId + " " + invocationId + ": " + entry);
     }
 }

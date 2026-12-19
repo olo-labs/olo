@@ -1,0 +1,1 @@
+Fields: color=display label. No allowed values, type or requiredness were supplied.

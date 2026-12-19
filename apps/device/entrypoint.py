@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 
 import device_entrypoint as device
+import device_execution
 
 CONFIG = Path('/etc/olo-toolgate/client.json')
 SOURCE = '/opt/toolgate/client'
@@ -49,8 +50,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def ready(opener, server):
     try:
         with opener.open(server+'/.well-known/olo-toolgate-client', timeout=3) as response:
-            document = json.loads(response.read(16385))
-            return response.status == 200 and isinstance(document, dict) and 'signature' in document
+            document = json.loads(response.read(131200))
+            # Tenant discovery v2 is a compact JWS envelope; the client verifies it before enrollment.
+            return (response.status == 200 and isinstance(document, dict) and
+                    isinstance(document.get('jws'), str) and document['jws'].count('.') == 2)
     except (OSError, ValueError):
         return False
 
@@ -139,6 +142,7 @@ def select_gateway(urls, opener, saved=None, consoles=None):
 
 
 def main():
+    mounted = device_execution.load(os.environ)
     signal.signal(signal.SIGTERM, lambda *_: device.STOP.set())
     signal.signal(signal.SIGINT, lambda *_: device.STOP.set())
     urls = gateway_urls(os.environ.get('TOOLGATE_GATEWAY_URLS', ''))
@@ -166,11 +170,14 @@ def main():
             TOOLGATE_DEVICE_HTTP_PORT=str(console.port), TOOLGATE_DEVICE_TLS_PORT=str(advertised.port),
             TOOLGATE_DEVICE_SERVER_URL=origin, TOOLGATE_DEVICE_WAIT_TIMEOUT='0')
         SELECTED.write_text(json.dumps(dict(sourceUrl=server)))
-        device.main()
+        device.main(configure=lambda path: device_execution.configure(path, mounted))
         return
     if saved is None:
         print('Available gateway: '+server+'; installing the published client.', flush=True)
-        subprocess.run([SOURCE, 'install', '--server', server], check=True, timeout=60)
+        # Install verifies signed discovery over HTTPS before any config exists, so the
+        # private gateway CA must already be the trust root for that one command.
+        environment = dict(os.environ, SSL_CERT_FILE=ca) if ca else None
+        subprocess.run([SOURCE, 'install', '--server', server], check=True, timeout=60, env=environment)
         if ca:
             settings = json.loads(CONFIG.read_text())
             installed_ca = CONFIG.parent/'gateway-trust.crt'
@@ -181,7 +188,8 @@ def main():
     else:
         # The config/state volumes hold the key; the executable always comes from this image.
         shutil.copyfile(SOURCE, device.CLIENT)
-        os.chmod(device.CLIENT, 0o755)
+        os.chmod(device.CLIENT, 0o700)
+    device_execution.configure(CONFIG, mounted)
     device.supervise()
 
 

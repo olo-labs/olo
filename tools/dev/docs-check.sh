@@ -7,11 +7,10 @@ required="
 README.md
 CONTRIBUTING.md
 ARCHITECTURE.md
-VISION.md
-ROADMAP.md
 SECURITY.md
 docs/README.md
-docs/INDEX.md
+docs/testing/README.md
+docs/enterprise-access-control/README.md
 docs/architecture/overview.md
 docs/control-plane/device-registry.md
 docs/security/security-invariants.md
@@ -24,4 +23,6 @@ for f in $required; do
   fi
 done
 
-printf '%s\n' 'Documentation structure check passed.'
+python3 -m unittest discover -s tests/ci -p 'test_docs_link_checker.py' -v
+python3 tools/docs/check_links.py
+printf '%s\n' 'Documentation structure and link checks passed.'

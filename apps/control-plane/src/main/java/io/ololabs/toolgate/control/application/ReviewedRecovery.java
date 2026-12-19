@@ -14,7 +14,29 @@ import java.util.*;
 public final class ReviewedRecovery {
     private final Store store;private final Codec codec;private final Clock clock;
     public ReviewedRecovery(Store store,Codec codec,Clock clock){this.store=store;this.codec=codec;this.clock=clock;}
+    /** Prevalidate operator material before allocating or initializing any tenant in a manifest. */
+    public EnterpriseReviewedRecovery validate(String document,List<FleetTrustKey> trust){
+        var packet=codec.model(document,EnterpriseReviewedRecovery.class);var a=packet.authorization();
+        new Ids.TenantId(a.tenantId());if(!a.tenantId().equals(a.snapshot().tenantId()))throw Failure.validation();
+        long now=clock.millis();if(a.issuedAtUnixMs()>now||a.expiresAtUnixMs()<=now||a.expiresAtUnixMs()-a.issuedAtUnixMs()>3600000)throw ManagementAccess.denied();
+        byte[] signed=("OLO ToolGate recovery v1\n"+codec.json(a)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var seen=new HashSet<String>();var moduli=new HashSet<BigInteger>();
+        try{for(var proof:packet.proofs()){
+            var key=trust.stream().filter(k->k.kid().equals(proof.keyId())).findFirst().orElseThrow(ManagementAccess::denied);
+            var modulus=new BigInteger(1,Base64.getUrlDecoder().decode(key.n()));var exponent=new BigInteger(1,Base64.getUrlDecoder().decode(key.e()));
+            if(modulus.bitLength()<2048||modulus.bitLength()>8192||!exponent.equals(BigInteger.valueOf(65537))||!seen.add(key.kid())||!moduli.add(modulus))throw ManagementAccess.denied();
+            var verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus,exponent)));verifier.update(signed);
+            if(!verifier.verify(Base64.getUrlDecoder().decode(proof.signature())))throw ManagementAccess.denied();
+        }}catch(GeneralSecurityException|IllegalArgumentException invalid){throw ManagementAccess.denied();}
+        if(seen.isEmpty())throw ManagementAccess.denied();return packet;
+    }
     public void apply(String document,List<FleetTrustKey> trust){
+        // A committed receipt is an exact no-op, not permission-rule compatibility.
+        // Old signed installation packets must not be decoded or re-applied after a schema upgrade.
+        var envelope=(com.fasterxml.jackson.databind.JsonNode)codec.value(document);
+        var receiptTenant=new Ids.TenantId(envelope.path("authorization").path("tenantId").asText());
+        var receiptDigest=DirectoryService.digest(codec.json(envelope));
+        if(store.transaction(receiptTenant,false,tx->tx.enterprise().recoveryApplied(receiptDigest)))return;
         var packet=codec.model(document,EnterpriseReviewedRecovery.class);var authorization=packet.authorization();
         var tenant=new Ids.TenantId(authorization.tenantId());
         var digest=DirectoryService.digest(codec.json(packet));
@@ -52,7 +74,8 @@ public final class ReviewedRecovery {
             // Fresh installations include dormant presets. Recovery never restores or changes existing runtime rights.
             if(initial)StandardAccessPresets.install(entries,codec);
             var after=new Directory(before.revision()+1,entries);after.validate(512,1048576);codec.validatePolicies(after);
-            boolean recovery=after.entries().values().stream().filter(e->e.id().kind()==Ids.Kind.USER&&e.enabled()).anyMatch(e->{var access=new ManagementAccess(codec).access(after,e.id().value());return access.portalRole()==UserRole.SUPER_ADMIN&&GroupGraph.DEFAULTS.keySet().stream().allMatch(kind->access.grants().stream().anyMatch(rule->rule.groupType().name().equals(kind.name())&&rule.groups().all()&&rule.actions().contains("recover")&&ManagementAccess.current(rule.conditions(),now)));});
+            var access=new ManagementAccess(codec);
+            boolean recovery=after.entries().values().stream().filter(e->e.id().kind()==Ids.Kind.USER&&e.enabled()).anyMatch(e->access.superAdministrator(after,e.id().value()));
             if(!recovery)throw ManagementAccess.denied();
             if(initial){var management=new ManagementAccess(codec);var first=authorization.snapshot().users().stream().filter(ControlUser::enabled).filter(user->management.superAdministrator(after,user.id())).findFirst().orElseThrow(ManagementAccess::denied);tx.protectBootstrapAdmin(first.id());}
             tx.save(before,after);tx.enterprise().rememberRecovery(digest);

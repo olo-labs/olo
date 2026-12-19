@@ -11,6 +11,52 @@ release jobs publish it alongside Control, Gateway and Quickstart, using the sam
 commit and `dev` tags. The current published platform is Linux AMD64; the Dockerfile
 also supports extracting the ARM64 client when built for that platform.
 
+The device runtime starts from its own Ubuntu Noble base. It extracts the matching
+native client and public OS CA bundle from Quickstart. The bundle bootstraps
+HTTPS package downloads before the independent base installs ca-certificates;
+private Quickstart state and identity keys are not copied. Its build patches
+APT/libapt-pkg to at least 2.8.4ubuntu0.1 before installing other packages. The
+secured-device build requires that fixed package floor in its supplied base.
+The independent device build also upgrades `libc-bin` and `libc6` and requires
+`2.39-0ubuntu8.13` or later before installing its supervisor. Rebuild and scan
+both device images after a base-package fix; a patched Quickstart does not
+patch the device's separate Ubuntu runtime layer.
+Both use the HTTPS Ubuntu Azure archive/security mirror (Ubuntu Ports stays on
+its HTTPS endpoint), preserve Ubuntu signing keys and release suites, and stop
+on any refresh error instead of using stale indexes. Both final images must
+pass HIGH/CRITICAL vulnerability scans before release.
+
+## Signed tool packages
+
+The current endpoint client receives signed `.olotool` deployments through
+Control. Package signatures, current runtime/descriptor contracts, installed
+runtime images, grants and invocation authority are checked independently.
+Use the current package format and fresh supported stores; obsolete packages
+and stores are rejected rather than converted. A container restart preserves
+current identity and journals and does not replay uncertain tool effects.
+
+For an installation with an approved client-tool engine, mount the current
+execution/release-trust configuration read-only and set
+`TOOLGATE_DEVICE_EXECUTION_FILE` to its absolute container path. The file contains
+only `execution` and optionally `deployment`, using the
+[managed client runtime contract](../client/local-runtimes.md).
+`execution.stateDirectory` must be `/var/lib/olo-toolgate/runtimes`.
+Duplicate JSON members, unknown top-level sections and symbolic-link files are
+refused. The regular device applies the mount before client supervision on
+both direct HTTPS and local-console startup paths. Repeated startup with the
+same configuration leaves the installed file unchanged. The file cannot select
+a Gateway or replace the device identity. Changes require administrator control
+of the deployment; they confer no tool authorization.
+
+The default device Compose profile supplies connectivity and enrollment only.
+Client tools also need the configured engine and runtime images. Keep the
+engine within the installation's reviewed trust boundary; adding a package
+does not establish engine availability or confinement. Server tools that require
+HTTP routes, secrets or workload claims, including the business starter modules,
+use the separately enrolled
+[rootless Tool Host](../operations/rootless-tool-host.md). Their JVM worker and
+broker images, qualification and Control placement remain required under #339.
+
 Run either deployment script from any directory:
 
 ```bat

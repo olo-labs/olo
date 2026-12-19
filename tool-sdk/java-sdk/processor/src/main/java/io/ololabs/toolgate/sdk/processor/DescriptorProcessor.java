@@ -78,14 +78,15 @@ public final class DescriptorProcessor extends AbstractProcessor {
     static final Pattern DECLARATION_ID = Pattern.compile("^[a-z][a-z0-9_.-]{0,63}$");
     static final Pattern ERROR_CODE = Pattern.compile("^[A-Z][A-Z0-9_]{2,63}$");
     static final Pattern HEADER = Pattern.compile("^[A-Za-z0-9-]{1,128}$");
-    static final List<String> RESERVED = List.of("toolgate.", "hotfolder.", "builtin.");
+    static final List<String> RESERVED = List.of("toolgate.");
     static final Set<String> FORBIDDEN_HEADERS = Set.of("authorization", "proxy-authorization", "cookie", "host");
     static final String CONTEXT = "io.ololabs.toolgate.sdk.context.ToolContext";
     static final String TOOL_RESULT = "io.ololabs.toolgate.sdk.context.ToolResult";
 
     private static final List<Class<? extends Annotation>> ANNOTATIONS = List.of(ToolPackage.class, ServerTool.class,
-            ClientTool.class, Destination.class, HttpAuth.class, HttpRoute.class,
-            TcpDestination.class);
+            ClientTool.class, io.ololabs.toolgate.sdk.annotations.DeviceFileAccess.class, io.ololabs.toolgate.sdk.annotations.Authorization.class, Destination.class, HttpAuth.class, HttpRoute.class,
+            TcpDestination.class, io.ololabs.toolgate.sdk.annotations.ServerTrigger.class, io.ololabs.toolgate.sdk.annotations.ClientTrigger.class,
+            io.ololabs.toolgate.sdk.annotations.TriggerExample.class);
 
     private boolean done;
     private boolean failed;
@@ -110,7 +111,7 @@ public final class DescriptorProcessor extends AbstractProcessor {
         if (done || round.processingOver()) return false;
         Set<Element> roots = new LinkedHashSet<>();
         for (Class<? extends Annotation> a : ANNOTATIONS) roots.addAll(round.getElementsAnnotatedWithAny(Set.of(a)));
-        for (String container : List.of("Destinations", "HttpAuths", "HttpRoutes", "TcpDestinations")) {
+        for (String container : List.of("Destinations", "HttpAuths", "HttpRoutes", "TcpDestinations", "TriggerExamples")) {
             TypeElement c = processingEnv.getElementUtils().getTypeElement("io.ololabs.toolgate.sdk.annotations." + container);
             roots.addAll(round.getElementsAnnotatedWith(c));
         }
@@ -146,6 +147,7 @@ public final class DescriptorProcessor extends AbstractProcessor {
         private final Map<String, Declared<HttpRoute>> routes = new TreeMap<>();
         private final Map<String, Declared<TcpDestination>> tcps = new TreeMap<>();
         private final Map<String, ExecutableElement> tools = new TreeMap<>();
+        private final Map<String, Triggers.Export> triggers = new TreeMap<>();
         private final Map<String, String> reconcilers = new HashMap<>();
         private TypeElement packageType;
         private ToolPackage pkg;
@@ -161,6 +163,34 @@ public final class DescriptorProcessor extends AbstractProcessor {
                 guard(() -> register((ExecutableElement) e));
             }
             for (Element e : round.getElementsAnnotatedWith(Reconcile.class)) guard(() -> reconciler((ExecutableElement) e));
+            Triggers exports = new Triggers(processingEnv);
+            for (Element e : round.getElementsAnnotatedWithAny(Set.of(io.ololabs.toolgate.sdk.annotations.ServerTrigger.class,
+                    io.ololabs.toolgate.sdk.annotations.ClientTrigger.class))) {
+                guard(() -> {
+                    ExecutableElement method = (ExecutableElement) e;
+                    if (toolName(method) != null) throw new Problem(method, "a method is a tool handler or a trigger, not both");
+                    Triggers.Export export = exports.export(pkg.id(), method);
+                    // plan 5.8: trigger names share the package export namespace with tools.
+                    if (tools.containsKey(export.name())) throw new Problem(method, "trigger " + export.name() + " has the name of a tool; tools and triggers share one namespace");
+                    if (triggers.put(export.name(), export) != null) throw new Problem(method, "trigger " + export.name() + " is declared twice");
+                });
+            }
+            for (Element e : round.getElementsAnnotatedWithAny(Set.of(io.ololabs.toolgate.sdk.annotations.TriggerExample.class,
+                    io.ololabs.toolgate.sdk.annotations.TriggerExamples.class))) {
+                guard(() -> {
+                    if (Triggers.name((ExecutableElement) e) == null) throw new Problem(e, "@TriggerExample belongs on a @ServerTrigger or @ClientTrigger method");
+                });
+            }
+            for (Element e : round.getElementsAnnotatedWith(io.ololabs.toolgate.sdk.annotations.Training.class)) {
+                guard(() -> {
+                    if (toolName((ExecutableElement) e) == null) throw new Problem(e, "@Training belongs on a @ServerTool or @ClientTool handler");
+                });
+            }
+            for (Element e : round.getElementsAnnotatedWith(io.ololabs.toolgate.sdk.annotations.ModelValidation.class)) {
+                guard(() -> {
+                    if (toolName((ExecutableElement) e) == null) throw new Problem(e, "@ModelValidation belongs on a @ServerTool or @ClientTool handler");
+                });
+            }
             if (failed) return;
             Map<String, Object> descriptors = new TreeMap<>();
             Map<String, ExecutableElement> handlers = new TreeMap<>();
@@ -273,7 +303,8 @@ public final class DescriptorProcessor extends AbstractProcessor {
             Set<? extends Element> declared = round.getElementsAnnotatedWith(ToolPackage.class);
             if (declared.size() != 1) {
                 Element at = declared.isEmpty()
-                        ? round.getElementsAnnotatedWithAny(Set.of(ServerTool.class, ClientTool.class)).stream().findFirst().orElse(null)
+                        ? round.getElementsAnnotatedWithAny(Set.of(ServerTool.class, ClientTool.class, io.ololabs.toolgate.sdk.annotations.ServerTrigger.class,
+                                io.ololabs.toolgate.sdk.annotations.ClientTrigger.class)).stream().findFirst().orElse(null)
                         : declared.iterator().next();
                 throw new Problem(at, "exactly one @ToolPackage is required per package; found " + declared.size());
             }
@@ -504,6 +535,8 @@ public final class DescriptorProcessor extends AbstractProcessor {
             d.put("businessKey", businessKey(t, method, properties.keySet()));
             d.put("execution", execution(t, method));
             if (reconcilers.containsKey(name)) d.put("reconcileTool", reconcilers.get(name));
+            String reconciliation = reconciliation(t, method, name, reconcilers.containsKey(name));
+            if (reconciliation != null) d.put("reconciliation", reconciliation);
             if (isClient) d.put("tiers", tiers(client.tiers(), method));
 
             Set<String> routeIds = new TreeSet<>(unique(Arrays.asList(t.routes), "route", method));
@@ -534,12 +567,8 @@ public final class DescriptorProcessor extends AbstractProcessor {
             d.put("tcp", tcpList);
 
             Variables vars = variables(method, owner, grouped, properties.keySet(), isClient);
-            for (String authId : authIds) {
-                HttpAuth a = auths.get(authId).value;
-                if (!a.secret().isEmpty() && vars.secrets.stream().noneMatch(s -> s.name().equals(a.secret()))) {
-                    throw new Problem(method, "auth " + authId + " uses secret " + a.secret() + ", which tool " + name + " does not declare");
-                }
-            }
+            // Auth-only vault references stay in the broker. A separate @Secret
+            // declaration explicitly opts into raw worker access.
             if (isClient && owner.getAnnotationsByType(HttpAuth.class).length > 0) {
                 throw new Problem(method, "client tool " + name + " cannot be declared next to @HttpAuth");
             }
@@ -558,10 +587,42 @@ public final class DescriptorProcessor extends AbstractProcessor {
                 if (type == AuthType.CONNECTION) permissions.add("CONNECTION");
             }
             if (vars.secrets.stream().anyMatch(s -> s.scope() == SecretScope.USER)) permissions.add("USER_SECRET");
+            // The device files area exists only on devices, so only a ClientTool may declare it (ADR 027).
+            io.ololabs.toolgate.sdk.annotations.DeviceFileAccess files = method.getAnnotation(io.ololabs.toolgate.sdk.annotations.DeviceFileAccess.class);
+            if (files != null) {
+                if (!isClient) throw new Problem(method, "@DeviceFileAccess is only for a @ClientTool; Tool Hosts have no device files");
+                permissions.add("DEVICE_FILES_READ");
+                if (files.write()) permissions.add("DEVICE_FILES_WRITE");
+            }
             d.put("permissions", Jcs.sorted(permissions));
 
             for (String set : t.toolsets) length(set, 1, 64, "toolset", method);
             d.put("toolsets", Jcs.sorted(unique(Arrays.asList(t.toolsets), "toolset", method)));
+
+            // OLO M3.7: the tool's permission and per-call resources; ToolGate rechecks every template against the input schema.
+            io.ololabs.toolgate.sdk.annotations.Authorization authorization = method.getAnnotation(io.ololabs.toolgate.sdk.annotations.Authorization.class);
+            if (authorization != null) {
+                if (!authorization.action().matches("[a-z][a-z0-9_-]{0,31}([.][a-z][a-z0-9_-]{0,31}){0,3}")) {
+                    throw new Problem(method, "@Authorization action " + authorization.action() + " must be a lower-case dotted permission without wildcards");
+                }
+                String[] templates = authorization.resources();
+                if (templates.length < 1 || templates.length > 8) throw new Problem(method, "@Authorization needs one to eight resources");
+                for (String template : templates) {
+                    if (!template.matches("[a-z][a-z0-9+.-]{0,31}://[{]tenant[}](/([A-Za-z0-9._-]{1,64}|[{][A-Za-z][A-Za-z0-9_]{0,63}[}]))+")) {
+                        throw new Problem(method, "@Authorization resource " + template + " must look like olo://{tenant}/kind/{argument}");
+                    }
+                    var placeholder = java.util.regex.Pattern.compile("[{]([A-Za-z][A-Za-z0-9_]{0,63})[}]").matcher(template.substring(template.indexOf("{tenant}") + 8));
+                    while (placeholder.find()) {
+                        if (!required.contains(placeholder.group(1))) {
+                            throw new Problem(method, "@Authorization resource " + template + " names " + placeholder.group(1) + ", which is not a required argument");
+                        }
+                    }
+                }
+                Map<String, Object> declared = new LinkedHashMap<>();
+                declared.put("action", authorization.action());
+                declared.put("resources", unique(Arrays.asList(templates), "resource", method));
+                d.put("authorization", declared);
+            }
 
             Example[] examples = method.getAnnotationsByType(Example.class);
             if (examples.length > 8) throw new Problem(method, "tool " + name + " declares " + examples.length + " examples; at most 8 are allowed");
@@ -580,6 +641,8 @@ public final class DescriptorProcessor extends AbstractProcessor {
                 exampleEntries.add(entry);
             }
             examplesByTool.put(name, exampleEntries);
+            Map<String, Object> hints = TrainingHints.of(name, method, properties, required);
+            if (hints != null) trainingByTool.put(name, hints);
             parametersByTool.put(name, parameters);
             Map<String, String> inputTypes = new TreeMap<>();
             for (Map.Entry<String, Object> p : properties.entrySet()) {
@@ -599,6 +662,7 @@ public final class DescriptorProcessor extends AbstractProcessor {
         private final Map<String, SourceAnalysis.Facts> facts = new HashMap<>();
         private final Map<String, Map<String, Object>> dataSchemasByTool = new HashMap<>();
         private final Map<String, List<Object>> examplesByTool = new HashMap<>();
+        private final Map<String, Object> trainingByTool = new TreeMap<>();
 
         private void inputs(ExecutableElement method, ToolVariables grouped, Schemas schemas, Map<String, Object> properties,
                 List<String> required, List<String> parameters) {
@@ -702,6 +766,32 @@ public final class DescriptorProcessor extends AbstractProcessor {
                 m.put("idempotencyScope", idem.scope().name());
             }
             return m;
+        }
+
+        /** OLO M5.4: a tool with side effects declares how an unknown outcome is settled, consistently with what it declares. */
+        private String reconciliation(Tool t, ExecutableElement method, String name, boolean lookup) {
+            io.ololabs.toolgate.sdk.annotations.Reconciliation r = t.reconciliation();
+            if (t.effect() == EffectSafety.READ_ONLY) {
+                if (r != io.ololabs.toolgate.sdk.annotations.Reconciliation.UNDECLARED) {
+                    throw new Problem(method, "read-only tool " + name + " declares reconciliation; it has no effect to reconcile");
+                }
+                return null;
+            }
+            if (r == io.ololabs.toolgate.sdk.annotations.Reconciliation.UNDECLARED) {
+                if (t.effect() == EffectSafety.IDEMPOTENT || t.effect() == EffectSafety.NON_IDEMPOTENT) {
+                    throw new Problem(method, "tool " + name + " has side effects (effect = " + t.effect()
+                            + "); declare reconciliation = DOWNSTREAM_IDEMPOTENCY, STATUS_LOOKUP or MANUAL");
+                }
+                return null;
+            }
+            if (r == io.ololabs.toolgate.sdk.annotations.Reconciliation.STATUS_LOOKUP && !lookup) {
+                throw new Problem(method, "reconciliation = STATUS_LOOKUP needs a @Reconcile tool for " + name);
+            }
+            if (r == io.ololabs.toolgate.sdk.annotations.Reconciliation.DOWNSTREAM_IDEMPOTENCY
+                    && method.getAnnotation(Idempotency.class) == null && t.effect() != EffectSafety.IDEMPOTENT) {
+                throw new Problem(method, "reconciliation = DOWNSTREAM_IDEMPOTENCY needs @Idempotency (a key the target deduplicates) or effect = IDEMPOTENT");
+            }
+            return r.name();
         }
 
         private Map<String, Object> execution(Tool t, ExecutableElement method) {
@@ -834,10 +924,31 @@ public final class DescriptorProcessor extends AbstractProcessor {
                 manifest.put("publisher", pkg.publisher());
                 if (!pkg.description().isEmpty()) manifest.put("description", pkg.description());
                 manifest.put("tools", index);
+                List<Object> triggerIndex = new ArrayList<>();
+                for (Triggers.Export t : triggers.values()) {
+                    byte[] bytes = Jcs.bytes(t.descriptor());
+                    try (OutputStream out = processingEnv.getFiler()
+                            .createResource(StandardLocation.CLASS_OUTPUT, "", "META-INF/toolgate/triggers/" + t.name() + ".json", packageType)
+                            .openOutputStream()) {
+                        out.write(bytes);
+                    }
+                    Map<String, Object> entry = new LinkedHashMap<>(t.index());
+                    entry.put("triggerDescriptorDigest", Jcs.sha256(bytes));
+                    triggerIndex.add(entry);
+                }
+                if (!triggerIndex.isEmpty()) manifest.put("triggers", triggerIndex);
                 try (OutputStream out = processingEnv.getFiler()
                         .createResource(StandardLocation.CLASS_OUTPUT, "", "META-INF/toolgate/package.json", packageType)
                         .openOutputStream()) {
                     out.write(Jcs.bytes(manifest));
+                }
+                if (!trainingByTool.isEmpty()) {
+                    // Training hints are not part of any descriptor or digest; the package build moves them out of the jar.
+                    try (OutputStream out = processingEnv.getFiler()
+                            .createResource(StandardLocation.CLASS_OUTPUT, "", TrainingHints.RESOURCE, handlers.values().toArray(new Element[0]))
+                            .openOutputStream()) {
+                        out.write(Jcs.bytes(Map.of("tools", trainingByTool)));
+                    }
                 }
             } catch (IOException | IllegalArgumentException e) {
                 throw new Problem(packageType, "cannot write descriptors: " + e.getMessage());
@@ -929,20 +1040,21 @@ public final class DescriptorProcessor extends AbstractProcessor {
             long maxDurationMs, boolean stateless, int maxConcurrency, String[] routes, String[] tcp,
             io.ololabs.toolgate.sdk.annotations.BusinessKey requiresBusinessKey,
             io.ololabs.toolgate.sdk.annotations.KeyNamespace namespace, String businessKeyArgument,
-            boolean cancelIfAbandoned, ErrorDecl[] errors, String[] toolsets) {
+            boolean cancelIfAbandoned, ErrorDecl[] errors, String[] toolsets,
+            io.ololabs.toolgate.sdk.annotations.Reconciliation reconciliation) {
 
         static Tool of(ServerTool s) {
             return new Tool(s.title(), s.text(), s.description(), s.useWhen(), s.effect(), s.destructive(), s.openWorld(),
                     s.async(), s.maxDurationMs(), s.stateless(), s.maxConcurrency(), s.routes(), s.tcp(),
                     s.requiresBusinessKey(), s.businessKeyNamespace(), s.businessKeyArgument(), s.cancelIfAbandoned(),
-                    s.errors(), s.toolsets());
+                    s.errors(), s.toolsets(), s.reconciliation());
         }
 
         static Tool of(ClientTool c) {
             return new Tool(c.title(), c.text(), c.description(), c.useWhen(), c.effect(), c.destructive(), c.openWorld(),
                     c.async(), c.maxDurationMs(), c.stateless(), c.maxConcurrency(), new String[0], new String[0],
                     c.requiresBusinessKey(), c.businessKeyNamespace(), c.businessKeyArgument(), c.cancelIfAbandoned(),
-                    c.errors(), c.toolsets());
+                    c.errors(), c.toolsets(), c.reconciliation());
         }
     }
 

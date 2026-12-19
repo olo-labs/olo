@@ -1,0 +1,1 @@
+Note: the parser rejects malformed input before evaluation. It does not execute arbitrary code.

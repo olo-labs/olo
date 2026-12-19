@@ -34,8 +34,8 @@ class ControlAssetsTests(unittest.TestCase):
             output=Path(folder);version=(ROOT/'VERSION').read_text().strip()
             metadata=json.loads((output/'compatibility.json').read_text())
             self.assertEqual(version,metadata['runtimeComponents']['control'])
-            self.assertEqual(13,metadata['controlDatabase']['flywaySchema'])
-            self.assertEqual(6,metadata['controlDatabase']['sqliteSchema'])
+            self.assertEqual(1,metadata['controlDatabase']['flywaySchema'])
+            self.assertEqual(1,metadata['controlDatabase']['sqliteSchema'])
             self.assertEqual([3],metadata['policyBundle']['supportedFormatVersions'])
             self.assertEqual('ghcr.io/olo-labs/olo-toolgate-control:'+version,metadata['controlImage'])
             contracts=(ROOT/'packages/contracts/VERSION').read_text().strip()
@@ -69,7 +69,7 @@ class ControlAssetsTests(unittest.TestCase):
         from test_foundation import validators,schemas_at
         example=json.loads((ROOT/'docs/examples/control-import.json').read_text())
         validators(schemas_at(ROOT/'packages/contracts/schemas/v1'))['ControlImportRequest'].validate(example)
-        for relative in ('apps/control-plane/README.md','docs/control-plane/README.md','docs/control-plane/configuration.md','docs/control-plane/upgrades.md','docs/api/control-plane-api.md','docs/adr/003-control-plane-transactions.md'):
+        for relative in ('apps/control-plane/README.md','docs/control-plane/README.md','docs/control-plane/configuration.md','docs/architecture/compatibility.md','docs/api/control-plane-api.md'):
             path=ROOT/relative
             for link in re.findall(r'\]\(([^)]+)\)',path.read_text()):
                 if '://' not in link and not link.startswith('#'):

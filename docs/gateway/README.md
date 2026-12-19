@@ -1,46 +1,17 @@
 # Gateway
 
-Managed tool execution uses a trusted registered device, current owner/device enablement, installed-client connection approval, and the existing agent/tool/action/resource filters before every protected effect. Registration, green availability or deployment never grants execution.
+Gateway authenticates MCP callers, obtains current authorization from Control and
+routes calls to registered executors. It handles protocol, request bounds and
+runtime observability. It does not own the database, evaluate an offline policy
+snapshot, sign effect permits or execute arbitrary tool code.
 
-See [Device registry and tool-call controls](../control-plane/device-registry.md).
+Protected effects require Control-issued permits and current identity, group,
+device and resource checks. Metadata caches and green device status create no
+authority. Unavailable Control fails closed.
 
-The Gateway is the smallest and most security/performance-sensitive customer runtime component.
-
-## Responsibilities
-
-- MCP ingress/routing.
-- identity validation.
-- resource extraction.
-- ALLOW/ASK/BLOCK.
-- permit issuance.
-- runtime credential brokering.
-- runtime audit.
-- rate limiting.
-
-## Non-Responsibilities
-
-- Admin UI.
-- package installation.
-- arbitrary custom-code execution.
-- policy authoring.
-
-Read next:
-
-- `request-lifecycle.md`
-- `policy-bundles.md`
-- `execution-permits.md`
-
-Module 01 provides authorization with static inputs and a stateless MCP skeleton.
-Execution, permits, distributed bundles, approvals and credential brokering are
-explicitly unsupported; their absence never becomes ALLOW.
-
-- [Configuration](configuration.md)
-- [Deployment and operations](deployment.md)
-- [Upgrades and rollback](upgrades.md)
-- [Performance methodology](performance.md)
-- [API](../api/gateway-api.md)
-- [ADR and security boundaries](../adr/002-gateway-static-foundation.md)
-
-Current Gateway builds support signed bundles, approvals and an optional
-[client MCP relay](../client/server-mcp.md). Enrolled clients receive permission
-replacements and remote tool requests through their check-in polls.
+- [Configuration](configuration.md) and [deployment](../deployment/production.md)
+- [Governing existing MCP servers](mcp-proxy.md): register, scan, approve and quarantine upstream MCP servers
+- [Request lifecycle](../architecture/data-flows.md) and [execution permits](../control-plane/approvals.md)
+- [Policy metadata](../control-plane/policy-bundles.md) and [resource extraction](../security/enterprise-access-control.md)
+- [API](../api/gateway-api.md), [client relay](../client/server-mcp.md) and [Tool Host](../../apps/tool-host/README.md)
+- [Observability](../enterprise-access-control/operations.md), [performance](performance.md) and [upgrades](../architecture/compatibility.md)

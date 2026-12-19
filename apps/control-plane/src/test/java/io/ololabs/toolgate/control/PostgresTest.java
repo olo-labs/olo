@@ -19,7 +19,7 @@ final class PostgresTest {
         var value = System.getenv(name);
         assertNotNull(value, "Required real PostgreSQL test environment missing; run make check or tools/control/check.py"); return value;
     }
-    @Test void cleanInstallUpgradeAndAtomicMutations() throws Exception {
+    @Test void cleanInstallRestartAndAtomicMutations() throws Exception {
         var baseUrl = env("CONTROL_TEST_URL"); var password = env("CONTROL_TEST_PASSWORD");
         var database = "test_" + java.util.UUID.randomUUID().toString().replace("-", "");
         try (var connection = java.sql.DriverManager.getConnection(baseUrl, "control_migrator", password); var statement = connection.createStatement()) {
@@ -29,17 +29,12 @@ final class PostgresTest {
         var migration = Flyway.configure().dataSource(url, "control_migrator", password).target("1").cleanDisabled(true).load();
         migration.migrate();
         var codec = new ContractCodec();
-        try (var connection = java.sql.DriverManager.getConnection(url, "control_migrator", password); var statement = connection.prepareStatement(
-                "INSERT INTO control_records (tenant_id,kind,record_id,revision,document) VALUES ('upgrade','USER','kept',1,?::jsonb)")) {
-            statement.setString(1, DomainTest.user("kept", 1)); statement.executeUpdate();
-        }
         var latest = Flyway.configure().dataSource(url, "control_migrator", password).cleanDisabled(true).load();
-        assertEquals(20, latest.migrate().migrationsExecuted); latest.validate();
+        assertEquals(0, latest.migrate().migrationsExecuted); latest.validate();
+        assertEquals(0, latest.migrate().migrationsExecuted);
         var source = new PGSimpleDataSource(); source.setURL(url); source.setUser("control_app"); source.setPassword(password);
-        var store = new PostgresStore(source, codec); var service = new DirectoryService(store, codec, 512, 1048576);
-        var actor = TestSupport.seed(store,codec,new Ids.TenantId("tenant"),"root");
-        var upgrade=TestSupport.seed(store,codec,new Ids.TenantId("upgrade"),"root");
-        assertEquals(200, service.get(upgrade, Kind.USER, "kept").status());
+        var store = new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(source), codec); var service = new DirectoryService(store, codec, 512, 1048576);
+        var actor = TestSupport.seed(store,codec,io.ololabs.toolgate.control.fixtures.Tenants.id("tenant"),"root");
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
             assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate("DELETE FROM control_audit"));
             assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate("CREATE TABLE forbidden (id int)"));
@@ -55,7 +50,7 @@ final class PostgresTest {
         var update = service.mutate(actor, Kind.USER, "user", "UPDATE", DomainTest.user("user", 1).replace("User", "Changed"), 1, "update-key", "request");
         assertEquals(2, update.revision());
         assertThrows(Failure.class, () -> service.mutate(actor, Kind.USER, "user", "UPDATE", DomainTest.user("user", 1), 1, "stale-key", "request"));
-        assertThrows(Failure.class, () -> service.get(new DirectoryService.Actor(new Ids.TenantId("other"), "a".repeat(64), true), Kind.USER, "user"));
+        assertThrows(Failure.class, () -> service.get(new DirectoryService.Actor(io.ololabs.toolgate.control.fixtures.Tenants.id("other"), "a".repeat(64), true), Kind.USER, "user"));
         var team = "{\"id\":\"team\",\"name\":\"Team\",\"enabled\":true,\"revision\":1,\"userIds\":[\"user\"],\"roleIds\":[]}";
         service.mutate(actor, Kind.TEAM, "team", "CREATE", team, 0, "team-key", "request");
         // Individual deletion removes group memberships atomically; keep this user for the import/replay checks.
@@ -67,9 +62,9 @@ final class PostgresTest {
         assertEquals(8, auditCount(source, "tenant"));
         // Inject an audit failure in a dedicated tenant and prove data + idempotency roll back.
         try (var connection = java.sql.DriverManager.getConnection(url, "control_migrator", password); var statement = connection.createStatement()) {
-            statement.execute("ALTER TABLE control_audit ADD CONSTRAINT reject_rollback CHECK (tenant_id <> 'rollback')");
+            statement.execute("ALTER TABLE control_audit ADD CONSTRAINT reject_rollback CHECK (tenant_id <> 'a99009da-7cfe-3f3a-902f-e4c9bd50ec63')");
         }
-        var rollback = TestSupport.seed(store,codec,new Ids.TenantId("rollback"),"root");
+        var rollback = TestSupport.seed(store,codec,io.ololabs.toolgate.control.fixtures.Tenants.id("rollback"),"root");
         assertThrows(Failure.class, () -> service.mutate(rollback, Kind.USER, "user", "CREATE", DomainTest.user("user", 1), 0, "rollback-key", "request"));
         assertThrows(Failure.class, () -> service.get(rollback, Kind.USER, "user"));
         try (var connection = java.sql.DriverManager.getConnection(url, "control_migrator", password); var statement = connection.createStatement()) {
@@ -78,10 +73,20 @@ final class PostgresTest {
         assertEquals(201, service.mutate(rollback, Kind.USER, "user", "CREATE", DomainTest.user("user", 1), 0, "rollback-key", "request").status());
         service.mutate(rollback, Kind.USER, "user", "DELETE", null, 1, "delete-retired", "request");
         assertThrows(Failure.class, () -> service.mutate(rollback, Kind.USER, "user", "CREATE", DomainTest.user("user", 1), 0, "reuse-retired", "request"));
+        // Archive export must use the same tenant fence and current reader policy on PostgreSQL.
+        var packages = new io.ololabs.toolgate.control.application.ServerPackages(store, codec, null, java.time.Clock.systemUTC());
+        byte[] archive = ServerPackagesTest.zip(ServerPackagesTest.files());
+        String packageDigest = codec.configuration(packages.upload(actor, archive, "pg-export-upload").body(), false).path("packageDigest").asText();
+        assertArrayEquals(archive, packages.exportContent(actor, packageDigest));
+        var otherReader = TestSupport.seed(store, codec, io.ololabs.toolgate.control.fixtures.Tenants.id("other"), "root");
+        assertEquals(404, assertThrows(Failure.class, () -> packages.exportContent(otherReader, packageDigest)).status());
+        TestSupport.seed(store, codec, actor.tenant(), "backup");
+        assertEquals(403, assertThrows(Failure.class, () -> packages.exportContent(actor, packageDigest)).status());
     }
     private long auditCount(PGSimpleDataSource source, String tenant) throws Exception {
         try (var connection = source.getConnection(); var statement = connection.prepareStatement("SELECT count(*) FROM control_audit WHERE tenant_id=?")) {
-            statement.setString(1, tenant); try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
+            TestSupport.scope(connection, io.ololabs.toolgate.control.fixtures.Tenants.id(tenant));
+            statement.setString(1, io.ololabs.toolgate.control.fixtures.Tenants.id(tenant).value()); try (var rows = statement.executeQuery()) { rows.next(); return rows.getLong(1); }
         }
     }
 }

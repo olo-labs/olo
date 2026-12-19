@@ -1,0 +1,1 @@
+Rule: setup questions go to the issue discussion. Questions: missing Python; where should a billing question go?

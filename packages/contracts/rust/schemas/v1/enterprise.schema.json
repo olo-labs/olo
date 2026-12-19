@@ -297,15 +297,17 @@
     },
     "EnterpriseManagementRule": {
       "type": "object",
-      "description": "Management grants belong to group-assigned Management Roles only.",
+      "description": "Feature/action management grants belong to group-assigned Management Roles only. Generic legacy action names are rejected.",
       "additionalProperties": false,
       "properties": {
         "actions": {
           "type": "array",
           "items": {
-            "$ref": "identifiers.schema.json#/$defs/Identifier"
+            "type": "string",
+            "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$",
+            "maxLength": 128
           },
-          "maxItems": 64,
+          "maxItems": 256,
           "uniqueItems": true
         },
         "groupType": {
@@ -325,9 +327,10 @@
         "conditions": {
           "$ref": "enterprise.schema.json#/$defs/EnterpriseConditions"
         },
-        "ownDevices": {
-          "type": "boolean",
-          "description": "approve-device for devices the caller owns and pending enrollments the caller submits by code; DEVICE_GROUP only, with exactly one group that approved devices are placed in."
+        "deviceScope": {
+          "type": "string",
+          "pattern": "^(OWNED|CURRENT)$",
+          "description": "OWNED limits device grants to the authenticated owner's devices; CURRENT additionally requires server-verified current-device context. DEVICE_GROUP only, with one enrollment placement group."
         }
       },
       "required": [
@@ -380,6 +383,10 @@
           },
           "maxItems": 32,
           "uniqueItems": true
+        },
+        "dataClearance": {
+          "$ref": "control.schema.json#/$defs/ControlDataClearance",
+          "description": "Absent means INTERNAL."
         }
       },
       "required": [
@@ -711,6 +718,18 @@
           "type": "string",
           "minLength": 0,
           "maxLength": 256
+        },
+        "locatorTemplates": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 512,
+            "pattern": "^[a-z][a-z0-9+.-]{0,31}://[{]tenant[}](/([A-Za-z0-9._-]{1,64}|[{][A-Za-z][A-Za-z0-9_]{0,63}[}]))+$",
+            "description": "Locator template: {tenant} is the verified tenant, {name} a required string argument holding an opaque id."
+          },
+          "maxItems": 8,
+          "uniqueItems": true
         }
       },
       "required": [
@@ -1151,7 +1170,7 @@
     },
     "EnterpriseWitness": {
       "type": "object",
-      "description": "One complete path; Team and Agent Group identifiers cannot be mixed between witnesses.",
+      "description": "One complete tenant-scoped path; Team and Agent Group identifiers cannot be mixed between witnesses. A super-admin- prefixed grant identifier can denote a Control-derived live Super Admin entitlement rather than a persisted grant; its Team and current directory revision remain authoritative.",
       "additionalProperties": false,
       "properties": {
         "teamId": {
@@ -1248,7 +1267,7 @@
     },
     "EnterpriseInvocation": {
       "type": "object",
-      "description": "Durable exact binding and outcome state. OUTCOME_UNKNOWN never authorizes a blind retry.",
+      "description": "Durable exact binding and executor-reported state. operationOutcome, when present, is Control's independently derived business outcome; reported success alone never proves effects.",
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -1297,6 +1316,12 @@
         },
         "diagnosticId": {
           "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "reconciliation": {
+          "$ref": "tool.schema.json#/$defs/ReconciliationMethod"
+        },
+        "operationOutcome": {
+          "$ref": "operation.schema.json#/$defs/EnterpriseOperationOutcome"
         }
       },
       "required": [
@@ -1884,6 +1909,14 @@
         },
         "downstreamIdempotencyKey": {
           "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "executionContext": {
+          "$ref": "../v2/protocol.schema.json#/$defs/ExecutionContext"
+        },
+        "businessKeyHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Tenant-domain-separated SHA-256 of an explicit caller business key. Control derives its owner and namespace from authenticated context."
         }
       },
       "required": [
@@ -2574,7 +2607,7 @@
     "EnterpriseEffectiveMembership": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Current group membership provenance with intact grants; candidate grants still require the complete request evaluation.",
+      "description": "Current group membership provenance with intact persisted grants and Control-derived super-admin- entitlements for live tenant Super Admins. Derived entitlements are not stored directory grants. Candidate grants still require the complete request evaluation.",
       "properties": {
         "groupType": {
           "$ref": "enterprise.schema.json#/$defs/EnterpriseGroupType"
@@ -2816,6 +2849,9 @@
         "resultDigest": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
+        },
+        "attemptSettlement": {
+          "$ref": "operation.schema.json#/$defs/EnterpriseAttemptSettlementReview"
         }
       },
       "required": [
@@ -3053,6 +3089,514 @@
       "required": [
         "binding",
         "context"
+      ]
+    },
+    "CancellationAccepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cancelled"
+      ],
+      "properties": {
+        "cancelled": {
+          "type": "boolean"
+        }
+      },
+      "description": "Durable caller-scoped cancellation acknowledgement."
+    },
+    "ServicePermitClaims": {
+      "type": "object",
+      "description": "Control-issued exact-request authorization for a downstream service; times are Unix milliseconds.",
+      "additionalProperties": false,
+      "required": [
+        "iss",
+        "aud",
+        "tenantId",
+        "sub",
+        "mode",
+        "operation",
+        "resources",
+        "requestFingerprint",
+        "executorKeySha256",
+        "invocationId",
+        "nonce",
+        "authorizationEpoch",
+        "iat",
+        "exp",
+        "executionNonce",
+        "httpRequestDigest"
+      ],
+      "properties": {
+        "iss": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "aud": {
+          "$ref": "#/$defs/ServiceAudience"
+        },
+        "tenantId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "sub": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "act": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "mode": {
+          "$ref": "../v2/common.schema.json#/$defs/RequestMode"
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "resources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "resource.schema.json#/$defs/ResourceDescriptor"
+          }
+        },
+        "requestFingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "executorKeySha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "invocationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "nonce": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "authorizationEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "iat": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "exp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "executionNonce": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "httpRequestDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "Required exact prepared transport fingerprint; unbound and earlier-stage formats are rejected."
+        },
+        "effectId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier",
+          "description": "Immutable effect identity for bound OLO writes; supplied by Control."
+        },
+        "authorizationGeneration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Recorded authorization generation for the signed effect."
+        }
+      }
+    },
+    "ServicePermitIssue": {
+      "type": "object",
+      "description": "Executor request for downstream authorization; scope comes exclusively from the admitted invocation.",
+      "additionalProperties": false,
+      "required": [
+        "invocationId",
+        "fencingToken",
+        "audience",
+        "httpRequestDigest",
+        "httpRequestManifest",
+        "invocationPermit",
+        "brokerInstanceId",
+        "handlerId"
+      ],
+      "properties": {
+        "invocationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "fencingToken": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "audience": {
+          "$ref": "#/$defs/ServiceAudience"
+        },
+        "httpRequestDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "Required exact prepared transport fingerprint; unbound and earlier-stage formats are rejected."
+        },
+        "httpRequestManifest": {
+          "$ref": "#/$defs/PreparedHttpRequestManifest"
+        },
+        "invocationPermit": {
+          "$ref": "../v2/permit.schema.json#/$defs/SignedInvocationPermit"
+        },
+        "brokerInstanceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "handlerId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "effectKey": {
+          "$ref": "../v2/effect-authorization.schema.json#/$defs/EffectKey"
+        }
+      }
+    },
+    "ServicePermit": {
+      "type": "object",
+      "description": "Purpose-specific signed downstream authorization.",
+      "additionalProperties": false,
+      "required": [
+        "jws"
+      ],
+      "properties": {
+        "jws": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        }
+      }
+    },
+    "ServicePermitConsumption": {
+      "type": "object",
+      "description": "Service compares these request facts before its write, then consumes the nonce online.",
+      "additionalProperties": false,
+      "required": [
+        "permit",
+        "operation",
+        "resources",
+        "requestFingerprint",
+        "executorKeySha256",
+        "httpRequestDigest"
+      ],
+      "properties": {
+        "permit": {
+          "$ref": "#/$defs/ServicePermit"
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "resources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "resource.schema.json#/$defs/ResourceDescriptor"
+          }
+        },
+        "requestFingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "executorKeySha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "httpRequestDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "Required exact prepared transport fingerprint; unbound and earlier-stage formats are rejected."
+        }
+      }
+    },
+    "ServiceAuthorizationEpoch": {
+      "type": "object",
+      "description": "Coalesced tenant revocation feed snapshot. Services fail closed if polling becomes stale.",
+      "additionalProperties": false,
+      "required": [
+        "tenantId",
+        "authorizationEpoch",
+        "observedAtUnixMs"
+      ],
+      "properties": {
+        "tenantId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "authorizationEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "observedAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "ServiceAudience": {
+      "type": "string",
+      "description": "Audience of an OLO downstream service.",
+      "enum": [
+        "olo-memory",
+        "olo-rag"
+      ]
+    },
+    "ServicePermitConsumed": {
+      "type": "object",
+      "description": "Single-use downstream write permit was consumed under current authority.",
+      "additionalProperties": false,
+      "required": [
+        "authorized"
+      ],
+      "properties": {
+        "authorized": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PreparedHttpRequestManifest": {
+      "type": "object",
+      "description": "Credential-free toolgate-http-request-v1 manifest of the exact prepared wire request. Never conveys authority on its own.",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "profileId",
+        "profileDigest",
+        "routeId",
+        "scheme",
+        "host",
+        "port",
+        "method",
+        "path",
+        "query",
+        "contentType",
+        "bodyDigest",
+        "headers",
+        "authDeclarationId",
+        "credentialHeaders"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "const": "toolgate-http-request-v1"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "profileDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "routeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "scheme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "contentType": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "bodyDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "headers": {
+          "type": "object",
+          "maxProperties": 128,
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        },
+        "authDeclarationId": {
+          "description": "Auth declaration ID, or null for an unauthenticated transport. OLO issuance requires its fixed service-permit declaration."
+        },
+        "credentialHeaders": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "ServicePermitDispatch": {
+      "type": "object",
+      "description": "Direct-mTLS owner request for the single AUTHORIZED to SENDING transition before a bound OLO write. A repeated request never permits another send.",
+      "additionalProperties": false,
+      "required": [
+        "permit",
+        "brokerInstanceId",
+        "handlerId"
+      ],
+      "properties": {
+        "permit": {
+          "$ref": "#/$defs/ServicePermit"
+        },
+        "brokerInstanceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "handlerId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      }
+    },
+    "ServicePermitDispatchAllowed": {
+      "type": "object",
+      "description": "This owner won the single send transition; a lost response cannot be replayed into new authority.",
+      "additionalProperties": false,
+      "required": [
+        "authorized"
+      ],
+      "properties": {
+        "authorized": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "ServicePermitClaimConsumption": {
+      "type": "object",
+      "description": "Target-owned claim consumption. Replies are status only; local ownership controls execution.",
+      "additionalProperties": false,
+      "required": [
+        "request",
+        "claimToken"
+      ],
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/ServicePermitConsumption"
+        },
+        "claimToken": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "ServicePermitClaimReference": {
+      "type": "object",
+      "description": "Recorded target claim reference; not an execution capability.",
+      "additionalProperties": false,
+      "required": [
+        "authNonce",
+        "claimToken"
+      ],
+      "properties": {
+        "authNonce": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "claimToken": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "ServicePermitTargetOutcome": {
+      "type": "object",
+      "description": "Authenticated target evidence, accepted after grant expiry without renewing authority.",
+      "additionalProperties": false,
+      "required": [
+        "claim",
+        "outcome",
+        "resultDigest"
+      ],
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/ServicePermitClaimReference"
+        },
+        "outcome": {
+          "$ref": "#/$defs/ServicePermitTargetOutcomeKind"
+        },
+        "resultDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      }
+    },
+    "ServicePermitClaimResult": {
+      "type": "object",
+      "description": "Status only. Never grants execution authority; the target must own its shared local claim.",
+      "additionalProperties": false,
+      "required": [
+        "effectId",
+        "authorizationGeneration",
+        "status"
+      ],
+      "properties": {
+        "effectId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "authorizationGeneration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "$ref": "#/$defs/ServicePermitClaimState"
+        }
+      }
+    },
+    "ServicePermitTargetOutcomeKind": {
+      "type": "string",
+      "enum": [
+        "COMPLETED",
+        "FAILED"
+      ]
+    },
+    "ServicePermitClaimState": {
+      "type": "string",
+      "enum": [
+        "CONSUMED",
+        "CONSUMED_BY_OTHER_CLAIM",
+        "COMPLETED",
+        "FAILED",
+        "AMBIGUOUS",
+        "CONFLICT"
       ]
     }
   }

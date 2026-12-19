@@ -29,6 +29,11 @@ class GatewayAssetsTests(unittest.TestCase):
         values['gateway']['credentialsSecret']='gateway-runtime'
         with self.assertRaises(ValidationError): Draft7Validator(schema).validate(values)
         values['gateway']['control']['tokenSecret']='gateway-authority'
+        with self.assertRaises(ValidationError): Draft7Validator(schema).validate(values)
+        values['gateway']['control']['tenantId']='10000000-0000-4000-8000-000000000001'
+        values['gateway']['config']['tenantHosts']=['gateway.example.com']
+        values['gateway']['publicOrigin']='https://gateway.example.com'
+        values['gateway']['control']['url']='https://control.example.com'
         values['gateway']['networkPolicy'].update(controlTo=[{'podSelector':{'matchLabels':{'app':'control'}}}],dnsTo=[{'namespaceSelector':{'matchLabels':{'kubernetes.io/metadata.name':'kube-system'}}}])
         Draft7Validator(schema).validate(values)
         values['gateway']['securityContext']['allowPrivilegeEscalation']=True
@@ -43,14 +48,23 @@ class GatewayAssetsTests(unittest.TestCase):
         commands='\n'.join(s.get('run','') for s in workflow['jobs']['container-and-replicas']['steps'])
         for required in ['cargo test --workspace --locked','tools/gateway/container.py','tools/enterprise/helm.py','--severity HIGH,CRITICAL','--format cyclonedx','sha256sum']: self.assertIn(required,commands)
         self.assertNotIn('publish',workflow['jobs'])
-        publisher=yaml.load((ROOT/'.github/workflows/release-images.yml').read_text(),Loader=yaml.BaseLoader)
-        self.assertEqual('development-release',publisher['jobs']['publish']['environment'])
+        publisher=yaml.load((ROOT/'.github/workflows/build-release.yml').read_text(),Loader=yaml.BaseLoader)
+        self.assertEqual('production-release',publisher['jobs']['publish']['environment'])
         attest=[step for step in publisher['jobs']['publish']['steps'] if step.get('name')=='Attest Gateway image']
         self.assertEqual('true',attest[0]['with']['push-to-registry'])
+        self.assertEqual('${{ steps.registries.outputs.gateway_digest }}',attest[0]['with']['subject-digest'])
+        development=yaml.load((ROOT/'.github/workflows/release-images.yml').read_text(),Loader=yaml.BaseLoader)
+        self.assertEqual('development-release',development['jobs']['publish']['environment'])
+        steps=development['jobs']['publish']['steps']
+        gateway=next(i for i,step in enumerate(steps) if step.get('name')=='Attest Gateway image')
+        self.assertEqual('${{ steps.push.outputs.gateway_digest }}',steps[gateway]['with']['subject-digest'])
+        self.assertTrue(steps[gateway]['uses'].startswith('actions/attest-build-provenance@'))
+        final=next(i for i,step in enumerate(steps) if 'finalize-development' in step.get('run',''))
+        self.assertLess(gateway,final)
         self.assertNotIn('secrets.MAVEN',json.dumps(workflow))
 
     def test_gateway_local_documentation_links(self):
-        paths=['apps/gateway/README.md','docs/gateway/README.md','docs/gateway/configuration.md','docs/gateway/deployment.md','docs/gateway/upgrades.md','docs/gateway/performance.md','docs/adr/002-gateway-static-foundation.md']
+        paths=['apps/gateway/README.md','docs/gateway/README.md','docs/gateway/configuration.md','docs/deployment/production.md','docs/architecture/compatibility.md','docs/gateway/performance.md']
         for name in paths:
             path=ROOT/name; text=path.read_text(encoding='utf-8')
             for target in re.findall(r'\]\(([^)]+)\)',text):

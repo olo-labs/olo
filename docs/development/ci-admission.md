@@ -1,64 +1,48 @@
 # CI pause and RC admission
 
-The explicitly dispatched **Manual development release (build and publish only)**
-is the sole exception. It runs only on `main`, does not require `RC:` or enable
-automatic CI, and builds/publishes without tests or CI verification. See
-[the manual trigger](development-releases.md#one-manual-trigger-build-and-publish-only).
+**ToolGate CI** (`ci.yml`) is the automatic branch-push validation entry point.
+It does not publish development packages. Admission runs once, then preflight,
+foundation, six native platform builds and production image checks retain their
+existing validation gates. See [check ownership](ci-check-ownership.md).
 
-The shared admission workflow has no runner allocation unless the repository
-variable `TOOLGATE_CI_ENABLED` is exactly `true`. The single RC admission rule is
-that the PR title starts with the exact, case-sensitive prefix `RC:`.
-Leave the variable absent or set it to `false` to pause automatic CI. There is
-no date-based pause or automatic re-enable schedule.
+The shared admission workflow allocates a runner only when repository variable
+`TOOLGATE_CI_ENABLED` is exactly `true`. On main it requires the merged PR title to start
+with the exact, case-sensitive prefix `RC:`. Leave the variable absent or set it
+to `false` to pause automatic CI; there is no automatic re-enable schedule.
 
-To enable CI, open GitHub Settings → Secrets and variables → Actions →
-Variables and set `TOOLGATE_CI_ENABLED=true`. To pause again, set it to `false`.
+Set the variable under GitHub Settings > Secrets and variables > Actions > Variables.
 
-**ToolGate CI and release** (`ci.yml`) is the single main/version-tag push/dispatch workflow.
-It admits the commit once, runs preflight, then foundation and six native platform
-jobs in parallel. The image stage consumes their artifacts, and the release stage
-requires all three stages to succeed. Each identical check has one owner; see
-[the ownership map](ci-check-ownership.md). Pull requests and other branch pushes
-do not trigger this workflow. Matching `v<VERSION>` tags use the same complete
-gate graph. Preflight rejects a mismatched version before expensive builds;
-publication verifies that the tag resolves to the exact checked commit, including
-annotated tags. The `main_only` input remains available for compatibility callers.
-Obsolete component publishers and the separate foundation tag workflow are retired.
+- Main push: the commit-to-PR API finds the merged PR for the exact pushed commit
+  and checks its title. Merge, squash and rebase commits use the same rule; the
+  commit message is not checked. A direct push without a merged PR is not admitted.
+- Manual CI dispatch: the same merged-PR title check applies to the selected main
+  commit. Other branch pushes and manual dispatches run checks without a merged PR.
+  There is no comment input or override in this workflow.
+- **ToolGate CI - Manual** (`ci-manual.yml`) is an explicit dispatch-only entry point.
+  It bypasses both RC title and CI enablement admission while running the same
+  preflight, foundation, native and image checks. Select the source branch in
+  **Run workflow**; this entry point does not publish artifacts to registries.
+- Pull requests, comments and version tags do not trigger CI. A merge's push
+  triggers one run, avoiding a duplicate pull-request run.
+  Product releases use the separate [two manual jobs](how-to-release.md), with
+  their own immutable-source selection and complete validation gates.
+- Reusable component workflows have no independent automatic triggers. Compatibility
+  admission/tag helpers remain callable but are outside main's publication graph.
 
-Manual dispatch on another branch can create a skipped
-workflow entry; its admission and build jobs do not run.
+When CI is disabled or admission rejects the ref, all dependent build jobs are
+skipped. Enabled push/dispatch events use a short admission job to look up the PR;
+lookup errors fail closed. This needs `GITHUB_TOKEN` with Pull requests read.
+Every reusable caller must grant the scopes requested by its called workflow;
+omitted scopes in a job-level permission map become `none`. Ownership tests
+validate these permissions before hosted execution.
 
-- Push: GitHub's commit-to-PR API resolves the merged PR that introduced the
-  pushed commit to `main`. Its title must start with `RC:`. Normal merge, squash
-  and rebase commits use the same rule; the commit message is not checked.
-  A direct push without an associated merged PR is not admitted.
-- Pull request: opening, reopening, updating commits or editing the title does
-  not trigger CI. Feature-branch code runs only after it is merged into `main`.
-  Ordinary issue/PR comments do not trigger a run.
-- Manual dispatch: admission resolves the merged PR for the selected commit and
-  checks its title. No comment input is required or used as an override.
-- Version tag: admission resolves the checked commit's merged RC PR; an annotated
-  tag object's SHA cannot replace that commit. Tags run their own validation context.
-- Common release: same-run publication verifies the exact SHA, main branch or version tag,
-  workflow and successful prerequisite jobs, including all six native targets.
-  Failed/cancelled/skipped or missing gates cannot publish.
-- Reusable workflows stay behind the caller's admission dependency. Foundation,
-  endpoint client and common release have no independent automatic trigger.
-  Legacy component workflow bodies remain callable for compatibility and are
-  outside the main call graph.
+[Manual development release](development-releases.md#run-a-development-release)
+is explicitly dispatched using workflow controls from any repository branch. Its
+only input, `source_branch`, accepts any repository branch and pins its latest
+commit once. It does not require `RC:` or enable automatic CI. It builds
+and publishes without tests, scans or CI verification; compilation and packaging
+checks still apply. Main CI never invokes its publisher.
 
-With CI disabled, admission and all dependent jobs are skipped without allocating
-a runner. Branches other than `main` are rejected before runner allocation.
-Enabled push and manual events use a short admission job to resolve the PR title;
-non-RC or missing PRs skip the dependent build/release jobs. The lookup uses
-`GITHUB_TOKEN` with Pull requests read permission. Lookup errors fail admission
-and prevent publication.
-
-These changes take effect on GitHub only after the workflow files are pushed.
-Reusable workflow calls must grant every permission requested by the called
-workflow. The release caller explicitly includes `pull-requests: read`; omitting
-that scope from its job-level permissions sets it to `none` and causes GitHub to
-reject the entire workflow before admission starts. Focused ownership tests
-validate each main caller against its reusable workflow's requested scopes.
-They do not stop already-running jobs. Local `debug/start.bat` remains usable
-while CI is paused and does not commit or push.
+These changes take effect on branches containing the updated workflow files. Existing runs are not
+stopped. Local `debug/profiled/start.bat` remains usable while CI is paused and does not
+commit or push.

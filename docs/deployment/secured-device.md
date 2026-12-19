@@ -71,6 +71,14 @@ the entrypoint, attaching privileged peers to the namespace, `docker exec` with
 bootstrap capabilities, host networking or privileged containers is outside this
 confinement boundary. Do not mount the Docker socket or Gateway private keys.
 
+The secured image inherits the current `.olotool` execution-configuration reader
+from the matching regular device image. Its existing Gateway-only firewall and
+capability removal remain mandatory. See the
+[device package setup](device.md#signed-tool-packages) for the administrator mount
+and the distinction between endpoint client tools and isolated Tool Host server
+tools. A package or execution-file mount does not qualify a runtime or add
+network destinations to this profile.
+
 The CA is supplied at deployment so no HTTP console exception is required.
 Gateway traffic remains TLS-verified. The policy confines network destinations;
 authorization of actions at the permitted Gateway remains ToolGate's usual policy.

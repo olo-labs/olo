@@ -1,7 +1,7 @@
 <!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
 # Package archive
 
-The `.tgpkg` validator Control runs on every package upload (plan.md §7.2, §7.6), as a library with no dependencies
+The `.olotool` validator Control runs on every package upload (platform-requirements.md §7.2, §7.6), as a library with no dependencies
 beyond the JDK. Control uses it through `apps/control-plane/.../application/PackageArchive.java`, and the OLO Orgs
 Marketplace helper compiles the same sources with plain `javac --release 17`, so both apply exactly the same rules.
 
@@ -15,6 +15,12 @@ verified.descriptorSetDigest();
 `PackageRejected.status()` is 413 for a package over 64 MiB and 400 otherwise; its message names the rule that failed.
 
 ## Regression baseline
+
+The shared `TriggerPackages` test builder requires the current SDK and contract-set
+versions from its caller. Control tests pass the product build version and
+`ContractSet.VERSION`; archive tests receive `VERSION` and `packages/contracts/VERSION`
+through Gradle. The fixture never assumes a contract
+major, so the same validation, ingest and delivery gates run on each release line.
 
 `tests/fixtures/packages/baseline.json` records the decision and digests for every fixture in
 `tests/fixtures/packages/cases` and `tool-sdk/conformance/fixtures/packages`. It was recorded on Control's own

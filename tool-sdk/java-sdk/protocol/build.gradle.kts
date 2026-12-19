@@ -22,4 +22,13 @@ tasks.withType<Jar>().configureEach {
 tasks.test {
     systemProperty("toolgate.conformance", rootProject.file("tool-sdk/conformance").absolutePath)
     inputs.dir(rootProject.file("tool-sdk/conformance"))
+    if (providers.environmentVariable("CI").orNull == "true") {
+        systemProperty("junit.jupiter.execution.timeout.default", "1 m")
+        systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
+        systemProperty("junit.jupiter.execution.timeout.threaddump.enabled", "true")
+        testLogging {
+            events("started", "failed", "skipped")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
 }

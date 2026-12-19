@@ -3,6 +3,7 @@
 package acme.demo;
 
 import io.ololabs.toolgate.sdk.annotations.ErrorDecl;
+import io.ololabs.toolgate.sdk.annotations.Reconciliation;
 import io.ololabs.toolgate.sdk.annotations.EffectSafety;
 import io.ololabs.toolgate.sdk.annotations.Global;
 import io.ololabs.toolgate.sdk.annotations.JwtClaim;
@@ -82,7 +83,7 @@ public class DemoTools {
     }
 
     @ServerTool(name = "demo.write", title = "Write", description = "Not idempotent.", effect = EffectSafety.NON_IDEMPOTENT,
-            errors = @ErrorDecl(code = "BUSY", description = "Try later", retryable = true))
+            errors = @ErrorDecl(code = "BUSY", description = "Try later", retryable = true), reconciliation = Reconciliation.MANUAL)
     public Map<String, Object> write() {
         throw new ToolRetryableError("BUSY", "Busy now");
     }
@@ -137,5 +138,17 @@ public class DemoTools {
     @JwtClaim(name = "UserName", claim = "preferred_username")
     public Map<String, Object> whoami(ToolContext context) {
         return Map.of("user", context.jwt().getStringValue("UserName"), "subject", context.jwt().getSubject());
+    }
+
+    @ServerTool(name = "demo.principal", title = "Principal", description = "Reports the verified principal of a user-scoped call.", effect = EffectSafety.READ_ONLY)
+    public Map<String, Object> principal(ToolContext context) {
+        var invocation = context.invocation();
+        String user = invocation.requireUser();
+        return Map.of("user", user, "tenant", invocation.tenantId().orElseThrow(), "agent", invocation.agentId().orElse(""),
+                "operation", invocation.operation().orElse(""), "chain", invocation.delegationChain(),
+                "resources", invocation.resources().stream().map(r -> r.kind() + ":" + r.locator()).toList(),
+                "trace", Map.of("execution", invocation.executionId().orElse(""), "attempt", invocation.attempt(),
+                        "call", invocation.toolCallId().orElse(""), "session", invocation.sessionId().orElse(""),
+                        "run", invocation.agentRunId().orElse(""), "headers", invocation.traceHeaders()));
     }
 }

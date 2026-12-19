@@ -4,6 +4,7 @@ package io.ololabs.toolgate.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.lang.reflect.Proxy;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -24,11 +26,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,6 +45,11 @@ import org.junit.jupiter.api.Test;
 class StreamableHttpServerTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
+    private static final ExecutorService LISTENERS = Executors.newCachedThreadPool(action -> {
+        Thread thread = new Thread(action, "protocol-test-listener");
+        thread.setDaemon(true);
+        return thread;
+    });
     static Tasks tasks;
     static ProtocolCore core;
     static StreamableHttpServer server;
@@ -81,9 +94,11 @@ class StreamableHttpServerTest {
     }
 
     @AfterAll
-    static void stop() {
+    static void stop() throws InterruptedException {
         server.close();
         tasks.close();
+        LISTENERS.shutdownNow();
+        assertTrue(LISTENERS.awaitTermination(5, TimeUnit.SECONDS), "listen readers must stop after the server closes");
     }
 
     private static String body(String method, String params) {
@@ -105,7 +120,7 @@ class StreamableHttpServerTest {
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder b) throws IOException, InterruptedException {
-        return CLIENT.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        return CLIENT.send(b.timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static JsonNode json(HttpResponse<String> r) throws IOException {
@@ -193,6 +208,7 @@ class StreamableHttpServerTest {
     private static int raw(String host, String origin) throws IOException {
         String body = body("server/discover", "{" + meta("2026-07-28", null) + "}");
         try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), server.port())) {
+            socket.setSoTimeout(10_000);
             OutputStream out = socket.getOutputStream();
             String request = "POST /mcp HTTP/1.1\r\nHost: " + host + "\r\n" + (origin == null ? "" : "Origin: " + origin + "\r\n")
                     + "Content-Type: application/json\r\nMCP-Protocol-Version: 2026-07-28\r\nMcp-Method: server/discover\r\n"
@@ -227,7 +243,15 @@ class StreamableHttpServerTest {
         BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
         String body = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":" + filter + ","
                 + meta("2026-07-28", extension) + "}}";
-        CLIENT.sendAsync(post(body, "subscriptions/listen", null).build(), HttpResponse.BodyHandlers.ofLines()).thenAccept(r -> {
+        consumeListen(CLIENT.sendAsync(post(body, "subscriptions/listen", null).build(), HttpResponse.BodyHandlers.ofLines()), frames);
+        return frames;
+    }
+
+    private static CompletableFuture<Void> consumeListen(CompletableFuture<HttpResponse<Stream<String>>> response,
+                                                        BlockingQueue<JsonNode> frames) {
+        // A completed response runs thenAccept inline. SSE must never consume
+        // the test caller or the common pool until the subscription is closed.
+        return response.thenAcceptAsync(r -> {
             try (Stream<String> lines = r.body()) {
                 lines.filter(l -> l.startsWith("data: ")).forEach(l -> {
                     try {
@@ -237,8 +261,40 @@ class StreamableHttpServerTest {
                     }
                 });
             }
+        }, LISTENERS);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anAlreadyCompletedListenResponseDoesNotReadOnTheCallingThread() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Thread> reader = new AtomicReference<>();
+        Stream<String> lines = Stream.of("data: {\"method\":\"fixture\"}").peek(line -> {
+            reader.set(Thread.currentThread());
+            entered.countDown();
+            try {
+                release.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
         });
-        return frames;
+        HttpResponse<Stream<String>> response = (HttpResponse<Stream<String>>) Proxy.newProxyInstance(
+                HttpResponse.class.getClassLoader(), new Class<?>[]{HttpResponse.class}, (proxy, method, arguments) -> {
+                    if (method.getName().equals("body")) return lines;
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
+        CompletableFuture<Void> consumed = consumeListen(CompletableFuture.completedFuture(response), frames);
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            assertNotSame(Thread.currentThread(), reader.get());
+        } finally {
+            release.countDown();
+            consumed.get(5, TimeUnit.SECONDS);
+        }
+        assertEquals("fixture", frames.remove().path("method").asText());
     }
 
     @Test

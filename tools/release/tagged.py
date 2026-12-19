@@ -65,11 +65,13 @@ def verified_foundation(folder):
     version=(shared.ROOT/'packages/contracts/VERSION').read_text(encoding='utf-8').strip()
     product=version_tag()[1:]
     required={'sbom.cdx.json','compatibility.json','LICENSE','NOTICE.md','RELEASE-NOTES.md',
-              'CHANGELOG.md','foundation-upgrades.md','gateway-upgrades.md','control-upgrades.md',f'olo-toolgate-{product}.tgz',
+              'CHANGELOG.md','foundation-upgrades.md','gateway-upgrades.md','control-upgrades.md',f'olo-toolgate-{product}.tgz',f'olo-{product}.tgz',f'olo-device-{product}.tgz',
               f'olo-toolgate-contracts-{version}.tar.gz'}
     required.update(f'toolgate-contracts-{version}{classifier}.jar' for classifier in ('','-sources','-javadoc'))
     required.update(f'toolgate-contracts-{version}.{extension}' for extension in ('pom','module'))
     if not required<=files:raise ValueError('Tagged release is missing required foundation artifacts')
+    from tools.release.tool_packages import validate
+    validate(folder,product,os.environ['RELEASE_SHA'],shared.ROOT)
     return files
 
 
@@ -101,6 +103,12 @@ def prepare_assets(selected):
     (shared.OUTPUT/'MAVEN_VERSION').write_text(version+'\n',encoding='utf-8')
     (assets/'tagged-release.json').write_text(json.dumps(dict(commit=os.environ['RELEASE_SHA'],
         ciRuns=selected,releaseTag=version_tag(),mavenVersion=version),indent=2)+'\n',encoding='utf-8')
+    from tools.release.notes import generate
+    generate(shared.ROOT, assets)
+    # Legacy tag publication compares product documents with foundation evidence.
+    # Keep that contract while attaching and publishing the combined notes too.
+    (assets/'RELEASE-NOTES.md').replace(assets/'RELEASE-NOTES.combined.md')
+    shutil.copyfile(folder/'RELEASE-NOTES.md', assets/'RELEASE-NOTES.md')
     checksum_assets()
 
 
@@ -133,6 +141,9 @@ def publish():
     verify_tag_commit(repo,sha)
     assets=shared.OUTPUT/'assets'
     metadata=verified_assets()
+    from tools.release.olo_chart import verify as verify_olo_chart
+    verify_olo_chart(assets/f'olo-{version}.tgz',version)
+    verify_olo_chart(assets/f'olo-device-{version}.tgz',version,name='olo-device')
     ensure_unpublished(repo)
     for component in shared.IMAGES:
         shared.verify_checksums(shared.OUTPUT/component)
@@ -153,10 +164,15 @@ def publish():
             images[component]=reference
             outputs.extend((component+'_image='+image,component+'_digest='+reference.split('@')[1]))
     finally:shared.run('docker','logout','ghcr.io')
+    from tools.release.chart_registry import registry as chart_registry
+    registry = chart_registry(owner, version)
     shared.run('helm','registry','login','ghcr.io','--username',actor,'--password-stdin',input=token)
     try:
-        shared.run('helm','push',str(assets/f'olo-toolgate-{version}.tgz'),f'oci://ghcr.io/{owner}/charts')
+        shared.run('helm','push',str(assets/f'olo-toolgate-{version}.tgz'),registry)
     finally:shared.run('helm','registry','logout','ghcr.io')
+    from tools.release.olo_chart import publish as publish_olo_chart
+    metadata['helmOlo'] = publish_olo_chart(assets/f'olo-{version}.tgz', version, run=shared.run)
+    metadata['helmDevice'] = publish_olo_chart(assets/f'olo-device-{version}.tgz', version, run=shared.run, name='olo-device')
     metadata['images']=images
     (assets/'tagged-release.json').write_text(json.dumps(metadata,indent=2)+'\n',encoding='utf-8')
     checksum_assets()
@@ -178,6 +194,6 @@ def finalize():
     assets=shared.OUTPUT/'assets'
     arguments=['gh','release','create',tag,*[str(p) for p in sorted(assets.iterdir()) if p.is_file()],
         '--repo',repo,'--verify-tag','--title','OLO ToolGate '+version,'--generate-notes',
-        '--notes-file',str(shared.ROOT/'RELEASE-NOTES.md')]
+        '--notes-file',str(assets/'RELEASE-NOTES.combined.md')]
     if '-' in version:arguments.append('--prerelease')
     shared.run(*arguments)

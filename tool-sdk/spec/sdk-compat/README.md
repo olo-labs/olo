@@ -2,13 +2,29 @@
 
 ## Purpose
 
-Records which official MCP SDK versions the standalone runtimes depend on, what was tested, and which gaps the ToolGate adapters own. One record per pinned set; a record is never edited after its PR merges, and a version change adds a new record.
+Records which official MCP SDK versions the standalone runtimes depend on, what was tested, and which gaps the ToolGate adapters own. One record per pinned set; recorded results and raw evidence are never edited after their PR merges, and a qualified SDK version change adds a new record.
+
+The TypeScript dependency lock has received security maintenance since the recorded
+run and remains subject to blocking dependency scans. Its current transitive pins
+do not reproduce the archived run or establish fresh protocol qualification.
+Python, Java and .NET historical pin files remain immutable, hash-checked evidence;
+do not install them as current production dependency recommendations.
+
+On Windows, exercise the maintained TypeScript lock's command argument boundary with:
+
+```powershell
+npm.cmd ci --ignore-scripts --no-audit --no-fund --prefix tool-sdk/spec/sdk-compat/2026-10-10/pins/typescript
+node --test tests/security/cross_spawn_windows.cjs
+```
+
+This runs actual batch argument forwarding tests, including rejection of line breaks
+and preservation of quoted shell metacharacters. It does not run the MCP conformance suite.
 
 ## Current record: 2026-10-10
 
 [2026-10-10/results.md](2026-10-10/results.md), raw outputs in [2026-10-10/raw/](2026-10-10/raw/). Suite `@modelcontextprotocol/conformance@0.2.0-alpha.12`.
 
-Lockfiles for the pinned sets are in [2026-10-10/pins/](2026-10-10/pins/): npm `package-lock.json` (TypeScript), `uv pip compile --generate-hashes` output (Python 3.10+), NuGet `packages.lock.json` (.NET 8), and the Maven POM with the sha256 of every resolved jar (Java, which has no native lockfile). Each SDK build **must** resolve exactly these artifacts.
+Lockfiles for the pinned sets are in [2026-10-10/pins/](2026-10-10/pins/): npm `package-lock.json` (TypeScript, security-maintained as described above), `uv pip compile --generate-hashes` output (Python 3.10+), NuGet `packages.lock.json` (.NET 8), and the Maven POM with the sha256 of every resolved jar (Java, which has no native lockfile). Reproducing a historical SDK build requires exactly its recorded artifacts; current deployment requires independent dependency and runtime qualification.
 
 | Language | Pinned coordinate (commit) | Tier | 2026-07-28 required server scenarios | Adapters used |
 |---|---|---|---|---|

@@ -1,10 +1,10 @@
 WEBVTT
 
 00:00:00.000 --> 00:00:06.000
-Build, distribute, authorize and govern tools across users, agents and devices.
+Govern every tool call with identity, policy enforcement, least-privilege access and end-to-end auditability.
 
 00:00:06.000 --> 00:00:12.000
-An agent calls hotfolder.write_text. The Gateway checks access before a protected effect.
+Import a bot bundle, configure agents and models, publish its revision and follow execution in the OLO console.
 
 00:00:12.000 --> 00:00:18.000
 Groups hold access mappings. Default groups grant no access; new verified users start disabled.
@@ -13,7 +13,7 @@ Groups hold access mappings. Default groups grant no access; new verified users 
 Allow permits an authorized action. Ask requires independent approval. Block prevents execution.
 
 00:00:24.000 --> 00:00:30.000
-Manage groups and devices in the console. The Windows tray shows command progress and activity.
+Agents run in sequence. Follow structural spans in Langfuse, LangSmith and Phoenix; model output needs human review.
 
 00:00:30.000 --> 00:00:36.000
-Visit github.com/olo-labs/olo-toolgate. Choose a good first issue and help improve the docs.
+Visit github.com/olo-labs/olo. Choose a good first issue and help improve the docs.

@@ -62,7 +62,10 @@ def trigger_message(event, event_name):
         sha = os.environ.get('GITHUB_SHA', '')
     elif event_name == 'workflow_run':
         run = event.get('workflow_run') or {}
-        if (run.get('conclusion') != 'success' or run.get('event') != 'push'
+        # Consume a completed operator-requested full CI run; never dispatch one.
+        manual_ci = (run.get('event') == 'workflow_dispatch'
+                     and run.get('path') == '.github/workflows/ci-manual.yml')
+        if (run.get('conclusion') != 'success' or (run.get('event') != 'push' and not manual_ci)
                 or run.get('head_branch') != 'main'
                 or (run.get('head_repository') or {}).get('full_name') != repository):
             return ''
@@ -75,8 +78,15 @@ def trigger_message(event, event_name):
 def main():
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     enabled = os.environ.get('CI_ENABLED') == 'true'
-    title = trigger_message(event, os.environ['GITHUB_EVENT_NAME']) if enabled else ''
-    allowed, reason = decision(title, enabled)
+    ref = os.environ.get('GITHUB_REF', '')
+    branch_check = (enabled and os.environ.get('BRANCH_CHECKS') == 'true'
+                    and os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
+                    and ref.startswith('refs/heads/') and ref != 'refs/heads/main')
+    if branch_check:
+        allowed, reason = True, 'Branch checks admitted; no publication'
+    else:
+        title = trigger_message(event, os.environ['GITHUB_EVENT_NAME']) if enabled else ''
+        allowed, reason = decision(title, enabled)
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
         output.write('allow=' + str(allowed).lower() + '\n')
     print(reason)

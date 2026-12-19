@@ -7,6 +7,36 @@ use common::scratch;
 use std::path::Path;
 use std::process::Command;
 
+#[test]
+fn python_starter_and_project_adapter_are_wired() {
+    let dir = scratch("python-project");
+    let (code, out) = toolgate(
+        &dir,
+        &["init", "orders", "--lang", "python", "--dir", "here"],
+    );
+    assert_eq!(0, code, "{out}");
+    let project = dir.join("here");
+    assert_eq!(
+        "python-sdk",
+        toolgate_cli::project::detect(&project, None).unwrap().id
+    );
+    assert!(project.join("src/example_orders/__init__.py").is_file());
+    assert!(project.join("tests/test_tools.py").is_file());
+    assert!(!std::fs::read_to_string(project.join("pyproject.toml"))
+        .unwrap()
+        .contains("{{"));
+}
+
+#[test]
+fn json_project_selects_the_shared_sdk_distribution() {
+    let dir = scratch("json-project");
+    std::fs::write(dir.join("toolgate.json"), "{}").unwrap();
+    let adapter = toolgate_cli::project::detect(&dir, None).unwrap();
+    assert_eq!("json-sdk", adapter.id);
+    assert_eq!("json", adapter.build);
+    assert_eq!("build/toolgate", adapter.output);
+}
+
 fn toolgate(dir: &Path, args: &[&str]) -> (i32, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_toolgate"))
         .args(args)
@@ -172,7 +202,7 @@ fn project_commands_say_what_is_missing() {
     let (code, out) = toolgate(&dir, &["dev"]);
     assert_eq!(1, code);
     assert!(
-        out.contains("is not a tool project: no settings.gradle.kts"),
+        out.contains("is not a tool project: no toolgate.json, settings.gradle.kts"),
         "{out}"
     );
     std::fs::write(dir.join("pom.xml"), "<project/>").unwrap();

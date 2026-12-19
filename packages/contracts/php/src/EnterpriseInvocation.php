@@ -5,7 +5,7 @@
 declare(strict_types=1);
 namespace OloLabs\ToolGate\Contracts;
 
-/** Durable exact binding and outcome state. OUTCOME_UNKNOWN never authorizes a blind retry. */
+/** Durable exact binding and executor-reported state. operationOutcome, when present, is Control's independently derived business outcome; reported success alone never proves effects. */
 final readonly class EnterpriseInvocation implements \JsonSerializable {
     public function __construct(
         public string $id,
@@ -19,12 +19,14 @@ final readonly class EnterpriseInvocation implements \JsonSerializable {
         public string $diagnosticId,
         public ?string $reservedNonce = null,
         public ?string $downstreamIdempotencyKey = null,
-        public ?string $resultDigest = null
+        public ?string $resultDigest = null,
+        public ?ReconciliationMethod $reconciliation = null,
+        public ?EnterpriseOperationOutcome $operationOutcome = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['id', 'requestDigest', 'evaluation', 'state', 'revision', 'authorizationEpoch', 'reservedNonce', 'expiresAtUnixMs', 'completedResources', 'downstreamIdempotencyKey', 'resultDigest', 'diagnosticId']) || array_diff(['id', 'requestDigest', 'evaluation', 'state', 'revision', 'authorizationEpoch', 'expiresAtUnixMs', 'completedResources', 'diagnosticId'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['id', 'requestDigest', 'evaluation', 'state', 'revision', 'authorizationEpoch', 'reservedNonce', 'expiresAtUnixMs', 'completedResources', 'downstreamIdempotencyKey', 'resultDigest', 'diagnosticId', 'reconciliation', 'operationOutcome']) || array_diff(['id', 'requestDigest', 'evaluation', 'state', 'revision', 'authorizationEpoch', 'expiresAtUnixMs', 'completedResources', 'diagnosticId'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -39,7 +41,9 @@ final readonly class EnterpriseInvocation implements \JsonSerializable {
             $data['diagnosticId'],
             array_key_exists('reservedNonce', $data) ? $data['reservedNonce'] : null,
             array_key_exists('downstreamIdempotencyKey', $data) ? $data['downstreamIdempotencyKey'] : null,
-            array_key_exists('resultDigest', $data) ? $data['resultDigest'] : null
+            array_key_exists('resultDigest', $data) ? $data['resultDigest'] : null,
+            array_key_exists('reconciliation', $data) ? ReconciliationMethod::from($data['reconciliation']) : null,
+            array_key_exists('operationOutcome', $data) ? EnterpriseOperationOutcome::fromArray($data['operationOutcome']) : null
         );
     }
 

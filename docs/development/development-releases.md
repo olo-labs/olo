@@ -1,160 +1,185 @@
-# Copyright 2026 OLO Labs
-# SPDX-License-Identifier: Apache-2.0
-# Development releases from main
+# Development releases
 
-## One manual trigger, build and publish only
+Development packages are published only through **Manual development release
+(qualify and publish)**. Main CI runs validation and does not publish development
+images, packages or GitHub releases. Product Beta/RC/stable releases use the
+separate [two-job release guide](how-to-release.md).
 
-Open **Actions → Manual development release (build and publish only) → Run
-workflow**, select **main**, and run it. No inputs or `RC:` comment are required.
-The direct link is
-[manual development release](https://github.com/olo-labs/olo-toolgate/actions/workflows/manual-development-release.yml).
-The CLI equivalent is `gh workflow run manual-development-release.yml --ref main`.
+## Run a development release
 
-This explicit manual workflow works while automatic CI is paused. It builds fresh
-artifacts from the selected main commit without test suites, CI admission/preflight,
-format/lint checks, security scans, smoke tests, signing or waiting for CI evidence.
-Compilation and packaging still need to succeed. Existing packaging tools retain
-their payload format and dependency-download integrity checks.
+1. Open [Manual development release](https://github.com/olo-labs/olo/actions/workflows/manual-development-release.yml)
+   in Actions and select **Run workflow**.
+2. Choose the repository branch containing the workflow controls under **Use workflow from**.
+   Feature branches are supported; environment protection rules still apply.
+3. Enter **source_branch**: `main`, a `release/*` branch, or any existing feature
+   branch in this repository. Fork branches must first be pushed to this repository.
+4. There is no commit input. The source branch's latest commit is resolved once
+   at the beginning; all builders use that pinned SHA even if the branch moves.
+5. Run the workflow and inspect its version/source summary. Download packages
+   from the resulting GitHub prerelease.
 
-One run publishes:
+CLI examples:
 
-- Control, Gateway, Quickstart and Linux device containers to the configured Docker Hub namespace,
-  with unique `dev-<12-character-commit>-<run-id>-<attempt>` tags, the commit's
-  `dev-<12-character-commit>` alias, and `dev` if that commit is still current main.
-- Java main/source/Javadoc JARs and POM to Maven, and the TypeScript library to GitHub
-  npm Packages with the `dev` distribution tag. Registry versions include the run ID,
-  attempt and commit, so a rerun gets fresh coordinates.
-- The Helm chart to GitHub OCI, and a GitHub prerelease containing raw contracts,
-  Rust `.crate`, PHP distribution, TypeScript tarball, Java artifacts, six native
-  clients/installers, checksums, licenses and release metadata. Windows ZIPs remain
-  internal build inputs; public Windows installation uses the combined installer.
+```sh
+gh workflow run manual-development-release.yml --ref main -f source_branch=main
 
-The packaged chart points to this run's Docker Hub namespace and unique development
-image tag. Kubernetes deployment credentials and enablement remain installation settings.
+gh workflow run manual-development-release.yml --ref feature/my-change -f source_branch=feature/my-change
 
-| Artifact | Purpose | Location |
-|----------|---------|----------|
-| Control, Gateway, Quickstart, Linux device containers | Run platform services and endpoint devices | Docker Hub (`dev-<commit>` tags) |
-| Native client installers (`.setup.exe`/`.dmg`/`.run`) | Desktop installation | [GitHub Releases](https://github.com/olo-labs/olo-toolgate/releases) prerelease assets |
-| Java JARs + POM | JVM integration | Configured Maven repository (GitHub Packages by default) |
-| TypeScript library | Node/browser integration | GitHub npm Packages (`dev` dist-tag) |
-| Rust `.crate` / PHP distribution | Rust and PHP integration | [GitHub Releases](https://github.com/olo-labs/olo-toolgate/releases) prerelease assets |
-| Helm chart | Kubernetes deployment | GitHub OCI registry |
+gh workflow run manual-development-release.yml --ref main -f source_branch=release/2.x
+```
 
-The source product/wire version stays unchanged; Rust crate/native binary versions
-retain their source version. Release metadata identifies the commit and states
-`verification: not-run` and `tests: not-run`. Production `latest` is unchanged.
+The manually started run owns selection, source stamping, preflight, foundation,
+six tested native platforms, tested/scanned core images and isolated runtime
+qualification, then preparation, attestations and publication. It never dispatches
+another CI workflow and does not depend on a separate completion-triggered
+publisher. Publication requires completed successful gates and artifacts from this
+exact run, compiled from the selected SHA with its single allocated version.
+Gate verification uses GitHub job display names, including
+`Build and qualify publication images / verify`. A missing, unfinished or failed
+gate blocks publication; the error lists the gates lacking successful completion.
+The trusted collector validates native package names and checksums against the
+immutable selection's `binaryVersion`, even when its controller checkout has a
+different `VERSION`. It does not restamp the controller or infer a version from
+available artifact filenames.
 
-Use the existing `development-release` environment/repository secrets:
-`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, and optional `DOCKERHUB_NAMESPACE` variable.
-Maven defaults to GitHub Packages using `GITHUB_TOKEN`; a custom Maven URL requires
-`MAVEN_REPOSITORY_URL`, `MAVEN_USERNAME` and `MAVEN_PASSWORD`. GitHub npm/Helm use the
-workflow's Packages write permission. Any configured GitHub environment approval
-still applies. Registry publication is not atomic; inspect a failed run before
-rerunning it. After native packaging and the shared build succeed, the core
-image/Helm/GitHub release, TypeScript, Maven and Marketplace publishers run as
-parallel jobs. They consume the prepared artifacts and have no dependencies on
-each other. A failure still fails its job and the workflow, while the other
-publishers continue. The core publisher retains the ordering needed to include
-container digests in the GitHub prerelease. This workflow has no automatic
-push/tag/schedule trigger.
+The shared `development-release.yml` body is reusable only and is called within
+this run. No push, schedule or `workflow_run` event can launch it independently.
+The source builders have no publishing credentials; the trusted controller
+consumes prepared bytes and the immutable source-selection artifact. Missing
+runtime images, seven SDK witnesses, scans, SBOMs or core/native gates stop release
+publication. The publisher records registry image digests as workflow outputs
+and hashes the final public asset bytes into `SHA256SUMS`, including updated
+compatibility and runtime metadata. The GitHub release remains draft until
+provenance succeeds.
 
-## Existing CI-backed development releases
+Set the repository variable `DOCKERHUB_NAMESPACE` before starting a development
+release. The initial foundation build prepares the chart for that namespace and
+runs the packaged chart gates against it. Publication checks that registry and
+uses the already verified archive; it does not rewrite or repackage the chart.
+The [shared artifact flow](ci-check-ownership.md) builds all production candidates
+and fixtures before packaging, then verifies and publishes those retained bytes.
 
-The release stage of **ToolGate CI and release** publishes after foundation,
-all six native platform jobs, public client packaging and production image checks
-succeed. It verifies and downloads artifacts from that exact workflow run and
-commit. Failed, skipped, cancelled or missing prerequisites prevent publication.
-Dispatch `ci.yml` on main to repeat this complete flow. The publisher does not
-wait for its own unfinished job. Legacy five-run preparation remains available
-only for compatibility callers. Shared preparation hands the verified artifacts
-to independent core release and Maven publish jobs. A registry or
-Maven configuration failure cannot skip or cancel a sibling publisher.
+## One version and isolated aliases
 
-Automatic CI and development release admission require `TOOLGATE_CI_ENABLED=true`
-and a PR title starting with `RC:`. Push and release events resolve the merged PR
-for the exact commit through GitHub's API, so the default `Merge pull request ...`
-commit message is accepted when the PR has an RC title. Manual dispatch checks
-the selected commit's merged PR title and requires no comment input.
+Every generated first-party binary/package uses one SemVer. Its base comes from the
+selected commit's `version.json` and its build number is the workflow run number.
+Main's current base is `3.0.0`. Each release branch retains its own configured
+base. Builds from `main` or `release/*` are `<base>-dev.<run>`, for example
+`3.0.0-dev.42` from main.
+Builds from any other branch are tagged `dev-branch-<branch>`, where the branch name
+is lowercased with other characters replaced by `-` (up to 40 characters):
+`feature/my-change` run 42 with main's base is
+`3.0.0-dev-branch-feature-my-change.42`. CI builds follow the same rule; pull
+request builds use their source branch.
+Native clients, CLI/browser host, containers, UI, contracts, Java, Rust, PHP,
+TypeScript and Helm all receive that same version before compilation. Numeric-only
+OS/extension fields are derived from the base version and workflow run number;
+the run number must fit 1..65535. This does not allocate or consume product Beta/RC
+release counters. Preparation does not commit version edits to the source branch.
 
-Configure the `development-release` GitHub environment. Repository secrets also
-work: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are required. The optional repository
-variable `DOCKERHUB_NAMESPACE` overrides the Docker Hub username as the destination.
-The token must have push access to the destination repositories:
+Container tags use the full version. The Helm chart uses that version for its
+chart, app version and image tags. GitHub prerelease names also include a branch
+key and run identity. Branch keys use a readable slug plus a hash, so similar
+branch names cannot share an alias. The generated `development-source.json` and
+publication metadata call this public value `branchAlias`; it is derived from
+the branch name and is never a credential. Source secret scanning includes the
+prepared overlay and keeps all credential rules enabled.
 
-- `olo-toolgate-gateway`
-- `olo-toolgate-control`
-- `olo-toolgate-quickstart`
-- `olo-toolgate-device`
+Docker and npm expose a `dev-<branch-key>` alias only when the selected SHA is still
+the current head of that branch. Docker also exposes `dev-branch` for the latest
+published development build from a branch other than `main` and `release/*`, even
+when that branch has advanced while the build was running. This
+channel moves between feature branches as their builds publish; use the
+versioned tag or `dev-<branch-key>` to select a particular build or branch.
+For example, `ololab/olo-toolgate-quickstart:dev-branch` follows branch development
+builds, while the release metadata records the source branch, commit and version.
+The shared `dev` alias is updated only by a manual
+release selecting **main** at its current head. A feature or release branch cannot
+update shared `dev`, even if its SHA equals main. Older commits still publish their
+unique version (and, outside `main` and `release/*`, the Docker `dev-branch` channel) without advancing branch-specific
+aliases. Production `latest` is unchanged.
 
-Images come from checksummed CI image archives, without rebuilding. Each gets a
-`dev-<12-character-commit>` tag. A successful build of the current main commit also
-updates `dev`. No production `latest` tag is changed.
+## Outputs and credentials
 
-The Linux device image is built and tested in the existing Quickstart job using
-the same native client archives as Quickstart. Its checksummed `device-evidence`
-artifact is published by the same development release job. The manual release
-also builds the device from its just-built Quickstart image and publishes it in
-the existing container loop. See [Linux device deployment](../deployment/device.md)
-for comma-separated gateway URLs, automatic connection retries and enrollment.
+- Docker Hub: Control, Gateway, Quickstart, Linux device, secured Linux device and LangGraph runtime.
+- GitHub npm Packages: `@olo-labs/toolgate-contracts`.
+- GitHub OCI: all three Helm charts under `oci://ghcr.io/olo-labs/charts-dev/`,
+  pinned to this run's images. Alpha/beta/RC/stable releases use `charts/`.
+- GitHub prerelease: six native clients/installers (Windows, macOS and Linux, x64
+  and ARM64), browser extension, contracts, Rust/PHP/TypeScript packages, Java
+  artifacts, every bot configuration's `.olo` bundle, `olo-profiles-<version>.json`,
+  standalone core/Java example and embedded bot `.olotool` packages with
+  `olo-tools-<version>.json`,
+  the matching starter JVM candidate `jvm-worker.oci.tar` and
+  `starter-jvm-image.json` (marked `not-qualified`),
+  release notes, licenses, checksums and development metadata. The bot inventory
+  must be complete, including both hotswap variants. Each bundle contains its
+  exact required tool/trigger packages; users do not compile them separately.
 
-GitHub Releases receives an immutable prerelease named
-`dev-<full-commit>-<publishing-run-id>`, including six native client archives
-(Windows, macOS and Linux; x64 and ARM64), checksums, embedded client SBOMs, image
-SBOMs, raw contracts, checked Java JAR/source/Javadoc/POM/module and
-development-release.json.
-The native archives retain their tested VERSION; release metadata ties them to
-the exact commit and CI run IDs. The image digests are recorded in the metadata.
-No installer/runtime signing is claimed by this workflow.
+For local exploration, use `deploy/docker/quickstart/dev` with the Quickstart,
+LangGraph and device image tags/digests from the same development release.
+Download the chosen `.olo` from that release's **Assets**, then follow the
+[beginner download/import walkthrough](../../bot/README.md#beginner-setup-install-deploy-and-sign-in).
 
-The Maven library is `io.github.olo-labs:toolgate-contracts`. Each publishing run
-uses `<core-version>-dev.<publishing-run-id>.g<12-character-commit>`, avoiding reuse
-of the checked-in development coordinate. Java contract tests run in foundation
-before remote publication;
-publication does not run the same suite again. Shared preparation reuses the
-checksummed foundation Java artifacts without running Gradle; these GitHub assets
-retain the checked source coordinate, recorded as `javaAssetVersion`. Only the
-Maven publish job builds its development coordinate using
-`contractsPublicationVersion`, leaving product and wire versions unchanged.
-Its Java setup, compilation or upload failures cannot block other publishers.
+Maven registry publication remains disconnected for development runs. Java JARs
+and POM are included as release assets. Windows ZIPs remain internal installer
+inputs. Published development metadata records `verification: passed` and
+`tests: passed` only after every required same-run gate succeeds. The initial
+source selection records no execution result.
 
-Maven defaults to `https://maven.pkg.github.com/olo-labs/olo-toolgate`, authenticated
-with the CI GITHUB_TOKEN. Consumers need GitHub Packages read access. To use another
-repository, set `MAVEN_REPOSITORY_URL`, `MAVEN_USERNAME` and `MAVEN_PASSWORD`. For a
-custom repository use both Maven secrets. Central Portal publishing uses the shared
-Maven job with GPG signing and the verified `io.github.olo-labs` namespace.
-The automatic and manual entry points share native, image and publication job
-bodies; manual sets `run_tests: false` and automatic CI sets it to true.
-Versioned publication uses the same `ci.yml`
-workflow and environment; see [release process](release-process.md).
+The build prepares and qualifies the exact starter JVM worker, separated broker
+and managed Tool Host publication candidate. All three immutable registry images,
+seven matching SDK packages and `demo3-runtime.json` are required outputs. Runtime
+image construction and producer isolation evidence do not qualify a destination
+kernel or establish Marketplace Gateway/MCP acceptance.
 
-Publishing requires GitHub Actions write access for repository contents/packages.
-Existing package access controls must allow this repository's GITHUB_TOKEN. Keep
-credentials in GitHub Secrets, never in files. Review environment protection and
-Docker Hub repository access before the first publication.
+Use the existing `development-release` environment with `DOCKERHUB_USERNAME` and
+`DOCKERHUB_TOKEN`. Optional repository variable `DOCKERHUB_NAMESPACE` overrides the
+username. The token needs push access to the six core and three isolated image repositories. GitHub
+Packages and OCI use the workflow token's Packages write permission; existing
+package access and environment protection rules apply.
 
-If a run fails after one registry succeeds, partial artifacts may exist. Do not
-claim an atomic multi-registry release. Inspect the publishing run before retrying;
-Maven coordinates and GitHub prerelease names are unique per workflow run. A new
-manual run on main can recover after credentials or registry access are corrected.
+Selection runs separately from source preparation. Native/container builders
+receive the pinned source and stamped files without publishing tokens. Publishing
+jobs execute helpers from the pinned controller commit, compare built metadata
+to the original selection artifact pinned by its immutable artifact ID, and publish downloaded packages without
+executing selected source code. Core and TypeScript publishers run independently
+after the build; failure of one does not skip the other.
 
-Release notes and licenses
--------------------------
+Registry publication is not atomic. **Re-run failed jobs** on the same workflow run
+to finish a failed publication: a later attempt publishes the version the first
+attempt selected and replaces what that version already published (image and Helm
+tags are pushed again, differing or stale GitHub release assets are deleted and
+uploaded again, and an existing npm version is deleted before it is published
+again). Use a new manual run for fresh package coordinates. Runs for the
+same source branch are serialized. GitHub concurrency may replace an older pending
+run with a newer pending run; it is not a FIFO release queue.
 
-`python tools/contracts/version.py` generates `RELEASE-NOTES.md` from canonical
-versions and CHANGELOG.md; `--check` detects drift. Regenerate bindings afterward
-with `python tools/contracts/generate.py` to synchronize library documentation.
-GitHub release creation also generates commit/contributor notes automatically.
+## Coherent isolated Java snapshots
 
-Client archives, raw contract bundles and language packages include LICENSE,
-NOTICE.md and RELEASE-NOTES.md. Every Java main/source/Javadoc JAR includes them
-under META-INF. Container images expose notes at
-`/usr/share/doc/olo-toolgate/RELEASE-NOTES.md` and license notices under
-`/usr/share/licenses/olo-toolgate/`. Existing dependency notices and SBOMs are
-preserved. Release notes and notices are included in asset checksums.
+The verified development publisher selects a complete current-source main CI run
+(including all native and image gates), retains the three exact OCI archives and
+seven SDK execution witnesses, and checks correlated source/binary/image hashes.
+Both `manual-development-release.yml` and `build-release.yml` own runtime
+qualification and publication inside their manually requested runs. The product
+release pipeline retains its build-only and build-and-publish choices; a published
+product release includes the same runtime capsule, image provenance and coherent
+snapshot. CI workflows validate source and never initiate development publication.
+The exported manifests are imported before qualification so the tested bytes are
+the same bytes later promoted with `skopeo copy --preserve-digests`. All three
+isolated images require producing-gate vulnerability scans and CycloneDX SBOMs.
+Trivy consumes an extracted OCI layout: the scan-input helper validates the
+platform manifest, refuses links and unsafe paths, and verifies every blob hash
+while copying the retained archive bytes without rebuilding or converting images.
+Docker Hub credentials need access to the Tool Host, JVM worker and invocation
+broker repositories in addition to the core repositories.
 
-Native CI now also builds six unsigned interactive installers. The public bundle
-contains `installers.json`, `.setup.exe`/`.dmg`/`.run` files and their checksums.
-The anonymous Control home page links to these verified installers. See
-[installation and debugging](../client/installers.md) for permissions, initial
-installation limits and signing deferred by request.
+`demo3-runtime.json` follows the canonical distribution schema in
+`packages/contracts/schemas/distribution/isolated-java.schema.json`; it binds
+protocol 2, seven package versions and immutable images to one producing source.
+It always requires destination qualification and marks Marketplace acceptance
+pending. A successful producer gate cannot qualify a different host kernel.
+The verified development GitHub release remains draft until checksum and image
+provenance steps succeed. A package-only manual release does not advertise this
+runtime snapshot. Marketplace must freeze a coherent snapshot and pass its own
+published-image Gateway/MCP acceptance before promoting its development alias.
