@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Update the Admin UI development dependency to Vite 8.3.7 and its patched
+  Rolldown dependency to address CVE-2026-140097.
+
 - Sign the qualified public OLO, ToolGate and Device Helm OCI manifest digests
   with GitHub Actions OIDC. Verify exact signer/source identities before exposing
   version tags and again before release finalization; retain the signature
