@@ -168,8 +168,10 @@ def sign_release(info, assets):
             execute('cosign', 'sign', '--yes', '--new-bundle-format=true',
                     '-a', 'sourceCommit='+trust['sourceCommit'], record['reference'], env=environment)
             verify_signature(record, trust, env=anonymous_environment(folder/'anonymous'))
+        from tools.release.artifacthub import publish_release
+        publish_release(folder, execute=execute, env=environment)
         # Artifact Hub ignores candidate tags. Make version tags discoverable
-        # only after all three immutable manifests have verified signatures.
+        # only after all three signatures and ownership metadata are verified.
         for name in CHARTS:
             current = published_chart(name, info['version'], assets/f'{name}-{info["version"]}.tgz')
             if current is not None:

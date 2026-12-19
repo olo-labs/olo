@@ -1,6 +1,8 @@
 # Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
 """Catalog ownership publication requires public chart access and explicit metadata."""
 import os
+import hashlib
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -21,6 +23,8 @@ class ArtifactHubMetadataTests(unittest.TestCase):
         self.assertEqual(job['permissions'], {'contents': 'read', 'packages': 'write'})
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
         self.assertEqual(workflow['concurrency']['cancel-in-progress'], 'false')
+        release = yaml.load((root/'.github/workflows/build-release.yml').read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow['concurrency']['group'], release['jobs']['publish']['concurrency']['group'])
         self.assertFalse(any('admission.py' in step.get('run', '') for step in job['steps']))
 
     def test_each_chart_uses_anonymous_pull_before_authenticated_metadata_publication(self):
@@ -48,6 +52,45 @@ class ArtifactHubMetadataTests(unittest.TestCase):
                     artifacthub.publish('12345678-1234-4234-8234-123456789abc',
                                         'Fixture owner', 'owner@example.invalid', version)
                 run.assert_not_called()
+
+    def test_public_metadata_requires_anonymous_access_correct_media_digest_id_and_owners(self):
+        from tools.release import chart_signing
+        for chart, repository_id in artifacthub.REPOSITORIES.items():
+            for change in ('none', 'id', 'owners', 'owner', 'owner-type', 'digest', 'size', 'media', 'config', 'root-media'):
+                with self.subTest(chart=chart, change=change):
+                    document = artifacthub.metadata(repository_id, 'Fixture owner', 'owner@example.invalid')
+                    if change == 'id':
+                        document['repositoryID'] = artifacthub.REPOSITORIES['olo' if chart != 'olo' else 'olo-device']
+                    if change == 'owners':
+                        document['owners'] = []
+                    if change == 'owner':
+                        document['owners'][0]['email'] = 'invalid'
+                    if change == 'owner-type':
+                        document['owners'][0]['name'] = ['invalid']
+                    raw = json.dumps(document).encode()
+                    digest = 'sha256:'+hashlib.sha256(raw).hexdigest()
+                    manifest = dict(schemaVersion=2, config=dict(mediaType=artifacthub.CONFIG_TYPE),
+                                    layers=[dict(mediaType=artifacthub.LAYER_TYPE, digest=digest, size=len(raw))])
+                    if change in ('digest', 'size', 'media'):
+                        key = 'mediaType' if change == 'media' else change
+                        manifest['layers'][0][key] = {'digest':'sha256:'+'0'*64, 'size':len(raw)+1, 'mediaType':'wrong'}[key]
+                    if change == 'config':
+                        manifest['config']['mediaType'] = 'wrong'
+                    if change == 'root-media':
+                        manifest['mediaType'] = 'application/vnd.oci.image.index.v1+json'
+                    def read(url, maximum, token=None):
+                        self.assertIn('olo-labs/charts/'+chart, url)
+                        if '/token?' in url:
+                            self.assertIsNone(token)
+                            return b'{"token":"anonymous"}'
+                        self.assertEqual(token, 'anonymous')
+                        return json.dumps(manifest).encode() if '/manifests/' in url else raw
+                    with patch.object(chart_signing, 'public_read', side_effect=read):
+                        if change == 'none':
+                            self.assertEqual(artifacthub.public_metadata(chart), document)
+                        else:
+                            with self.assertRaises(ValueError):
+                                artifacthub.public_metadata(chart)
 
 
 if __name__=='__main__':unittest.main()

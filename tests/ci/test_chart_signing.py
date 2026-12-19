@@ -14,7 +14,7 @@ import urllib.request
 import unittest
 from unittest.mock import patch
 
-from tools.release import chart_signing as signing, pipeline
+from tools.release import artifacthub, chart_signing as signing, pipeline
 
 
 class ChartSigningTests(unittest.TestCase):
@@ -29,6 +29,11 @@ class ChartSigningTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.assets = Path(self.temp.name)
+        self.ownership = {name: artifacthub.metadata(repository_id, 'Fixture owner', 'owner@example.invalid')
+                          for name, repository_id in artifacthub.REPOSITORIES.items()}
+        ownership = patch.object(artifacthub, 'public_metadata', side_effect=lambda name: self.ownership[name])
+        ownership.start()
+        self.addCleanup(ownership.stop)
         self.raw = {}
         self.expected = {}
         for name in signing.CHARTS:
@@ -55,6 +60,12 @@ class ChartSigningTests(unittest.TestCase):
     def test_all_three_charts_are_signed_by_digest_and_verified_without_credentials(self):
         calls = []
         def execute(*args, **kwargs):
+            if ':artifacthub.io' in ' '.join(args):
+                document = json.loads((kwargs['cwd']/'artifacthub-repo.yml').read_text())
+                name = args[4].split('/charts/')[1].split(':')[0]
+                self.assertEqual(document, self.ownership[name])
+                self.assertIn('config.yaml:'+artifacthub.CONFIG_TYPE, args)
+                self.assertIn('artifacthub-repo.yml:'+artifacthub.LAYER_TYPE, args)
             calls.append((args, kwargs))
         with patch.dict(os.environ, self.environment, clear=True), patch.object(signing, 'public_read', side_effect=self.read), patch.object(signing, 'execute', side_effect=execute):
             receipt = signing.sign_release(self.info, self.assets)
@@ -106,13 +117,40 @@ class ChartSigningTests(unittest.TestCase):
             calls.append(args)
             if args[:2] == ('oras', 'tag'):
                 self.assertEqual(sum(call[:2] == ('cosign', 'verify') for call in calls), 3)
+                self.assertEqual(sum(':artifacthub.io' in ' '.join(call) for call in calls), 3)
+                self.assertEqual(artifacthub.public_metadata.call_count, 6)
                 promoted.add(args[-2].split('/charts/')[1].split('@')[0])
         with patch.dict(os.environ, self.environment, clear=True), patch.object(signing, 'public_chart', side_effect=public), patch.object(signing, 'execute', side_effect=execute):
             signing.sign_release(self.info, self.assets)
         self.assertEqual(promoted, set(signing.CHARTS))
-        stages = [args for args in calls if args[:2] == ('oras', 'push')]
+        stages = [args for args in calls if args[:2] == ('oras', 'push') and ':candidate-' in args[-2]]
         self.assertEqual(len(stages), 3)
         self.assertTrue(all(':candidate-' in args[-2] for args in stages))
+
+    def test_metadata_failure_prevents_every_version_tag(self):
+        for failure in ('read', 'push', 'readback'):
+            calls = []
+            reads = []
+            def ownership(name):
+                reads.append(name)
+                if failure == 'read' and name == 'olo-device':
+                    raise ValueError('metadata unavailable')
+                if failure == 'readback' and len(reads) > 3:
+                    return {**self.ownership[name], 'repositoryID': 'changed'}
+                return self.ownership[name]
+            def execute(*args, **kwargs):
+                calls.append(args)
+                if failure == 'push' and ':artifacthub.io' in ' '.join(args):
+                    raise subprocess.CalledProcessError(1, args)
+            with self.subTest(failure=failure), patch.dict(os.environ, self.environment, clear=True), \
+                    patch.object(signing, 'public_read', side_effect=self.read), \
+                    patch.object(artifacthub, 'public_metadata', side_effect=ownership), \
+                    patch.object(signing, 'execute', side_effect=execute):
+                with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                    signing.sign_release(self.info, self.assets)
+            self.assertFalse(any(args[:2] == ('oras', 'tag') for args in calls))
+            if failure == 'read':
+                self.assertFalse(any(':artifacthub.io' in ' '.join(args) for args in calls))
 
     def test_unauthorized_or_uncertain_registry_response_is_not_absence(self):
         url = 'https://ghcr.io/v2/olo-labs/charts/olo/manifests/2.0.1'
