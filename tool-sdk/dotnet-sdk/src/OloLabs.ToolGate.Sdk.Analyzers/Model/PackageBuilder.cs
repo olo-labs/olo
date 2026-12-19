@@ -62,7 +62,12 @@ internal sealed class PackageBuilder
     public static PackageModel? Build(Compilation compilation, string? generation)
     {
         var builder = new PackageBuilder(compilation, generation);
-        return builder.Run() ? builder.model : null;
+        try { return builder.Run() ? builder.model : null; }
+        catch (Problem p)
+        {
+            builder.Error(p);
+            return builder.model;
+        }
     }
 
     private void Error(Problem p)
@@ -420,6 +425,16 @@ internal sealed class PackageBuilder
         };
         d["businessKey"] = BusinessKey(t, method, effect, destructive, properties.Keys);
         d["execution"] = Execution(t, at);
+        string recovery = t.Enum("Reconciliation", "UNDECLARED");
+        if (effect == "READ_ONLY" && recovery != "UNDECLARED")
+            throw new Problem(at, "read-only tool " + name + " declares reconciliation; it has no effect to reconcile");
+        if ((effect == "IDEMPOTENT" || effect == "NON_IDEMPOTENT") && recovery == "UNDECLARED")
+            throw new Problem(at, "tool " + name + " has side effects; declare Reconciliation = DownstreamIdempotency, StatusLookup or Manual");
+        if (recovery == "STATUS_LOOKUP" && !reconcilers.ContainsKey(name))
+            throw new Problem(at, "Reconciliation = StatusLookup needs a [Reconcile] tool for " + name);
+        if (recovery == "DOWNSTREAM_IDEMPOTENCY" && Attribute(method, "IdempotencyAttribute") == null && effect != "IDEMPOTENT")
+            throw new Problem(at, "Reconciliation = DownstreamIdempotency needs [Idempotency] or Effect = Idempotent");
+        if (recovery != "UNDECLARED") d["reconciliation"] = recovery;
         if (reconcilers.TryGetValue(name, out var reconciler)) d["reconcileTool"] = reconciler;
         if (isClient) d["tiers"] = Tiers(client!.Enums("Tiers", "OCI_SANDBOX"), at);
 
@@ -452,14 +467,7 @@ internal sealed class PackageBuilder
         d["tcp"] = tcpList;
 
         var vars = Variables(method, owner, properties.Keys, isClient);
-        foreach (string authId in authIds)
-        {
-            string secret = auths[authId].String("Secret");
-            if (secret.Length > 0 && vars.Secrets.All(s => s.CtorString(0) != secret))
-            {
-                throw new Problem(at, "auth " + authId + " uses secret " + secret + ", which tool " + name + " does not declare");
-            }
-        }
+        // Auth-only vault references are broker-owned; raw worker access needs a separate Secret declaration.
         d["variables"] = vars.ToJson();
 
         var permissions = new SortedSet<string>(StringComparer.Ordinal);
@@ -477,7 +485,31 @@ internal sealed class PackageBuilder
             if (type == "CONNECTION") permissions.Add("CONNECTION");
         }
         if (vars.Secrets.Any(s => s.Enum("Scope", "GROUP") == "USER")) permissions.Add("USER_SECRET");
+        if (Attribute(method, "DeviceFileAccessAttribute") is { } files)
+        {
+            if (!isClient) throw new Problem(at, "[DeviceFileAccess] is only for a [ClientTool]; Tool Hosts have no device files");
+            permissions.Add("DEVICE_FILES_READ");
+            if (files.Bool("Write")) permissions.Add("DEVICE_FILES_WRITE");
+        }
         d["permissions"] = Jcs.Sorted(permissions).Cast<object?>().ToList();
+
+        if (Attribute(method, "AuthorizationAttribute") is { } authorization)
+        {
+            string action = authorization.CtorString(0);
+            if (!Full(new Regex("[a-z][a-z0-9_-]{0,31}([.][a-z][a-z0-9_-]{0,31}){0,3}", RegexOptions.CultureInvariant), action))
+                throw new Problem(at, "[Authorization] action must be a lower-case dotted permission without wildcards");
+            var resources = authorization.CtorStrings(1);
+            if (resources.Count < 1 || resources.Count > 8) throw new Problem(at, "[Authorization] needs one to eight resources");
+            foreach (string resource in resources)
+            {
+                if (!Full(new Regex("[a-z][a-z0-9+.-]{0,31}://[{]tenant[}](/([A-Za-z0-9._-]{1,64}|[{][A-Za-z][A-Za-z0-9_]{0,63}[}]))+", RegexOptions.CultureInvariant), resource))
+                    throw new Problem(at, "[Authorization] resource must look like olo://{tenant}/kind/{argument}");
+                foreach (Match placeholder in Regex.Matches(resource.Substring(resource.IndexOf("{tenant}", StringComparison.Ordinal) + 8), "[{]([A-Za-z][A-Za-z0-9_]{0,63})[}]"))
+                    if (!required.Contains(placeholder.Groups[1].Value))
+                        throw new Problem(at, "[Authorization] resource names " + placeholder.Groups[1].Value + ", which is not a required argument");
+            }
+            d["authorization"] = new Dictionary<string, object?> { ["action"] = action, ["resources"] = Unique(resources, "resource", at) };
+        }
 
         var toolsets = t.Strings("Toolsets");
         foreach (string set in toolsets) Length(set, 1, 64, "toolset", at);

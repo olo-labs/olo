@@ -36,14 +36,13 @@ public class AnalysisTest
         Ok(Handler("", "await context.Http.Get(\"api\", \"/items/{id}\").PathVar(\"id\", id).SendAsync<string>();"));
         Ok(Handler("", "await context.Http.Get(\"api\", \"/items/{id:[0-9]+}\").PathVar(\"id\", id).SendAsync<string>();"));
         Ok(Handler("", "IHttpClient http = context.Http; await http.Get(\"api\", \"/items\").SendAsync<string>();"));
-        Ok(Handler("", "const string api = \"api\"; await context.Http.Get(api, \"/items\").SendAsync<string>();"));
     }
 
     [Fact]
     public void AConcatenatedTemplateFailsAtTheCallSite()
     {
         var r = Handler("", "await context.Http.Get(\"api\", \"/items/\" + id).SendAsync<string>();");
-        Fails(r, "constant strings");
+        Fails(r, "string literals");
         Assert.Contains(r.ErrorDiagnostics, d => d.Id == "TG0020" && d.Location.GetLineSpan().StartLinePosition.Line > 0);
     }
 
@@ -51,9 +50,9 @@ public class AnalysisTest
     public void ATemplateOrDestinationFromAGlobalFails()
     {
         Fails(Handler("[Global(\"Path\", ValueType.String)]",
-            "await context.Http.Get(\"api\", context.Global.GetStringValue(\"Path\")).SendAsync<string>();"), "constant strings");
+            "await context.Http.Get(\"api\", context.Global.GetStringValue(\"Path\")).SendAsync<string>();"), "string literals");
         Fails(Handler("[Global(\"Dest\", ValueType.String)]",
-            "await context.Http.Get(context.Global.GetStringValue(\"Dest\"), \"/items\").SendAsync<string>();"), "constant strings");
+            "await context.Http.Get(context.Global.GetStringValue(\"Dest\"), \"/items\").SendAsync<string>();"), "string literals");
     }
 
     [Fact]
@@ -87,6 +86,20 @@ public class AnalysisTest
         Fails(Handler("", "typeof(IHttpClient).GetMethod(\"Get\")!.Invoke(context.Http, new object[] { \"api\", \"/items\" });"),
             "reflective access to IHttpClient");
         Fails(Handler("", "object c = typeof(ITcpConnector);"), "reflective access to ITcpConnector");
+    }
+
+    [Fact]
+    public void ConvenienceRoutesRequireLiteralsLikeJavaAndPython()
+    {
+        Fails(Handler("", "const string api = \"api\"; await context.Http.Get(api, \"/items\").SendAsync<string>();"), "string literals");
+        Fails(Handler("", "await context.Http.Get(\"api\", \"/ite\" + \"ms\").SendAsync<string>();"), "string literals");
+    }
+
+    [Fact]
+    public void DynamicAndReflectiveNetworkAccessCannotBypassRouteProof()
+    {
+        Fails(Handler("", "dynamic http = context.Http;"), "dynamic access to the network API");
+        Fails(Handler("", "var type = context.Http.GetType();"), "reflective access to the network API");
     }
 
     [Fact]

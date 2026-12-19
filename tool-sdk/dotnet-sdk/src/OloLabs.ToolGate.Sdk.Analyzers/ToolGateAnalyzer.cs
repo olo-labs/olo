@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 using OloLabs.ToolGate.Sdk.Analyzers.Model;
@@ -59,6 +61,7 @@ public sealed class ToolGateAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(analysis.Invocation, OperationKind.Invocation);
             start.RegisterOperationAction(analysis.TypeOf, OperationKind.TypeOf);
             start.RegisterOperationAction(analysis.Creation, OperationKind.ObjectCreation);
+            start.RegisterOperationAction(analysis.Conversion, OperationKind.Conversion);
         });
     }
 
@@ -90,6 +93,13 @@ public sealed class ToolGateAnalyzer : DiagnosticAnalyzer
             }
         }
 
+        public void Conversion(OperationAnalysisContext context)
+        {
+            var conversion = (IConversionOperation)context.Operation;
+            if (conversion.Type?.TypeKind == TypeKind.Dynamic && NetworkTypes.Contains(conversion.Operand.Type?.ToDisplayString() ?? ""))
+                Report(context, Diagnostics.Reflection, conversion.Syntax.GetLocation(), "dynamic access to the network API cannot be analysed; call the network API directly");
+        }
+
         public void Creation(OperationAnalysisContext context)
         {
             var op = (IObjectCreationOperation)context.Operation;
@@ -111,6 +121,10 @@ public sealed class ToolGateAnalyzer : DiagnosticAnalyzer
             var op = (IInvocationOperation)context.Operation;
             var method = op.TargetMethod;
             string owner = method.ContainingType.ToDisplayString();
+            if (method.Name == "GetType" && NetworkTypes.Contains(op.Instance?.Type?.ToDisplayString() ?? ""))
+            {
+                Report(context, Diagnostics.Reflection, op.Syntax.GetLocation(), "reflective access to the network API cannot be analysed");
+            }
             if (owner == Ns + ".IHttpClient" && ConvenienceMethods.Contains(method.Name) && op.Arguments.Length == 2)
             {
                 Convenience(context, op, method.Name.ToUpperInvariant());
@@ -124,14 +138,18 @@ public sealed class ToolGateAnalyzer : DiagnosticAnalyzer
         private static string? Constant(IArgumentOperation argument) =>
             argument.Value.ConstantValue is { HasValue: true, Value: string s } ? s : null;
 
+        private static string? Literal(IArgumentOperation argument) =>
+            argument.Value.Syntax is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression)
+                ? Constant(argument) : null;
+
         private void Convenience(OperationAnalysisContext context, IInvocationOperation call, string method)
         {
-            string? destination = Constant(call.Arguments[0]);
-            string? template = Constant(call.Arguments[1]);
+            string? destination = Literal(call.Arguments[0]);
+            string? template = Literal(call.Arguments[1]);
             var at = call.Syntax.GetLocation();
             if (destination == null || template == null)
             {
-                Report(context, Diagnostics.Convenience, at, "a convenience call needs constant strings for the destination and the path template,"
+                Report(context, Diagnostics.Convenience, at, "a convenience call needs string literals for the destination and the path template,"
                     + " so the route can be proven at build time; use Http.Route(id) instead");
                 return;
             }

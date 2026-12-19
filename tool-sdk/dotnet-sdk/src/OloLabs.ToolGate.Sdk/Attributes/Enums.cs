@@ -15,6 +15,9 @@ public enum BusinessKey { Default, Required, NotRequired }
 /// <summary>Effect safety of a tool (execution.md §4).</summary>
 public enum EffectSafety { ReadOnly, Idempotent, NonIdempotent, Unknown }
 
+/// <summary>How an unknown effect is settled; required for declared side effects.</summary>
+public enum Reconciliation { Undeclared, DownstreamIdempotency, StatusLookup, Manual }
+
 /// <summary>HTTP method of a route.</summary>
 public enum HttpMethod { Get, Head, Post, Put, Patch, Delete }
 

@@ -2,6 +2,10 @@
 
 ## 1.0.0-dev.1
 
+- Add a .NET 10 authoring preview with attributes, analyzers, typed accessors and
+  generation-1 descriptors aligned with Java/Python, plus verified local NuGet
+  consumption. Runtime execution and full SDK qualification remain in #243.
+
 - Sign the qualified public OLO, ToolGate and Device Helm OCI manifest digests
   with GitHub Actions OIDC. Verify exact signer/source identities before exposing
   version tags and again before release finalization; retain the signature

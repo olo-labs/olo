@@ -136,11 +136,11 @@ public class DeclarationTest
     public void NonIdempotentDestructiveToolsRequireABusinessKey()
     {
         var r = Ok(Compiler.Tools("", """
-                [ServerTool("items.delete", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Destructive = true)]
+                [ServerTool("items.delete", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.Manual, Destructive = true)]
                 public Out Delete() => null!;
-                [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent)]
+                [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.Manual)]
                 public Out Create() => null!;
-                [ServerTool("items.purge", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Destructive = true,
+                [ServerTool("items.purge", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.Manual, Destructive = true,
                     RequiresBusinessKey = BusinessKey.NotRequired)]
                 public Out Purge() => null!;
             """));
@@ -351,5 +351,111 @@ public class DeclarationTest
         Assert.Contains("\"tags\":{\"description\":\"d\",\"items\":{\"type\":\"string\"},\"type\":\"array\"}", d);
         Assert.DoesNotContain("outputSchema", d);
         Assert.Contains("\"parameters\":[\"date\",\"at\",\"wait\",\"link\",\"blob\",\"price\",\"flag\",\"color\",\"day\",\"tags\",\"$cancellation\"]", r.Index);
+    }
+
+    [Fact]
+    public void SideEffectsDeclareAConsistentReconciliationMethod()
+    {
+        Fails(Compiler.Tools("", """
+            [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent)]
+            public Out Run() => null!;
+            """), "has side effects", "declare Reconciliation");
+        Fails(Compiler.Tools("", """
+            [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.StatusLookup)]
+            public Out Run() => null!;
+            """), "needs a [Reconcile] tool");
+        Fails(Compiler.Tools("", """
+            [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.DownstreamIdempotency)]
+            public Out Run() => null!;
+            """), "needs [Idempotency]");
+        Fails(Compiler.Tools("", """
+            [ServerTool("items.get", Title = "T", Description = "D", Effect = EffectSafety.ReadOnly, Reconciliation = Reconciliation.Manual)]
+            public Out Run() => null!;
+            """), "has no effect to reconcile");
+        var result = Ok(Compiler.Tools("", """
+            [ServerTool("items.create", Title = "T", Description = "D", Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.StatusLookup)]
+            public Out Create() => null!;
+            [ServerTool("items.status", Title = "T", Description = "D", Effect = EffectSafety.ReadOnly)]
+            [Reconcile("items.create")]
+            public Out Status() => null!;
+            [ServerTool("items.put", Title = "T", Description = "D", Effect = EffectSafety.Idempotent, Reconciliation = Reconciliation.DownstreamIdempotency)]
+            public Out Put() => null!;
+            """));
+        Assert.Contains("\"reconciliation\":\"STATUS_LOOKUP\"", result.Descriptor("items.create"));
+        Assert.Contains("\"reconciliation\":\"DOWNSTREAM_IDEMPOTENCY\"", result.Descriptor("items.put"));
+        Assert.DoesNotContain("\"reconciliation\"", result.Descriptor("items.status"));
+    }
+
+    [Fact]
+    public void AuthorizationUsesTheSameTemplatesAsJavaAndPython()
+    {
+        string handler = """
+            [ServerTool("items.read", Title = "T", Description = "D")]
+            [Authorization("items.read", "olo://{tenant}/item/{id}")]
+            public Out Read([Param(Description = "Id")] string id) => null!;
+            """;
+        Assert.Contains("\"authorization\":{\"action\":\"items.read\",\"resources\":[\"olo://{tenant}/item/{id}\"]}", Ok(Compiler.Tools("", handler)).Descriptor("items.read"));
+        Fails(Compiler.Tools("", handler.Replace("Authorization(\"items.read\"", "Authorization(\"items.*\"")), "without wildcards");
+        Fails(Compiler.Tools("", handler.Replace("item/{id}", "item/{other}")), "not a required argument");
+        Fails(Compiler.Tools("", handler.Replace("olo://{tenant}", "olo://acme")), "olo://{tenant}/kind/{argument}");
+        Fails(Compiler.Tools("", handler.Replace("string id", "string? id")), "not a required argument");
+    }
+
+    [Fact]
+    public void DeviceFileAccessIsOnlyForClientTools()
+    {
+        string body = """
+            [ClientTool("notes.read", Title = "Read", Description = "Read notes")]
+            [DeviceFileAccess]
+            public Out Read() => null!;
+            [ClientTool("notes.save", Title = "Save", Description = "Save notes")]
+            [DeviceFileAccess(Write = true)]
+            public Out Save() => null!;
+            """;
+        var result = Ok(Compiler.Tools("", body));
+        Assert.Contains("\"permissions\":[\"DEVICE_FILES_READ\"]", result.Descriptor("notes.read"));
+        Assert.Contains("\"permissions\":[\"DEVICE_FILES_READ\",\"DEVICE_FILES_WRITE\"]", result.Descriptor("notes.save"));
+        Fails(Compiler.Tools("", body.Replace("ClientTool", "ServerTool")), "only for a [ClientTool]");
+    }
+
+    [Fact]
+    public void AuthVaultReferencesDoNotExposeWorkerSecrets()
+    {
+        var result = Ok(Compiler.Tools("""
+            [assembly: HttpAuth("key", AuthType.ApiKey, Header = "X-Key", Secret = "AUTH_KEY")]
+            [assembly: HttpRoute("items.mine", Destination = "api", Method = HttpMethod.Get, Path = "/me", Auth = "key")]
+            """, """
+            [ServerTool("items.mine", Title = "Mine", Description = "Mine", Routes = new[] { "items.mine" })]
+            public Out Mine() => null!;
+            """));
+        string descriptor = result.Descriptor("items.mine");
+        Assert.Contains("\"secret\":\"AUTH_KEY\"", descriptor);
+        Assert.Contains("\"secrets\":[]", descriptor);
+        Assert.DoesNotContain("CREDENTIALS_IN_SANDBOX", descriptor);
+    }
+
+    [Fact]
+    public void UndefinedEnumValuesAreRejected()
+    {
+        Fails(Compiler.Tools("", """
+            [ServerTool("items.get", Title = "T", Description = "D", Effect = (EffectSafety)999)]
+            public Out Get() => null!;
+            """), "undefined enum value");
+        Fails(Compiler.Tools("""
+            [assembly: HttpRoute("items.unused", Destination = "api", Method = (HttpMethod)999, Path = "/items")]
+            """, Tool("items.get")), "undefined enum value");
+        Fails(Compiler.Tools("""
+            [assembly: HttpAuth("unused", (AuthType)999)]
+            """, Tool("items.get")), "undefined enum value");
+    }
+
+    [Fact]
+    public void RuntimePackagingIsExplicitlyUnavailable()
+    {
+        var properties = new Dictionary<string, string>(Compiler.Generation1)
+        {
+            ["build_property.ToolGatePackage"] = "true",
+        };
+        Fails(Compiler.Tools("", Tool("items.get"), properties: properties), "runtime packaging is unavailable");
     }
 }

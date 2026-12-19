@@ -21,6 +21,7 @@ public abstract class ToolAttributeBase : Attribute
     /// <summary>Guidance appended to the description, at most 512 characters.</summary>
     public string? UseWhen { get; set; }
     public EffectSafety Effect { get; set; } = EffectSafety.Unknown;
+    public Reconciliation Reconciliation { get; set; } = Reconciliation.Undeclared;
     public bool Destructive { get; set; }
     public OpenWorld OpenWorld { get; set; } = OpenWorld.Default;
     /// <summary>Runs as a task.</summary>
@@ -94,6 +95,22 @@ public sealed class ReconcileAttribute : Attribute
 
     /// <summary>Local name of the tool this handler reconciles.</summary>
     public string Tool { get; }
+}
+
+/// <summary>Declares per-call permission and locator templates. Control still owns authority.</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class AuthorizationAttribute : Attribute
+{
+    public AuthorizationAttribute(string action, params string[] resources) { Action = action; Resources = resources; }
+    public string Action { get; }
+    public string[] Resources { get; }
+}
+
+/// <summary>Declares client device-file permissions without granting access.</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class DeviceFileAccessAttribute : Attribute
+{
+    public bool Write { get; set; }
 }
 
 /// <summary>A self-test; at most 8 per tool.</summary>

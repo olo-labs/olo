@@ -54,6 +54,7 @@ POLICY = {
     'foundation.core-mcp': 'staged',
     'foundation.check': 'staged',
     'foundation.python-sdk': 'python-matrix',
+    'foundation.dotnet-sdk': 'dotnet-sdk',
     'images.quickstart': 'artifacts',
     'images.control': 'artifacts',
     'images.gateway': 'artifacts',
@@ -86,6 +87,7 @@ POLICY = {
     'manual-development-release.publish-marketplace': 'publication',
 }
 REASONS = {
+    'dotnet-sdk': 'Requires a .NET 10 SDK host; run python tools/dotnet/check.py directly. The generic local replay image has no .NET SDK.',
     'hosted-diagnostics': 'Hosted scorecard artifact and Actions summary publication; execute tools/security/scorecard.py --execute locally. Missing case adapters are explicit acceptance gaps, never a passing security gate.',
     'hosted-report': 'Reporting-only coverage collection and Sonar upload use hosted repository variables, optional secrets and Actions summaries; collector helpers can run independently locally.',
     'python-matrix': 'Requires the hosted Python 3.10â€“3.14 and Linux, Windows and macOS matrix; foundation also runs the SDK tests locally on Python 3.12.',

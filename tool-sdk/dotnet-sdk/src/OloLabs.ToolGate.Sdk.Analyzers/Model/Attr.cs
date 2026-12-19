@@ -30,11 +30,24 @@ internal sealed class Attr
     {
         this.data = data;
         Location = data.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? fallback;
+        try
+        {
+            foreach (var value in data.ConstructorArguments) ValidateEnums(value);
+            foreach (var value in data.NamedArguments) ValidateEnums(value.Value);
+        }
+        catch (Problem p) { throw new Problem(Location, p.Message); }
     }
 
     public Location Location { get; }
 
     public string ClassName => data.AttributeClass?.Name ?? "";
+
+    private static void ValidateEnums(TypedConstant value)
+    {
+        if (value.Kind == TypedConstantKind.Enum) _ = EnumName(value);
+        else if (value.Kind == TypedConstantKind.Array && !value.IsNull)
+            foreach (var element in value.Values) ValidateEnums(element);
+    }
 
     private TypedConstant? Named(string name)
     {
@@ -48,6 +61,14 @@ internal sealed class Attr
     {
         if (data.ConstructorArguments.Length <= index) return "";
         return data.ConstructorArguments[index].Value as string ?? "";
+    }
+
+    public List<string> CtorStrings(int index)
+    {
+        if (data.ConstructorArguments.Length <= index || data.ConstructorArguments[index].IsNull)
+            throw new Problem(Location, ClassName + " resources must be a list");
+        return data.ConstructorArguments[index].Values.Select(v => v.Value as string
+            ?? throw new Problem(Location, ClassName + " resources may not contain null")).ToList();
     }
 
     public string CtorEnum(int index, string fallback)
@@ -117,7 +138,7 @@ internal sealed class Attr
         {
             if (member.HasConstantValue && Equals(member.ConstantValue, c.Value)) return UpperSnake(member.Name);
         }
-        return null;
+        throw new Problem(Microsoft.CodeAnalysis.Location.None, "undefined enum value " + c.Value + " for " + type.Name);
     }
 
     public static string UpperSnake(string pascal)

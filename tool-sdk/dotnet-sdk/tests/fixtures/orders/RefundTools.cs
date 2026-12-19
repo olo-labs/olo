@@ -20,7 +20,8 @@ public class RefundTools
 
     [ServerTool("orders.refund", Title = "Refund an order",
         Description = "Refunds an order in full. Café orders are refunded to the original card; the amount is in €.",
-        Effect = EffectSafety.NonIdempotent, Destructive = true, Async = true, Stateless = true, MaxConcurrency = 4,
+        Effect = EffectSafety.NonIdempotent, Reconciliation = Reconciliation.DownstreamIdempotency,
+        Destructive = true, Async = true, Stateless = true, MaxConcurrency = 4,
         Routes = new[] { "orders.refund" }, BusinessKeyNamespace = KeyNamespace.Tenant, BusinessKeyArgument = "refundKey",
         Toolsets = new[] { "payments" })]
     [ErrorDecl("PSP_BUSY", "The payment provider asked us to retry", Retryable = true)]
