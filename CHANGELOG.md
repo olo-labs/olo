@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Update the Admin UI Vite dependency to 8.4.4 to resolve its blocking npm
+  vulnerability finding.
+
 - Add a .NET 10 authoring preview with attributes, analyzers, typed accessors and
   generation-1 descriptors aligned with Java/Python, plus verified local NuGet
   consumption. Runtime execution and full SDK qualification remain in #243.
