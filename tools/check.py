@@ -175,6 +175,7 @@ def main():
                 env=dict(os.environ, PYTHONPATH=quickstart_path))
     if args.ci_common and part('ui'):
         run(['npm','ci','--ignore-scripts'])
+        run(['npm','run','sdk:check'])
         run(['npm','run','contracts:check'])
         run(['npm','run','contracts:build'])
         run(['npm','--workspace','@olo-labs/toolgate-contracts','test'])
@@ -217,6 +218,7 @@ def main():
         else: print('Skipping the Java example tools: they need bash and a local cargo')
     if not args.ci_common:
         run(['npm','ci','--ignore-scripts'])
+        run(['npm','run','sdk:check'])
         run(['npm','run','contracts:check'])
         run(['npm','run','contracts:build'])
         run(['npm','--workspace','@olo-labs/toolgate-contracts','test'])

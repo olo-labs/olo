@@ -19,6 +19,8 @@ export {
   variable,
   idempotency,
   reconcile,
+  authorization,
+  deviceFileAccess,
   isDeclaration,
 } from "./declarations";
 export type * from "./declarations";

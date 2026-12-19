@@ -157,11 +157,13 @@ const MEMBERS: Record<string, readonly string[]> = {
   ],
   idempotency: ["header", "scope"],
   reconcile: ["tool"],
+  authorization: ["action", "resources"],
+  deviceFileAccess: ["write"],
   serverTool: [
     "name", "title", "text", "description", "useWhen", "effect", "destructive", "openWorld", "async", "maxDurationMs",
     "stateless", "maxConcurrency", "routes", "tcp", "requiresBusinessKey", "businessKeyNamespace", "businessKeyArgument",
     "cancelIfAbandoned", "errors", "toolsets", "examples", "idempotency", "reconcile", "globals", "secrets", "jwt",
-    "input", "variables", "output", "run", "tiers",
+    "input", "variables", "output", "run", "tiers", "reconciliation", "authorization", "deviceFileAccess",
   ],
 };
 MEMBERS["clientTool"] = MEMBERS["serverTool"]!;
@@ -169,6 +171,7 @@ MEMBERS["clientTool"] = MEMBERS["serverTool"]!;
 const ENUMS: Record<string, Record<string, readonly string[]>> = {
   serverTool: {
     effect: ["READ_ONLY", "IDEMPOTENT", "NON_IDEMPOTENT", "UNKNOWN"],
+    reconciliation: ["DOWNSTREAM_IDEMPOTENCY", "STATUS_LOOKUP", "MANUAL"],
     businessKeyNamespace: ["AGENT", "DELEGATED_USER", "TENANT"],
   },
   httpAuth: { type: ["API_KEY", "BASIC", "OAUTH2_CLIENT_CREDENTIALS", "TOKEN_EXCHANGE", "CONNECTION", "CUSTOM"] },
@@ -342,7 +345,7 @@ class Build {
         this.shape(k, item as Record<string, unknown>, at, k + " " + String((item as Record<string, unknown>)["name"] ?? (item as Record<string, unknown>)["code"] ?? ""));
       }
     }
-    for (const [key, k] of [["idempotency", "idempotency"], ["reconcile", "reconcile"]] as const) {
+    for (const [key, k] of [["idempotency", "idempotency"], ["reconcile", "reconcile"], ["authorization", "authorization"], ["deviceFileAccess", "deviceFileAccess"]] as const) {
       if (d[key] === undefined) continue;
       if (declarationKind(d[key]) !== k) throw new Problem(at, what + " " + key + " must be a " + k + "(...) declaration");
       this.shape(k, d[key] as Record<string, unknown>, at, k);
@@ -530,6 +533,19 @@ class Build {
     };
     d["businessKey"] = this.businessKey(t, effect, destructive, at, Object.keys(properties));
     d["execution"] = execution(t, at);
+    if (effect === "READ_ONLY" && t.reconciliation !== undefined) {
+      throw new Problem(at, "read-only tool " + name + " declares reconciliation; it has no effect to reconcile");
+    }
+    if ((effect === "IDEMPOTENT" || effect === "NON_IDEMPOTENT") && t.reconciliation === undefined) {
+      throw new Problem(at, "tool " + name + " has side effects; declare reconciliation = DOWNSTREAM_IDEMPOTENCY, STATUS_LOOKUP or MANUAL");
+    }
+    if (t.reconciliation === "STATUS_LOOKUP" && !this.reconcilers.has(name)) {
+      throw new Problem(at, "reconciliation = STATUS_LOOKUP needs a reconcile tool for " + name);
+    }
+    if (t.reconciliation === "DOWNSTREAM_IDEMPOTENCY" && t.idempotency === undefined && effect !== "IDEMPOTENT") {
+      throw new Problem(at, "reconciliation = DOWNSTREAM_IDEMPOTENCY needs idempotency or effect = IDEMPOTENT");
+    }
+    if (t.reconciliation !== undefined) d["reconciliation"] = t.reconciliation;
     if (this.reconcilers.has(name)) d["reconcileTool"] = this.reconcilers.get(name);
     if (isClient) d["tiers"] = tiers(t.tiers ?? ["OCI_SANDBOX"], at);
 
@@ -557,12 +573,7 @@ class Build {
     d["tcp"] = tcpList;
 
     const vars = this.variables(t, at, Object.keys(properties), isClient);
-    for (const authId of [...authIds].sort()) {
-      const a = this.auths.get(authId)!.value;
-      if (a.secret && !vars.secrets.some((s) => s.name === a.secret)) {
-        throw new Problem(at, "auth " + authId + " uses secret " + a.secret + ", which tool " + name + " does not declare");
-      }
-    }
+    // Auth-only vault references are broker-owned; raw worker access requires an explicit Secret.
     d["variables"] = vars.toJson(at);
 
     const permissions = new Set<string>();
@@ -578,7 +589,30 @@ class Build {
       if (type === "CONNECTION") permissions.add("CONNECTION");
     }
     if (vars.secrets.some((s) => s.scope === "USER")) permissions.add("USER_SECRET");
+    if (t.deviceFileAccess !== undefined) {
+      if (!isClient) throw new Problem(at, "deviceFileAccess is only for a clientTool; Tool Hosts have no device files");
+      permissions.add("DEVICE_FILES_READ");
+      if (bool(t.deviceFileAccess.write, "deviceFileAccess write", at)) permissions.add("DEVICE_FILES_WRITE");
+    }
     d["permissions"] = sorted(permissions);
+
+    if (t.authorization !== undefined) {
+      const a = t.authorization;
+      if (typeof a.action !== "string" || !/^[a-z][a-z0-9_-]{0,31}(\.[a-z][a-z0-9_-]{0,31}){0,3}$/.test(a.action)) {
+        throw new Problem(at, "authorization action must be a lower-case dotted permission without wildcards");
+      }
+      const resources = strings(a.resources, "authorization resources", at);
+      if (resources.length < 1 || resources.length > 8) throw new Problem(at, "authorization needs one to eight resources");
+      for (const template of resources) {
+        if (!/^[a-z][a-z0-9+.-]{0,31}:\/\/\{tenant\}(\/([A-Za-z0-9._-]{1,64}|\{[A-Za-z][A-Za-z0-9_]{0,63}\}))+$/.test(template)) {
+          throw new Problem(at, "authorization resource " + template + " must look like olo://{tenant}/kind/{argument}");
+        }
+        for (const match of template.slice(template.indexOf("{tenant}") + 8).matchAll(/\{([A-Za-z][A-Za-z0-9_]{0,63})\}/g)) {
+          if (!required.includes(match[1])) throw new Problem(at, "authorization resource " + template + " names " + match[1] + ", which is not a required argument");
+        }
+      }
+      d["authorization"] = { action: a.action, resources: unique(resources, "resource", at) };
+    }
 
     const toolsets = strings(t.toolsets, "toolsets", at);
     for (const set of toolsets) length(set, 1, 64, "toolset", at);

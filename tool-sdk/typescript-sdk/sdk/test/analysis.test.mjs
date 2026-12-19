@@ -101,6 +101,12 @@ test("computedAccessToTheNetworkApiFails", async () => {
   await fails(handler('await (ctx.http as any)["get"]("api", "/items").send(); await ctx.http["route"]("items.get").send();'), "computed access to HttpClient");
 });
 
+test("aliasesAndCastsKeepTheirSourceChecks", async () => {
+  await fails(handler('await (ctx.http as any)["get"]("api", "/items").send();'), "computed access to HttpClient");
+  await fails(handler('const http = ctx.http; await http.get("api", "/admin").send();'), "does not list route admin.get");
+  await fails(handler('const values = ctx.secret; values.getString("Wrong");', 'secrets: [secret({ name: "Token" })],', {}, "js"), "declares no secret Wrong");
+});
+
 test("literalValueNamesMustBeDeclaredAndReadWithTheirType", async () => {
   // TypeScript: the SDK's generic types make these type errors.
   await describe(handler('ctx.global.getInt("Limit"); ctx.global.getLong("Limit");', 'globals: [global({ name: "Limit", type: "INT" })],'));
@@ -245,4 +251,49 @@ test("theBundleIsOneModuleThatRunsAlone", async () => {
   assert.ok(!/\bfrom\s+"(?!node:)/.test(text), "imports only node: built-ins");
   assert.ok(!text.includes(path.resolve(dir)), "no absolute paths");
   assert.equal(p.description.tools[0].descriptor.outputSchema.properties.n.type, "number");
+});
+
+test("recursiveReturnTypesMatchJavaAndPythonDefinitions", async () => {
+  const described = await describe({ "src/package.ts": PACKAGE, "src/tree.ts": `
+import { serverTool } from "@olo-labs/toolgate-sdk";
+interface Node { name: string; children: Node[] }
+export const tree = serverTool({ name: "items.tree", title: "Tree", description: "A tree", run: (): Node => ({ name: "root", children: [] }) });
+` });
+  assert.deepEqual(described.tools[0].descriptor.outputSchema, {
+    $ref: "#/$defs/Node", $defs: { Node: { type: "object", additionalProperties: false,
+      properties: { name: { type: "string" }, children: { type: "array", items: { $ref: "#/$defs/Node" } } }, required: ["children", "name"] } },
+  });
+});
+
+test("primitiveAndArrayResultsNeedObjectEnvelopesLikeJavaAndPython", async () => {
+  for (const expression of ['"text"', '[1, 2]']) {
+    await fails({ "src/package.ts": PACKAGE, "src/tool.ts": `
+import { serverTool } from "@olo-labs/toolgate-sdk";
+export const tool = serverTool({ name: "items.list", title: "Items", description: "Items", run: () => ${expression} });
+` }, "return type must be an object");
+  }
+});
+
+test("emptyAndOptionalObjectsKeepCanonicalRequiredArrays", async () => {
+  const described = await describe({ "src/package.ts": PACKAGE, "src/tools.ts": `
+import { serverTool, z } from "@olo-labs/toolgate-sdk";
+export const empty = serverTool({ name: "items.empty", title: "Empty", description: "Empty", run: () => ({}) });
+export const optional = serverTool({ name: "items.optional", title: "Optional", description: "Optional", run: (): { value?: string } => ({}) });
+export const explicit = serverTool({ name: "items.explicit", title: "Explicit", description: "Explicit", output: z.object({ value: z.string().optional() }), run: () => ({}) });
+` });
+  const schema = name => described.tools.find(t => t.name === name).descriptor.outputSchema;
+  assert.deepEqual(schema("items.empty"), { type: "object", properties: {}, required: [], additionalProperties: false });
+  assert.deepEqual(schema("items.optional"), schema("items.explicit"));
+});
+
+test("commonJsProjectsKeepDeclarationAndGetterValidation", async () => {
+  const files = statement => ({ "src/tools.cjs": `
+const { toolPackage, serverTool, global } = require("@olo-labs/toolgate-sdk");
+const pkg = toolPackage({ id: "acme.demo", name: "Demo", publisher: "Acme" });
+const list = serverTool({ name: "items.list", title: "Items", description: "Items", globals: [global({ name: "Limit", type: "INT" })], run: async (ctx) => { ${statement}; return { count: 1 }; } });
+module.exports = { pkg, list };
+` });
+  const described = await describe(files('ctx.global.getInt("Limit")'));
+  assert.equal(described.tools[0].descriptor.outputSchema.properties.count.type, "number");
+  await fails(files('ctx.global.getString("Limit")'), "global Limit", "does not read it");
 });

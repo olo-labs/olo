@@ -197,7 +197,7 @@ def stamp_versions(root, info):
     lock = root/'package-lock.json'
     document = json.loads(lock.read_text())
     document['version'] = info['version']
-    for name in ('', 'apps/admin-ui', 'packages/contracts/typescript'):
+    for name in ('', 'apps/admin-ui', 'packages/contracts/typescript', 'tool-sdk/typescript-sdk/sdk'):
         package = document['packages'][name]
         package['version'] = info['version']
         if name == 'apps/admin-ui':

@@ -40,7 +40,17 @@ export type DeclarationKind =
   | "example"
   | "variable"
   | "idempotency"
-  | "reconcile";
+  | "reconcile"
+  | "authorization"
+  | "deviceFileAccess";
+
+export interface AuthorizationSpec {
+  readonly action: string;
+  readonly resources: readonly string[];
+}
+export type AuthorizationDeclaration = AuthorizationSpec & Branded<"authorization">;
+export interface DeviceFileAccessSpec { readonly write?: boolean; }
+export type DeviceFileAccessDeclaration = DeviceFileAccessSpec & Branded<"deviceFileAccess">;
 
 export interface Branded<K extends DeclarationKind> {
   readonly [DECLARATION]: K;
@@ -233,6 +243,8 @@ export interface ToolCommon {
   readonly useWhen?: string;
   /** Default UNKNOWN. */
   readonly effect?: EffectSafety;
+  /** Required for a declared side effect; settles unknown outcomes without automatic replay. */
+  readonly reconciliation?: "DOWNSTREAM_IDEMPOTENCY" | "STATUS_LOOKUP" | "MANUAL";
   readonly destructive?: boolean;
   /** Default: true for server tools with routes. */
   readonly openWorld?: boolean;
@@ -252,6 +264,7 @@ export interface ToolCommon {
   readonly examples?: readonly ExampleDeclaration[];
   readonly idempotency?: IdempotencyDeclaration;
   readonly reconcile?: ReconcileDeclaration;
+  readonly authorization?: AuthorizationDeclaration;
   /** Optional Zod schema of the result; inferred from the handler's return type otherwise. */
   readonly output?: z.ZodTypeAny;
 }
@@ -317,6 +330,7 @@ export interface GroupedServerToolSpec<
 
 /** The runtime view of a tool declaration, as the descriptor builder and the runtime read it. */
 export interface ToolDeclaration extends ToolCommon {
+  readonly deviceFileAccess?: DeviceFileAccessDeclaration;
   readonly [DECLARATION]: "serverTool" | "clientTool";
   readonly routes?: readonly string[];
   readonly tcp?: readonly string[];
@@ -332,6 +346,7 @@ export interface ToolDeclaration extends ToolCommon {
 
 /** Client-only members; routes, tcp, secrets and HTTP auth are refused. */
 interface ClientOnly {
+  readonly deviceFileAccess?: DeviceFileAccessDeclaration;
   /** Default [OCI_SANDBOX]. */
   readonly tiers?: readonly RuntimeTier[];
   readonly routes?: never;
@@ -457,6 +472,16 @@ export function reconcile(spec: ReconcileSpec): ReconcileDeclaration {
   return brand("reconcile", spec, "reconcile");
 }
 
+/** Declares per-call permission/resource templates; Control still owns authority. */
+export function authorization(spec: AuthorizationSpec): AuthorizationDeclaration {
+  return brand("authorization", spec, "authorization");
+}
+
+/** Declares access to a client's device files area; it does not grant access. */
+export function deviceFileAccess(spec: DeviceFileAccessSpec = {}): DeviceFileAccessDeclaration {
+  return brand("deviceFileAccess", spec, "deviceFileAccess");
+}
+
 /** The function names the packager's analyser treats as declarations. */
 export const DECLARATION_FUNCTIONS: readonly DeclarationKind[] = [
   "toolPackage",
@@ -474,4 +499,6 @@ export const DECLARATION_FUNCTIONS: readonly DeclarationKind[] = [
   "variable",
   "idempotency",
   "reconcile",
+  "authorization",
+  "deviceFileAccess",
 ];

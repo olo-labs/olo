@@ -17,6 +17,7 @@ export const refund = serverTool({
   title: "Refund an order",
   description: "Refunds an order in full. Café orders are refunded to the original card; the amount is in €.",
   effect: "NON_IDEMPOTENT",
+  reconciliation: "DOWNSTREAM_IDEMPOTENCY",
   destructive: true,
   async: true,
   stateless: true,

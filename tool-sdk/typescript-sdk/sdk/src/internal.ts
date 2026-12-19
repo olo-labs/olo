@@ -8,7 +8,6 @@
 
 import { Problems } from "./descriptor/problem";
 import { describeJson, describedProject, registerProject, type RegisteredProject } from "./project";
-import { main } from "./runtime/main";
 
 export { registerProject, registeredProject, describedProject, describeJson } from "./project";
 export type { RegisteredProject } from "./project";
@@ -37,5 +36,6 @@ export async function runProject(input: RegisteredProject): Promise<void> {
     }
     return;
   }
-  await main(process.argv.slice(2));
+  process.stderr.write("toolgate: this authoring preview only supports --toolgate-describe; runtime support is pending #242\n");
+  process.exitCode = 78;
 }

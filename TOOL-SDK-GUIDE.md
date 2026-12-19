@@ -10,8 +10,11 @@ The same source code and the same package serve both. You never write MCP plumbi
 
 The guide uses Java. The [Python SDK](tool-sdk/python-sdk/README.md) implements
 the same authoring and execution path, with `toolgate init --lang python`.
-TypeScript ([#242](https://github.com/olo-labs/olo/issues/242)) and .NET ([#243](https://github.com/olo-labs/olo/issues/243)) follow the same specified contract
-([spec/authoring](tool-sdk/spec/authoring/README.md)).
+The private [TypeScript authoring preview](tool-sdk/typescript-sdk/README.md)
+implements declarations, validation and descriptors; its runtime and governed
+execution remain in [#242](https://github.com/olo-labs/olo/issues/242).
+.NET ([#243](https://github.com/olo-labs/olo/issues/243)) remains planned against
+the same [authoring contract](tool-sdk/spec/authoring/README.md).
 
 This file is also bundled in the published SDK: inside the `toolgate-sdk-api` jar as `META-INF/toolgate/TOOL-SDK-GUIDE.md`, and printed by `toolgate guide`.
 
@@ -81,7 +84,7 @@ cd orders
 |---|---|
 | `--id` | The package id, lower-case and dotted. Tool `greet` in package `acme.orders` has the ToolGate id `acme.orders/greet`, and is listed to standalone MCP clients as `orders.greet` (the last segment of the package id, a dot, the tool name). Default `example.<name>`. |
 | `--publisher` | Who publishes the package. |
-| `--lang` | Choose `java` (default) or [`python`](tool-sdk/python-sdk/README.md). TypeScript and .NET have specifications only. |
+| `--lang` | Choose `java` (default) or [`python`](tool-sdk/python-sdk/README.md). The TypeScript authoring preview has no CLI starter; .NET remains planned. |
 | `--build` | `gradle` (default for Java), `maven`, or `python` (default for Python). |
 | `--sdk-version`, `--sdk-repo` | Pin the SDK version or point at a repository holding it. |
 

@@ -2,30 +2,24 @@
 // Copyright 2026 OLO Labs
 // SPDX-License-Identifier: Apache-2.0
 
-// toolgate-ts dev | check | package | describe [<dir>]: the build commands a TypeScript tool project's npm scripts run.
+// toolgate-ts check | describe [<dir>]: the build commands a TypeScript tool project's npm scripts run.
 // Exit codes: 0 success, 1 a check or build failed, 2 usage.
 "use strict";
 
-const USAGE = "usage: toolgate-ts dev | check | package [--no-pack] | describe [<project dir>]";
+const USAGE = "usage: toolgate-ts check | describe [<project dir>]";
 
 async function run(argv) {
   const [command, ...rest] = argv;
   const flags = rest.filter((a) => a.startsWith("--"));
   const dirs = rest.filter((a) => !a.startsWith("--"));
-  if (dirs.length > 1) return usage();
+  if (dirs.length > 1 || flags.length || !["check", "describe"].includes(command)) return usage();
   const dir = dirs[0] ?? process.cwd();
   const build = require("../dist/cjs/build.js");
   try {
     switch (command) {
-      case "dev":
-        if (flags.length) return usage();
-        return await build.devCommand(dir);
       case "check":
         if (flags.length) return usage();
         return await build.checkCommand(dir);
-      case "package":
-        if (flags.some((f) => f !== "--no-pack")) return usage();
-        return await build.packageCommand(dir, { pack: !flags.includes("--no-pack") });
       case "describe":
         if (flags.length) return usage();
         return await build.describeCommand(dir);

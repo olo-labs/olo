@@ -1,15 +1,15 @@
 {
   "name": "@olo-labs/toolgate-sdk",
-  "version": "0.10.0-dev",
-  "description": "ToolGate Tool SDK for TypeScript: declarations, descriptor generation and the MCP runtime",
+  "version": "1.0.0-dev.1",
+  "description": "ToolGate TypeScript authoring preview: declarations, static validation and semantic descriptors",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/olo-labs/olo-toolgate.git",
+    "url": "https://github.com/olo-labs/olo.git",
     "directory": "tool-sdk/typescript-sdk/sdk"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "./dist/cjs/index.js",
   "types": "./dist/cjs/index.d.ts",
@@ -66,20 +66,11 @@
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
-  "peerDependenciesMeta": {
-    "esbuild": {
-      "optional": true
-    },
-    "typescript": {
-      "optional": true
-    }
-  },
+  "peerDependenciesMeta": {},
   "devDependencies": {
     "@types/node": "26.6.4",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
-  "publishConfig": {
-    "access": "public"
-  }
+  "private": true
 }

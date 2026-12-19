@@ -2,6 +2,10 @@
 
 ## 1.0.0-dev.1
 
+- Add a private TypeScript authoring preview with declarations, static validation
+  and generation-1 descriptors matching the shared vectors. Runtime execution,
+  governed packaging and full SDK conformance remain tracked in #242.
+
 - Sign the qualified public OLO, ToolGate and Device Helm OCI manifest digests
   with GitHub Actions OIDC. Verify exact signer/source identities before exposing
   version tags and again before release finalization; retain the signature

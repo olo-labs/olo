@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   toolPackage, serverTool, clientTool, destination, httpAuth, httpRoute, tcpDestination, global, secret, jwtClaim,
-  errorDecl, example, variable, idempotency, reconcile, z, binary, sensitive,
+  errorDecl, example, variable, idempotency, reconcile, authorization, deviceFileAccess, z, binary, sensitive,
 } from "../dist/esm/index.mjs";
 import internal from "../dist/cjs/internal.js";
 
@@ -114,13 +114,32 @@ test("toolAttributesTakeTheSpecifiedDefaults", () => {
 
 test("nonIdempotentDestructiveToolsRequireABusinessKey", () => {
   const d = describe({
-    a: tool("items.delete", { effect: "NON_IDEMPOTENT", destructive: true }),
-    b: tool("items.create", { effect: "NON_IDEMPOTENT" }),
-    c: tool("items.purge", { effect: "NON_IDEMPOTENT", destructive: true, requiresBusinessKey: false }),
+    a: tool("items.delete", { effect: "NON_IDEMPOTENT", reconciliation: "MANUAL", destructive: true }),
+    b: tool("items.create", { effect: "NON_IDEMPOTENT", reconciliation: "MANUAL" }),
+    c: tool("items.purge", { effect: "NON_IDEMPOTENT", reconciliation: "MANUAL", destructive: true, requiresBusinessKey: false }),
   });
   assert.ok(descriptor(d, "items.delete").includes('"businessKey":{"namespace":"AGENT","required":true}'));
   assert.ok(descriptor(d, "items.create").includes('"businessKey":{"namespace":"AGENT","required":false}'));
   assert.ok(descriptor(d, "items.purge").includes('"businessKey":{"namespace":"AGENT","required":false}'));
+});
+
+test("sideEffectsDeclareHowUnknownOutcomesAreSettled", () => {
+  fails(() => describe({ t: tool("items.create", { effect: "NON_IDEMPOTENT" }) }), "has side effects", "declare reconciliation");
+  fails(() => describe({ t: tool("items.put", { effect: "IDEMPOTENT" }) }), "declare reconciliation");
+  fails(() => describe({ t: tool("items.get", { effect: "READ_ONLY", reconciliation: "MANUAL" }) }), "has no effect to reconcile");
+  fails(() => describe({ t: tool("items.create", { reconciliation: "SILENT_REPLAY" }) }), "reconciliation", "not one of");
+  fails(() => describe({ t: tool("items.create", { effect: "NON_IDEMPOTENT", reconciliation: "STATUS_LOOKUP" }) }), "needs a reconcile tool");
+  fails(() => describe({ t: tool("items.create", { effect: "NON_IDEMPOTENT", reconciliation: "DOWNSTREAM_IDEMPOTENCY" }) }), "needs idempotency");
+  const described = describe({
+    create: tool("items.create", { effect: "NON_IDEMPOTENT", reconciliation: "STATUS_LOOKUP" }),
+    lookup: tool("items.status", { effect: "READ_ONLY", reconcile: reconcile({ tool: "items.create" }) }),
+    put: tool("items.put", { effect: "IDEMPOTENT", reconciliation: "DOWNSTREAM_IDEMPOTENCY" }),
+    manual: tool("items.touch", { effect: "NON_IDEMPOTENT", reconciliation: "MANUAL" }),
+  });
+  assert.equal(described.tools.find(t => t.name === "items.create").descriptor.reconcileTool, "items.status");
+  assert.equal(described.tools.find(t => t.name === "items.put").descriptor.reconciliation, "DOWNSTREAM_IDEMPOTENCY");
+  assert.equal(described.tools.find(t => t.name === "items.touch").descriptor.reconciliation, "MANUAL");
+  assert.equal(described.tools.find(t => t.name === "items.status").descriptor.reconciliation, undefined);
 });
 
 test("asyncToolsDefaultTo900000Ms", () => {
@@ -247,10 +266,10 @@ test("routesAreChecked", () => {
     () => describe({ t: tool("items.list") }, { network: { api, key, r: httpRoute({ id: "items.all", destination: "api", method: "GET", path: "/items", headers: ["x-key"], auth: "key" }) } }),
     "may not allow header x-key",
   );
-  fails(
-    () => describe({ t: tool("items.list", { routes: ["items.all"] }) }, { network: { api, key, r: httpRoute({ id: "items.all", destination: "api", method: "GET", path: "/items", auth: "key" }) } }),
-    "auth key uses secret Key, which tool items.list does not declare",
-  );
+  const brokerOnly = describe({ t: tool("items.list", { routes: ["items.all"] }) }, { network: { api, key, r: httpRoute({ id: "items.all", destination: "api", method: "GET", path: "/items", auth: "key" }) } });
+  assert.deepEqual(brokerOnly.tools[0].descriptor.variables.secrets, []);
+  assert.deepEqual(brokerOnly.tools[0].descriptor.permissions, ["HTTP_ROUTE"]);
+  assert.equal(brokerOnly.tools[0].descriptor.httpAuth[0].secret, "Key");
   fails(() => describe({ t: tool("items.list") }, { network: { api, a: api, b: destination({ id: "api", hostSetting: "Other" }) } }), "destination id api is declared twice");
 });
 
@@ -264,6 +283,29 @@ test("permissionsAreDerived", () => {
     descriptor(d, "items.mine").includes('"permissions":["CREDENTIALS_IN_SANDBOX","HTTP_ROUTE","TCP","TOKEN_EXCHANGE","USER_SECRET"]'),
     descriptor(d, "items.mine"),
   );
+});
+
+test("authorizationMatchesJavaAndPythonResourceRules", () => {
+  const auth = (action, resources) => authorization({ action, resources });
+  const d = describe({ t: tool("items.read", { authorization: auth("items.read", ["olo://{tenant}/item/{id}"]) }) });
+  assert.deepEqual(d.tools[0].descriptor.authorization, { action: "items.read", resources: ["olo://{tenant}/item/{id}"] });
+  assert.equal(describe({ t: tool("items.read") }).tools[0].descriptor.authorization, undefined);
+  fails(() => describe({ t: tool("items.read", { authorization: auth("items.*", ["olo://{tenant}/item/{id}"]) }) }), "without wildcards");
+  fails(() => describe({ t: tool("items.read", { authorization: auth("items.read", ["olo://{tenant}/item/{other}"]) }) }), "not a required argument");
+  fails(() => describe({ t: tool("items.read", { authorization: auth("items.read", ["olo://acme/item/{id}"]) }) }), "olo://{tenant}/kind/{argument}");
+  fails(() => describe({ t: tool("items.read", { authorization: auth("items.read", []) }) }), "one to eight resources");
+  fails(() => describe({ t: tool("items.read", { authorization: auth("items.read", ["olo://{tenant}/item/{id}"]), input: z.object({ id: z.string().optional().describe("Optional id") }) }) }), "not a required argument");
+});
+
+test("deviceFileAccessDerivesOnlyClientPermissions", () => {
+  const described = describe({
+    read: clientTool({ name: "notes.read", title: "Read", description: "Read notes", deviceFileAccess: deviceFileAccess(), run: () => ({}) }),
+    save: clientTool({ name: "notes.save", title: "Save", description: "Save notes", deviceFileAccess: deviceFileAccess({ write: true }), run: () => ({}) }),
+  });
+  assert.deepEqual(described.tools.find(t => t.name === "notes.read").descriptor.permissions, ["DEVICE_FILES_READ"]);
+  assert.deepEqual(described.tools.find(t => t.name === "notes.save").descriptor.permissions, ["DEVICE_FILES_READ", "DEVICE_FILES_WRITE"]);
+  fails(() => describe({ t: tool("notes.read", { deviceFileAccess: deviceFileAccess() }) }), "only for a clientTool");
+  fails(() => describe({ t: clientTool({ name: "notes.save", title: "Save", description: "Save", deviceFileAccess: deviceFileAccess({ write: "yes" }), run: () => ({}) }) }), "must be true or false");
 });
 
 test("constraintsFitTheValueType", () => {

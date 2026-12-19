@@ -1,5 +1,9 @@
 # Foundation developer workflow
 
+The shared UI foundation group and full repository check also run
+`npm run sdk:check` for the private [TypeScript authoring preview](../../tool-sdk/typescript-sdk/README.md).
+This validates declarations and descriptor bytes; execution conformance remains #242.
+
 ## Before committing
 
 Run `npm ci` to install workspace dependencies and the repository pre-commit hook.
