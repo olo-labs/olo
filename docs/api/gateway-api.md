@@ -4,47 +4,72 @@ Managed tool execution also follows the [device registry gates](../control-plane
 trusted execution identity, current owner/device enablement, installed-client
 approval and the applicable user/agent/device/tool/action/resource filters. A
 policy-only API decision cannot enroll a device or execute a protected tool.
-Quickstart REST forwarding gates the existing client relay in addition to the
-selected client's registry state and filters.
+
+For every route with example requests and responses, see the
+[HTTP and MCP API reference](api-reference.md#2-gateway-runtime-api).
 
 ## Purpose
 
 The canonical [OpenAPI](../../packages/contracts/openapi/gateway-v1.yaml) documents
-the v1 decision surface. Runtime bearer credentials supply identity; caller bodies
+the runtime surface. Runtime bearer credentials supply identity; caller bodies
 and forwarded principal headers cannot. Runtime responses carry server-generated
 X-Request-Id, validated/generated W3C traceparent and Cache-Control: no-store.
 
-`POST /v1/authorize` accepts:
+Runtime routes:
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `GET /.well-known/olo-toolgate-client` | none | Verified signed tenant discovery fetched from Control |
+| `GET /api/public/v1/clients/configuration` | none | `{"serverUrl"}` of the verified Control origin |
+| `POST /access/catalog` | workload bearer | Enabled tools for the authenticated agent |
+| `POST /access/invocations` | workload bearer | Submit exact arguments; reserve a Control permit when queued |
+| `POST /mcp` | workload bearer | Stateless MCP 2026-07-28 ingress |
+
+`POST /access/invocations` requires an `Idempotency-Key` header and accepts:
 
 ```json
 {"toolId":"files.read","action":"read","arguments":{"path":"workspace/readme.txt"}}
 ```
 
-HTTP 200 carries canonical PolicyDecision: ALLOW/BLOCK, reason, policyVersion and
-requestId. BLOCK is an evaluation result. Errors use ErrorEnvelope: VALIDATION
-400/413/415/431, UNAUTHORIZED 401, FORBIDDEN 403, DEPENDENCY_UNAVAILABLE 429/503,
-TIMEOUT 504, UNSUPPORTED 501 and NOT_FOUND 404. Error bodies expose no exception detail.
-`POST /v1/permits` is UNSUPPORTED: no execution authority can be minted.
+HTTP 200 carries `EnterpriseAuthorizationOutcome`: the durable invocation and, when
+Control queued it, the reservation with its signed permit. `PENDING_APPROVAL`
+carries no capability. A tool outside the agent's current catalog returns
+`403 FORBIDDEN`. Errors use ErrorEnvelope: VALIDATION 400/413/415/431,
+UNAUTHORIZED 401, FORBIDDEN/TENANT_MISMATCH 403, NOT_FOUND/TENANT_UNAVAILABLE 404,
+MISDIRECTED_REQUEST 421, DEPENDENCY_UNAVAILABLE 429/503, TIMEOUT 504 and
+UNSUPPORTED 405/501. Error bodies expose no exception detail.
 
-Separate management serves /v1/health/live, /v1/health/ready and /v1/metrics. These
-routes are absent from runtime ingress. Keep management network-restricted.
+Separate management serves `/v1/health/live`, `/v1/health/ready`, `/v1/credentials`
+(loaded credential digest and count) and `/v1/metrics`. These routes are absent from
+runtime ingress. Keep management network-restricted. `SIGHUP` reloads the mounted
+credential file atomically; an invalid file leaves the previous set live.
+
+## MCP
 
 `POST /mcp` is a restricted [2026-07-28 transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
 One JSON-RPC request with integer/string ID and per-request metadata is accepted.
-server/discover works and lists `2026-07-28`. Ping is not part of 2026-07-28
-and returns method not found on that path. With the optional `localMcp` relay enabled, tools/list
-returns device-scoped installed definitions applicable to this agent. ALLOW tools/call
-requests are queued in Control for the next client poll and return a bounded result.
-Managed tools use their fixed CUSTOM `runtime/<tool-id>` resource, and builtins use
-registered extraction. ASK blocks. Without relay mode, discovery is empty and execution
-is unsupported. Unknown methods, 2026-07-28 notifications and streaming subscriptions
-reject; GET/DELETE return 405.
+`server/discover` lists `2026-07-28`. `tools/list` returns the enabled tools of the
+agent's current Control catalog. `tools/call` submits the exact arguments to
+Control, which places the call on one device of the execution binding's device
+group. A Tool Host runs it with a device-bound permit, either dispatched directly
+(configured `toolHosts`) or fetched from Control in pull mode; an enrolled client
+receives it through the Control relay on its next check-in. Package tools use their
+fixed CUSTOM `tool://<tool-id>` resource. ASK returns a result with `isError: true`
+and `structuredContent: {"invocationId", "state": "PENDING_APPROVAL"}`; nothing runs
+  until it is approved. Completed device execution failures also return a tool
+  result with `isError: true`, the fixed error code in `structuredContent.code`,
+  and authenticated Control operation metadata. An `OUTCOME_UNKNOWN` result
+  remains non-retryable even when the device reports `FORBIDDEN`. If the current
+  authorized outcome cannot be read, the Gateway fails closed without returning
+  the device result. Ping is not part of 2026-07-28 and returns method not found.
+Unknown methods, notifications and streaming subscriptions reject; GET/DELETE
+return 405.
 
-Only 2026-07-28 is served ([ADR 018 amendment](../adr/018-mcp-versions-legacy-adapter.md#amendment-m1-legacy-adapter-withdrawn)).
+Only 2026-07-28 is served ([Gateway configuration](../gateway/configuration.md)).
 A request with no `_meta` protocol version that calls `initialize` or names another
 version in `MCP-Protocol-Version` gets -32022 listing `2026-07-28`; a request with a
 `_meta` version is always judged by the 2026-07-28 rules.
-Mirrored version/method/name headers are checked, including encoded names. Early
+Mirrored version/method/name headers are checked, including base64-encoded names. Early
 transport/auth/limit failures use HTTP errors; parsed RPC failures use sanitized
 JSON-RPC errors. See [client relay configuration and progress](../client/server-mcp.md)
 for the device-certificate authorization, permission replacement and retry protocol.

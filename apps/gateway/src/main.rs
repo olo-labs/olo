@@ -48,7 +48,13 @@ async fn run() -> Result<(), &'static str> {
     #[cfg(unix)]
     let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
         .map_err(|_| "signal subsystem unavailable")?;
-    let config: Config = read_json(&config_path)?;
+    let mut config: Config = read_json(&config_path)?;
+    // One deployment-wide switch for Operator Insights (ADR 031), shared with Control.
+    if let Ok(mode) = std::env::var("TOOLGATE_INSIGHTS_MODE") {
+        if !mode.is_empty() {
+            config.insights.mode = Some(mode);
+        }
+    }
     let now = unix_ms().ok_or("system clock unavailable")?;
     config.validate(&contracts, now)?;
     let auth = Authenticator::from_bytes(&read_bytes(&credentials_path)?, &contracts, now)?;
@@ -78,8 +84,98 @@ async fn run() -> Result<(), &'static str> {
             }
         }
     });
-    let state = AppState::new(gateway, auth, config.clone());
+    let state = AppState::new(gateway, auth, config.clone())?;
     let state = Arc::new(state);
+    let mut revocation_receiver = shutdown.subscribe();
+    let revocation_authority = authority.clone();
+    let revocation_tenant = config.control.tenant_id.clone();
+    let revocation_hosts =
+        olo_toolgate_gateway::toolhost::ToolHosts::new(&config.tool_hosts, &revocation_tenant);
+    let mut revocation_worker = tokio::spawn(async move {
+        use olo_toolgate_tenant_identity::revocation::{State, Verifier};
+        let mut state: Option<State> = None;
+        let mut delivery_failed = false;
+        let mut acknowledged = None;
+        loop {
+            let delivery = async {
+                let (trust, bytes) = revocation_authority.revocations().await.ok()?;
+                let verifier = Verifier::new(&revocation_tenant, &trust.keys).ok()?;
+                let fetch = verifier.verify_full_fetch(&bytes).ok()?;
+                let mut next = state.clone().unwrap_or_else(|| State::empty(&verifier));
+                next.replace_trusted_full(&fetch).ok()?;
+                if next.epoch() < trust.authorization_epoch {
+                    return None;
+                }
+                let epoch = next.epoch();
+                state = Some(next);
+                // A failed receipt cannot delay negative delivery to hosts.
+                let delivered = revocation_hosts.push_revocations(&bytes, epoch).await;
+                if acknowledged != Some(epoch)
+                    && revocation_authority
+                        .acknowledge_revocations(epoch)
+                        .await
+                        .is_ok()
+                {
+                    acknowledged = Some(epoch);
+                }
+                delivered.then_some(())
+            };
+            let result = tokio::select! {
+                _ = revocation_receiver.changed() => break,
+                result = delivery => result,
+            };
+            if result.is_none() && !delivery_failed {
+                tracing::warn!(tenant=%revocation_tenant, "Signed revocation relay unavailable; retaining verified state and independent host supervision");
+            } else if result.is_some() && delivery_failed {
+                tracing::info!(tenant=%revocation_tenant, "Signed revocation relay recovered");
+            }
+            delivery_failed = result.is_none();
+            tokio::select! {
+                _ = revocation_receiver.changed() => break,
+                _ = tokio::time::sleep(Duration::from_millis(500)) => {},
+            }
+        }
+    });
+    // Admission counters reach Control every 10 s; a slow or absent Control only delays them.
+    let mut insights_receiver = shutdown.subscribe();
+    let insights_state = state.clone();
+    let insights_authority = authority.clone();
+    let insights_worker = tokio::spawn(async move {
+        // Spans every 2 s, admission counters every 10 s.
+        let mut tick = 0u64;
+        loop {
+            tokio::select! {
+                _=insights_receiver.changed()=>break,
+                _=tokio::time::sleep(Duration::from_secs(2))=>{}
+            }
+            tick += 1;
+            insights_state
+                .spans
+                .flush(insights_authority.as_ref())
+                .await;
+            if tick.is_multiple_of(5) {
+                if let Some(now) = unix_ms() {
+                    insights_state
+                        .admissions
+                        .flush(insights_authority.as_ref(), now, false)
+                        .await;
+                }
+            }
+        }
+        insights_state
+            .spans
+            .flush(insights_authority.as_ref())
+            .await;
+        if let Some(now) = unix_ms() {
+            let _ = tokio::time::timeout(
+                Duration::from_secs(2),
+                insights_state
+                    .admissions
+                    .flush(insights_authority.as_ref(), now, true),
+            )
+            .await;
+        }
+    });
     // SIGHUP: the administrator replaced the credential file atomically. Validate it whole, then swap.
     #[cfg(unix)]
     let reload_worker = {
@@ -128,6 +224,7 @@ async fn run() -> Result<(), &'static str> {
         _ = &mut runtime_task => { failed = true; },
         _ = &mut management_task => { failed = true; },
         _ = &mut health_worker => { failed = true; },
+        _ = &mut revocation_worker => { failed = true; },
     }
     #[cfg(unix)]
     reload_worker.abort();
@@ -143,6 +240,16 @@ async fn run() -> Result<(), &'static str> {
     {
         health_worker.abort();
     }
+    if !revocation_worker.is_finished()
+        && tokio::time::timeout(
+            Duration::from_millis(config.limits.shutdown_timeout_ms),
+            &mut revocation_worker,
+        )
+        .await
+        .is_err()
+    {
+        revocation_worker.abort();
+    }
     tracing::info!(
         service = "gateway",
         version = env!("CARGO_PKG_VERSION"),
@@ -154,6 +261,8 @@ async fn run() -> Result<(), &'static str> {
     if !management_task.is_finished() {
         let _ = (&mut management_task).await;
     }
+    // The final admission batch is sent after requests stop, within its own short bound.
+    let _ = tokio::time::timeout(Duration::from_secs(3), insights_worker).await;
     drop(state);
     tracing::info!(
         service = "gateway",

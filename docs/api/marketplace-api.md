@@ -18,7 +18,7 @@ Base: `${MARKETPLACE_BASE_URL}/api/toolgate/v1`. Only `AVAILABLE` versions appea
 | `GET /catalog?page=1&limit=20&q=&category=&runtime=&tag=&publisher=` | `CatalogPage`: one item per package, latest available version | `400 INVALID_REQUEST` |
 | `GET /tools/{packageId}` | `PackageVersions`: every available version, newest first, plus delisted ones with `delisted: true` | `404 NOT_FOUND` |
 | `GET /tools/{packageId}/{version}` | `VersionDetail`, including for a delisted version (`delisted: true`, no `downloadUrl`) | `404 NOT_FOUND` |
-| `GET /tools/{packageId}/{version}/package` | The exact `.tgpkg` bytes, `application/vnd.ololabs.toolgate.package+zip`, `Cache-Control: public, max-age=300, must-revalidate`, `ETag` = `archiveSha256` | `404 NOT_FOUND`, `410 DELISTED` |
+| `GET /tools/{packageId}/{version}/package` | The exact `.olotool` bytes, `application/vnd.ololabs.toolgate.package+zip`, `Cache-Control: public, max-age=300, must-revalidate`, `ETag` = `archiveSha256` | `404 NOT_FOUND`, `410 DELISTED` |
 | `GET /tools/{packageId}/{version}/release` | `ReleaseRecord` | `404 NOT_FOUND`, `410 DELISTED` |
 | `GET /publishers/{slug}` | `Publisher` with its available packages | `404 NOT_FOUND` |
 | `GET /media/{mediaId}` | `image/png` or `image/jpeg`, at most 1 MiB | `404 NOT_FOUND` |
@@ -120,7 +120,7 @@ Reachable only on the internal network. Every request carries `Authorization: Be
 ```
 
 - `fileRef` is `s3://<MARKETPLACE_S3_BUCKET>/<key>`, read with the helper's own object-storage credentials, so any replica serves any request. Another bucket is refused. `file:<relative path>` exists only when `MARKETPLACE_HELPER_FILE_ROOT` is set (tests and the seed check).
-- `previousVersion` is the previous `AVAILABLE` version of the same package: its version and its stored file. The helper diffs the two packages and their descriptors. Before 1.0 a breaking change needs a minor bump and an addition a patch (`docs/development/foundation-upgrades.md`); from 1.0, major and minor. A smaller bump gives `valid: false` with a `SEMVER` error that lists `apiChanges`.
+- `previousVersion` is the previous `AVAILABLE` version of the same package: its version and its stored file. The helper diffs the two packages and their descriptors. Before 1.0 a breaking change needs a minor bump and an addition a patch; from 1.0, major and minor. A smaller bump gives `valid: false` with a `SEMVER` error that lists `apiChanges`. See [compatibility](../architecture/compatibility.md) for the contract review rules.
 - An invalid package is `200` with `valid: false` and its errors. `4xx` means the request itself was refused: `400 INVALID_REQUEST`, `401 UNAUTHORIZED`, `404 NOT_FOUND` for the `fileRef`, `503 UNAVAILABLE` when all validation slots are busy.
 - Error codes in `errors`: `ARCHIVE`, `ARCHIVE_PATH`, `CHECKSUM`, `SIZE`, `MANIFEST`, `DESCRIPTOR`, `RUNTIME`, `SEMVER`, `TIMEOUT`.
 

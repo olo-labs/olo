@@ -1,0 +1,1 @@
+Diff: changes output filename; removes stale image tag. Command and path not provided.

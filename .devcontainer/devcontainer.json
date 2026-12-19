@@ -1,0 +1,57 @@
+{
+  "name": "ToolGate contributor",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21",
+      "installMaven": true
+    },
+    "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
+      "version": "none",
+      "helm": "3.17.3",
+      "minikube": "none"
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "remoteUser": "vscode",
+  "remoteEnv": {
+    "VIRTUAL_ENV": "/home/vscode/.venvs/toolgate",
+    "PATH": "/home/vscode/.venvs/toolgate/bin:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "postStartCommand": "python tools/dev/manage.py start",
+  "waitFor": "postStartCommand",
+  "forwardPorts": [8080, 8443],
+  "portsAttributes": {
+    "8080": {
+      "label": "ToolGate console — /console/",
+      "onAutoForward": "openBrowser",
+      "requireLocalPort": true
+    },
+    "8443": {
+      "label": "ToolGate HTTPS API",
+      "protocol": "https",
+      "onAutoForward": "silent",
+      "requireLocalPort": true
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "rust-lang.rust-analyzer",
+        "vscjava.vscode-java-pack",
+        "dbaeumer.vscode-eslint",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/.venvs/toolgate/bin/python"
+      }
+    }
+  }
+}

@@ -1,29 +1,34 @@
 // Copyright 2026 OLO Labs
 // SPDX-License-Identifier: Apache-2.0
 //! `toolgate`: create, run, check and pack tool projects, and validate, digest and pack ToolGate
-//! tool packages offline (plan.md §4, §5.5).
+//! tool packages offline (platform-requirements.md §4, §5.5).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use toolgate_cli::{canonical, descriptor, init, package, project, strict_json, Error};
+use toolgate_cli::{
+    canonical, descriptor, init, package, project, strict_json, tool_schema, Error,
+};
 
 const USAGE: &str = "toolgate: create, run, check and pack ToolGate tools
 
 Project commands (run in a tool project, or name its directory):
-  toolgate init <name> [--lang java] [--build gradle|maven] [--dir <dir>] [--id <package-id>]
+  toolgate init <name> [--lang java|python] [--build gradle|maven|python] [--dir <dir>] [--id <package-id>]
                 [--publisher <name>] [--sdk-version <version>] [--sdk-repo <url-or-dir>]
                                                   Create a tool project from a starter
   toolgate dev [<dir>] [--http <host:port>] [--digests]
                                                   Build and serve the tools as an MCP server (stdio by default)
   toolgate check [<dir>]                          Compile, run the tests and every example
-  toolgate pack [<dir>] [-o <file.tgpkg>]         Build the package and validate it
+  toolgate pack [<dir>] [-o <file.olotool>]         Build the package and validate it; also writes
+                                                  <file>.tool-schema.json for training tool-calling models
   toolgate guide                                  Print the guide to building tools with the SDK
 
 Package commands:
-  toolgate pack <staging-dir> [-o <file.tgpkg>]   Build a package from a staging directory
-  toolgate validate <file.tgpkg | dir>            Archive rules plus manifest, descriptor and digest checks;
+  toolgate pack <staging-dir> [-o <file.olotool>]   Build a package from a staging directory
+  toolgate validate <file.olotool | dir>            Archive rules plus manifest, descriptor and digest checks;
                                                   a project directory runs check
-  toolgate verify <file.tgpkg>                    Archive rules only, as every hop runs them
+  toolgate verify <file.olotool>                    Archive rules only, as every hop runs them
+  toolgate schema <file.olotool | staging-dir> [--annotations <file>] [-o <file>]
+                                                  Write the tool schema used to train tool-calling models
   toolgate digest <descriptor.json>...            toolDescriptorDigest of each, and the set digest
   toolgate canonical <descriptor.json>            Print the canonical (NFC + RFC 8785) bytes
   toolgate equivalent <a.json> <b.json>           Compare two descriptors under rewrite list 1
@@ -52,6 +57,17 @@ enum Failure {
     Usage,
     Error(Error),
     NotEquivalent,
+}
+
+fn package_filename(path: &Path) -> Result<(), Failure> {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "olotool")
+    {
+        Ok(())
+    } else {
+        Err(Failure::Usage)
+    }
 }
 
 impl From<Error> for Failure {
@@ -198,7 +214,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 written.len(),
                 dir.display()
             );
-            println!("next:\n  cd {}\n  toolgate dev      serve the tools over stdio\n  toolgate check    run the tests and every example\n  toolgate pack     build the .tgpkg", dir.display());
+            println!("next:\n  cd {}\n  toolgate dev      serve the tools over stdio\n  toolgate check    run the tests and every example\n  toolgate pack     build the .olotool", dir.display());
             if options.sdk_repository.is_none() {
                 println!("{}", starter.local_sdk_note);
             }
@@ -235,6 +251,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 project_run(Path::new(target), &p)?.check()?;
                 println!("check passed");
             } else {
+                package_filename(Path::new(target))?;
                 print_report(&package::validate(&std::fs::read(target)?)?);
             }
         }
@@ -242,6 +259,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
             let p = Parsed::new(rest, &["-o", "--output", "--build"], &[])?;
             let dir = p.directory()?;
             let output = p.option(&["-o", "--output"]).map(PathBuf::from);
+            if let Some(path) = &output {
+                package_filename(path)?;
+            }
             if dir.join(package::MANIFEST).is_file() {
                 if !p.extra.is_empty() || p.option(&["--build"]).is_some() {
                     return Err(Failure::Usage);
@@ -252,16 +272,20 @@ fn run(args: &[String]) -> Result<(), Failure> {
                     None => {
                         let manifest = strict_json(&std::fs::read(dir.join(package::MANIFEST))?)?;
                         PathBuf::from(format!(
-                            "{}-{}.tgpkg",
+                            "{}-{}.olotool",
                             manifest["id"].as_str().unwrap_or("package"),
                             manifest["version"].as_str().unwrap_or("0.0.0")
                         ))
                     }
                 };
-                std::fs::write(&output, data)?;
+                std::fs::write(&output, &data)?;
                 println!("wrote {}", output.display());
+                let annotations = tool_schema::annotations_in(dir)?;
+                write_tool_schema(&output, &data, annotations.clone())?;
+                write_annotations(&output, annotations.as_ref())?;
                 print_report(&report);
             } else {
+                tool_schema::refuse_in_project(dir)?;
                 let built = project_run(dir, &p)?.package()?;
                 let report = project::validate_package(&built)?;
                 let written = match output {
@@ -269,13 +293,47 @@ fn run(args: &[String]) -> Result<(), Failure> {
                         std::fs::copy(&built, &file)?;
                         file
                     }
-                    None => built,
+                    None => built.clone(),
                 };
                 println!("wrote {}", written.display());
+                let data = std::fs::read(&written)?;
+                // The SDK build packed its staging directory, so the hints the tool declarations generated are
+                // beside the package it wrote.
+                let annotations = tool_schema::generated_at(&tool_schema::beside(&built))?;
+                write_tool_schema(&written, &data, annotations.clone())?;
+                write_annotations(&written, annotations.as_ref())?;
                 print_report(&report);
             }
         }
+        ("schema", rest) => {
+            let p = Parsed::new(rest, &["-o", "--output", "--annotations"], &[])?;
+            let [target] = p.positionals.as_slice() else {
+                return Err(Failure::Usage);
+            };
+            let target = Path::new(target);
+            let (manifest, default_output, annotations) = if target.is_dir() {
+                let manifest = strict_json(&std::fs::read(target.join(package::MANIFEST))?)?;
+                let annotations = tool_schema::annotations_in(target)?;
+                (manifest, target.join("tool-schema.json"), annotations)
+            } else {
+                package_filename(target)?;
+                let manifest = package::verify(&std::fs::read(target)?)?.manifest;
+                let annotations = tool_schema::generated_at(&tool_schema::beside(target))?;
+                (manifest, tool_schema::path_for(target), annotations)
+            };
+            let annotations = match p.option(&["--annotations"]) {
+                Some(file) => Some(tool_schema::read_annotations(Path::new(file))?),
+                None => annotations,
+            };
+            let output = p
+                .option(&["-o", "--output"])
+                .map(PathBuf::from)
+                .unwrap_or(default_output);
+            tool_schema::write(&output, &manifest, annotations.as_ref())?;
+            println!("wrote {}", output.display());
+        }
         ("verify", [file]) => {
+            package_filename(Path::new(file))?;
             println!(
                 "packageDigest {}",
                 package::verify(&std::fs::read(file)?)?.package_digest
@@ -310,10 +368,34 @@ fn run(args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Writes `<package>.tool-schema.json` beside a package that was just built.
+fn write_tool_schema(
+    package: &Path,
+    data: &[u8],
+    annotations: Option<serde_json::Value>,
+) -> Result<(), Failure> {
+    let manifest = package::verify(data)?.manifest;
+    let path = tool_schema::path_for(package);
+    tool_schema::write(&path, &manifest, annotations.as_ref())?;
+    println!("wrote {}", path.display());
+    Ok(())
+}
+
+/// Writes `training/annotations.json` beside a package that was just built, for the dataset builder.
+fn write_annotations(
+    package: &Path,
+    annotations: Option<&serde_json::Value>,
+) -> Result<(), Failure> {
+    if let Some(path) = tool_schema::write_beside(package, annotations)? {
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
 fn print_report(report: &package::Report) {
     println!("packageDigest {}", report.package_digest);
     println!("descriptorSetDigest {}", report.descriptor_set_digest);
-    for (tool_id, digest) in &report.tools {
-        println!("{digest}  {tool_id}");
+    for (export_id, digest) in report.tools.iter().chain(&report.triggers) {
+        println!("{digest}  {export_id}");
     }
 }

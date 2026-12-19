@@ -1,0 +1,20 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools==84.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "olo-toolgate-langgraph-runtime"
+version = "1.0.0.dev1"
+description = "Profile-selected native LangGraph executor with governed ToolGate adapters"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = ["langgraph==1.2.20", "langsmith==0.14.17", "websockets==17.4", "jsonschema==4.26.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+toolgate_runtime = ["graphs/*/*", "graph-runtime.schema.json"]

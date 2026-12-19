@@ -26,11 +26,21 @@ pub struct Adapter {
     check: &'static [&'static str],
     /// Builds the package into [`Adapter::output`].
     package: &'static [&'static str],
-    /// Where the package build writes the `.tgpkg`, relative to the project.
+    /// Where the package build writes the `.olotool`, relative to the project.
     pub output: &'static str,
 }
 
 pub const ADAPTERS: &[Adapter] = &[
+    Adapter {
+        id: "json-sdk",
+        build: "json",
+        markers: &["toolgate.json"],
+        launcher: json_sdk,
+        dev: &["dev"],
+        check: &["check"],
+        package: &["pack"],
+        output: "build/toolgate",
+    },
     Adapter {
         id: "java-gradle",
         build: "gradle",
@@ -56,7 +66,41 @@ pub const ADAPTERS: &[Adapter] = &[
         package: &["-q", "-B", "package"],
         output: "target/toolgate",
     },
+    Adapter {
+        id: "python-sdk",
+        build: "python",
+        markers: &["pyproject.toml"],
+        launcher: python,
+        dev: &["-m", "toolgate", "dev"],
+        check: &["-m", "toolgate", "check"],
+        package: &["-m", "toolgate", "pack"],
+        output: "build/toolgate",
+    },
 ];
+
+fn python(dir: &Path) -> Command {
+    let configured = std::env::var_os("TOOLGATE_PYTHON");
+    let venv = dir.join(if cfg!(windows) {
+        ".venv/Scripts/python.exe"
+    } else {
+        ".venv/bin/python"
+    });
+    Command::new(configured.unwrap_or_else(|| {
+        if venv.is_file() {
+            std::path::absolute(venv).unwrap().into_os_string()
+        } else {
+            if cfg!(windows) { "python" } else { "python3" }.into()
+        }
+    }))
+}
+
+fn json_sdk(_: &Path) -> Command {
+    Command::new(if cfg!(windows) {
+        "toolgate-json-sdk.bat"
+    } else {
+        "toolgate-json-sdk"
+    })
+}
 
 fn gradle(dir: &Path) -> Command {
     let wrapper = dir.join(if cfg!(windows) {
@@ -171,7 +215,7 @@ impl Run<'_> {
         self.status(self.adapter.check, "the check")
     }
 
-    /// Builds the package and returns the newest `.tgpkg` in the adapter's output directory.
+    /// Builds the package and returns the newest `.olotool` in the adapter's output directory.
     pub fn package(&self) -> Result<PathBuf, Error> {
         self.status(self.adapter.package, "the package build")?;
         let output = self.dir.join(self.adapter.output);
@@ -179,12 +223,15 @@ impl Run<'_> {
             .map_err(|e| Error::Invalid(format!("{}: {e}", output.display())))?
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "tgpkg"))
+            .filter(|p| p.extension().is_some_and(|x| x == "olotool"))
             .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
             .collect();
         packages.sort();
         packages.pop().map(|(_, p)| p).ok_or_else(|| {
-            Error::Invalid(format!("the build wrote no .tgpkg to {}", output.display()))
+            Error::Invalid(format!(
+                "the build wrote no .olotool to {}",
+                output.display()
+            ))
         })
     }
 

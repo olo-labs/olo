@@ -1,56 +1,66 @@
-<!-- Copyright 2026 OLO Labs -->
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-# ToolGate in 36 seconds
+# OLO images, slideshows and videos
 
-[Watch the video](toolgate-overview.mp4). This is a captioned, silent overview,
-not a recording of a live installation. The README uses an animated GIF preview
-linked to the H.264 MP4. [WebVTT captions](toolgate-overview.vtt) are also available.
+These demonstrations show a configured development installation. Imported bots,
+sample grants and model settings are not fresh-install defaults. Captures and
+collector traces are illustrations, not production or security certification.
 
-## Transcript
+The root README embeds only the [bot execution](orchestration-flow.gif) and
+[device operation](device-flow.gif) slideshows. Additional media belongs here.
 
-| Time | On-screen explanation |
-| --- | --- |
-| 00:00–00:06 | **Control what AI can do.** Build, distribute, authorize and govern tools across users, agents and devices. |
-| 00:06–00:12 | **One request. Clear boundaries.** An agent calls `hotfolder.write_text`. The Gateway checks access before a protected effect. |
-| 00:12–00:18 | **Access starts with groups.** Groups hold access mappings. Default groups grant no access; new verified users start disabled. |
-| 00:18–00:24 | **Allow. Ask. Block.** Allow permits an authorized action. Ask requires independent approval. Block prevents execution. |
-| 00:24–00:30 | **Manage it. See what happened.** Manage groups and devices in the console. The Windows tray shows command progress and activity. |
-| 00:30–00:36 | **Your first PR can be small.** Visit `github.com/olo-labs/olo-toolgate`. Choose a good first issue and help improve the docs. |
+## Illustrated capability guides
 
-See the [initial configuration guide](../../config/initial/README.md) for group
-semantics and [Windows status documentation](../client/installers.md#windows-status-activity-and-licensing)
-for the device UI. Approvals do not substitute for required grants or device eligibility.
+Each guide pairs screenshots with an explanation and links to the maintained
+setup/API instructions.
 
-## Rebuild the media
+| Capability | Screenshot-rich guide |
+|---|---|
+| Bot bundles, manual runs, models and agents | [Bots, models and execution](bots-and-models.md) |
+| Enrollment, groups, package delivery and trigger assignments | [Devices, packages and triggers](devices-and-packages.md) |
+| Tools, MCP servers, workload identities, grants and policy | [Tools and runtime access](tools-and-access.md) |
+| Requests, configuration review, outcomes and audit | [Review and audit evidence](audit-and-approvals.md) |
+| Users, teams, roles, settings, backup and vault | [Workspace administration](administration.md) |
+| Workflow/cloud traces and collector dashboards | [Monitoring screenshots](../help/observability.md#screenshots) |
+| Tenant analytics and Operator Insights charts | [Performance screenshots](../operations/performance.md#screenshots) |
 
-From the repository root, with Python 3 and either Windows Segoe UI or Linux
-DejaVu Sans fonts installed:
+## Overview video
 
-```bash
-python -m pip install Pillow imageio-ffmpeg
+[Watch the overview](toolgate-overview.mp4) · [GIF preview](toolgate-overview.gif) ·
+[Poster](toolgate-overview.png) · [Captions](toolgate-overview.vtt)
+
+This silent captioned explainer uses diagrams; it is not a live installation recording.
+
+[![Overview video poster](toolgate-overview.png)](toolgate-overview.mp4)
+
+![Animated overview preview](toolgate-overview.gif)
+
+## Console and monitoring slideshows
+
+- [Bot input, execution and result](orchestration-flow.gif)
+- [Devices and package delivery](device-flow.gif)
+- [Tools and access](console-tools-tour.gif)
+- [Audit and approvals](audit-flow.gif)
+- [Administration](console-administration.gif)
+- [Langfuse, LangSmith and Phoenix views](monitoring-flow.gif)
+
+Use [monitoring setup](../help/observability.md) for actual destination configuration
+and [performance guidance](../operations/performance.md) for measurement scope.
+
+## Capture sources and rebuild
+
+[Tour steps](TOURS.md), [source inventory](screenshots.json),
+[capture scope](capture-status.json) and [source captures](olo-2026-11/README.md)
+describe the available frames. Monitoring views show structural observations;
+absence of prompt/content or cost fields does not imply missing execution.
+
+With Python, Pillow and imageio-ffmpeg installed:
+
+```sh
 python tools/docs/render_overview.py
+python tools/docs/build_console_tours.py
 ```
 
-The script renders six diagram scenes, the MP4, GIF, poster and WebVTT captions.
-It uses the existing OLO logo, contains no live credentials or device data, and
-does not contact a running ToolGate instance. `imageio-ffmpeg` supplies the encoder.
-The media and source are distributed under this repository's Apache-2.0 license.
+The generators verify their input inventories and source checksums. Keep source
+frames unmodified; captions/scaling belong in generated media. Runtime credentials
+and local user state are never media inputs.
 
-## Real console screenshots
-
-Captured with a headless browser from the running local `0.10.0-dev` console on
-October 13, 2026, at 1440×900 and scaled to 1800 px wide, with a Windows and a Linux
-client connected. The README shows them as rotating tours (`console-tour.gif`, `device-flow.gif` and one per
-area), built from these stills: the device registration steps (`device-flow-*.jpg`) and
-the console pages (`console-*.jpg`, with `-light` variants in the light theme).
-
-The Windows device client screens (`device-client-*.jpg`: tray menu, status, activity
-log) were captured on the Windows device itself and placed on a 16:10 backdrop.
-
-These are captures of the actual application, with no fabricated UI or replacement
-data. They contain no passwords, tokens or private user details. The device screens
-show the local demo devices' identifiers, key fingerprints and a private network
-address. Capturing the screens did not change access configuration; the Windows
-client was approved by an administrator as part of the registration flow shown. The
-tours are built from the stills with Pillow (1024×640, a caption bar, 3 s per screen with a short
-crossfade). The video renderer does not regenerate screenshots.
+[Back to OLO capabilities](../../README.md#what-olo-supports)

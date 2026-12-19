@@ -34,10 +34,14 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: "21"
+      - name: Derive build versions from version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install -r tools/release/notes-requirements.txt
+          python tools/release/config.py
+      - name: Select installed Java 21
+        run: python3 tools/ci/select_java.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
@@ -76,6 +80,7 @@ jobs:
           python tools/control/container.py --client-assets deploy/client-assets/release
           docker tag olo-toolgate-control:module05 olo-toolgate-control:enterprise-production
           python tools/enterprise/restore_check.py
+          python tools/tenancy/recovery_check.py --output build/control/tenant-recovery.json
           python tools/client/downloads.py --image olo-toolgate-control:module05
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-control:module05
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/control:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/control-sbom.cdx.json olo-toolgate-control:module05
@@ -85,8 +90,8 @@ jobs:
           cp -r build/quickstart build/control/quickstart-evidence
           docker save olo-toolgate-control:module05 -o build/control/image.tar
           cp -r build/ui build/control/ui-evidence
-          cp CHANGELOG.md docs/control-plane/upgrades.md build/control/
-          (cd build/control && sha256sum image.tar control-sbom.cdx.json > SHA256SUMS)
+          cp CHANGELOG.md docs/architecture/compatibility.md build/control/
+          (cd build/control && sha256sum image.tar control-sbom.cdx.json tenant-recovery.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: control-evidence

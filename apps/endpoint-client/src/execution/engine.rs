@@ -36,6 +36,13 @@ pub struct Captured {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
 }
+/// Answers one stdout line of tool protocol v2: the `BROKER_RESPONSE` line for a `BROKER_REQUEST`, or nothing.
+pub type Broker<'a> = &'a (dyn Fn(&[u8]) -> Option<Vec<u8>> + Send + Sync);
+/// No broker: every request goes unanswered, as for a version probe.
+pub fn no_broker(_line: &[u8]) -> Option<Vec<u8>> {
+    None
+}
+
 /// OS/engine boundary. Future Windows/VM/WASM implementations must enforce
 /// the same limits before claiming a supported capability.
 pub trait SandboxPort: Send + Sync {
@@ -44,12 +51,29 @@ pub trait SandboxPort: Send + Sync {
     fn present<'a>(&'a self, image: &'a str) -> crate::transport::Call<'a, bool>;
     fn pull<'a>(&'a self, image: &'a str, seconds: u64) -> crate::transport::Call<'a, ()>;
     fn dirty(&self) -> bool;
+    /// Creates a long-lived trigger container (ADR 058) with the same hardening as a tool run and returns its name and
+    /// the attached `start` command; stdin stays open for the trigger's frames.
+    fn trigger_container<'a>(
+        &'a self,
+        _image: &'a str,
+        _command: &'a [String],
+        _memory_mi_b: u64,
+    ) -> crate::transport::Call<'a, (String, tokio::process::Command)> {
+        Box::pin(async { Err(Failure::Unsupported) })
+    }
+    /// Removes a container this client created.
+    fn remove_container<'a>(&'a self, _name: &'a str) -> crate::transport::Call<'a, ()> {
+        Box::pin(async { Err(Failure::Unsupported) })
+    }
+    /// Runs the command over tool protocol v2: writes `input`, answers broker requests through `broker` while
+    /// stdout streams, and returns everything the process wrote.
     fn run<'a>(
         &'a self,
         image: &'a str,
         command: &'a [String],
         input: &'a [u8],
         limits: &'a LocalRuntimeLimits,
+        broker: Broker<'a>,
     ) -> crate::transport::Call<'a, Captured>;
     fn probe_version<'a>(
         &'a self,
@@ -57,17 +81,58 @@ pub trait SandboxPort: Send + Sync {
         command: &'a [String],
         limits: &'a LocalRuntimeLimits,
     ) -> crate::transport::Call<'a, Captured> {
-        self.run(image, command, b"", limits)
+        self.run(image, command, b"", limits, &no_broker)
     }
 }
 impl SandboxPort for DockerEngine {
+    fn trigger_container<'a>(
+        &'a self,
+        image: &'a str,
+        command: &'a [String],
+        memory_mi_b: u64,
+    ) -> crate::transport::Call<'a, (String, tokio::process::Command)> {
+        Box::pin(async move {
+            if self.dirty.load(Ordering::SeqCst) || command.is_empty() {
+                return Err(Failure::Unavailable);
+            }
+            let mut nonce = [0u8; 16];
+            ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce)
+                .map_err(|_| Failure::Unavailable)?;
+            let name = format!("toolgate-trigger-{}", &crate::digest(&nonce)[..24]);
+            let args = self.create_arguments(&name, image, command, memory_mi_b);
+            if let Err(failure) = self
+                .capture(&args, b"", CONTAINER_CREATE_TIMEOUT, 4096)
+                .await
+            {
+                let _ = self.remove(&name).await;
+                return Err(failure);
+            }
+            let start = self.command(&strings(&["start", "--attach", "--interactive", &name]));
+            Ok((name, start))
+        })
+    }
+    fn remove_container<'a>(&'a self, name: &'a str) -> crate::transport::Call<'a, ()> {
+        Box::pin(async move {
+            if !name.starts_with("toolgate-trigger-") {
+                return Err(Failure::Validation);
+            }
+            self.remove(name).await
+        })
+    }
     fn probe_version<'a>(
         &'a self,
         image: &'a str,
         command: &'a [String],
         limits: &'a LocalRuntimeLimits,
     ) -> crate::transport::Call<'a, Captured> {
-        Box::pin(self.run_with_create_timeout(image, command, b"", limits, PROBE_CREATE_TIMEOUT))
+        Box::pin(self.run_with_create_timeout(
+            image,
+            command,
+            b"",
+            limits,
+            PROBE_CREATE_TIMEOUT,
+            &no_broker,
+        ))
     }
     fn check(&self) -> crate::transport::Call<'_, ()> {
         Box::pin(DockerEngine::check(self))
@@ -90,8 +155,11 @@ impl SandboxPort for DockerEngine {
         command: &'a [String],
         input: &'a [u8],
         limits: &'a LocalRuntimeLimits,
+        broker: Broker<'a>,
     ) -> crate::transport::Call<'a, Captured> {
-        Box::pin(DockerEngine::run(self, image, command, input, limits))
+        Box::pin(DockerEngine::run(
+            self, image, command, input, limits, broker,
+        ))
     }
 }
 
@@ -230,6 +298,75 @@ impl DockerEngine {
         }
         result
     }
+    /// Like `capture`, but stdin stays open after `input`: each complete stdout line goes to `broker`, and its answer
+    /// is written back on stdin while the tool runs. Stdin closes when stdout ends.
+    async fn converse(
+        &self,
+        args: &[String],
+        input: &[u8],
+        deadline: Duration,
+        max: usize,
+        broker: Broker<'_>,
+    ) -> Result<Captured> {
+        let mut child = self
+            .command(args)
+            .spawn()
+            .map_err(|_| Failure::Unavailable)?;
+        let mut stdin = child.stdin.take().ok_or(Failure::Unavailable)?;
+        let mut stdout = child.stdout.take().ok_or(Failure::Unavailable)?;
+        let stderr = child.stderr.take().ok_or(Failure::Unavailable)?;
+        let result = tokio::time::timeout(deadline, async {
+            let talk = async {
+                stdin
+                    .write_all(input)
+                    .await
+                    .map_err(|_| Failure::Unavailable)?;
+                stdin.flush().await.map_err(|_| Failure::Unavailable)?;
+                let mut output = Vec::new();
+                let mut scanned = 0;
+                let mut buffer = [0; 4096];
+                loop {
+                    let size = stdout
+                        .read(&mut buffer)
+                        .await
+                        .map_err(|_| Failure::Unavailable)?;
+                    if size == 0 {
+                        break;
+                    }
+                    if output.len().saturating_add(size) > max {
+                        return Err(Failure::Validation);
+                    }
+                    output.extend_from_slice(&buffer[..size]);
+                    while let Some(end) = output[scanned..].iter().position(|b| *b == b'\n') {
+                        let line = output[scanned..scanned + end].to_vec();
+                        scanned += end + 1;
+                        if let Some(mut answer) = broker(&line) {
+                            answer.push(b'\n');
+                            // A tool that already exited cannot read its answer; its result decides.
+                            let _ = stdin.write_all(&answer).await;
+                            let _ = stdin.flush().await;
+                        }
+                    }
+                }
+                let _ = stdin.shutdown().await;
+                Ok(output)
+            };
+            let (stdout, stderr, status) = tokio::try_join!(talk, bounded(stderr, 8192), async {
+                child.wait().await.map_err(|_| Failure::Unavailable)
+            })?;
+            if !status.success() {
+                return Err(Failure::Unavailable);
+            }
+            Ok(Captured { stdout, stderr })
+        })
+        .await
+        .unwrap_or(Err(Failure::Expired));
+        if let Err(failure) = result {
+            let _ = child.kill().await;
+            tracing::warn!(event="runtime_engine_command",operation=args.first().map(String::as_str).unwrap_or("unknown"),error=?failure);
+        }
+        result
+    }
     /// Engine resource/security support is required, not an optional best effort.
     pub async fn check(&self) -> Result<()> {
         let data = self
@@ -342,43 +479,19 @@ impl DockerEngine {
         .await
         .map(|_| ())
     }
-    /// Each launch uses a fresh bounded disposable filesystem, non-root identity
-    /// and a process filter. No arbitrary Docker flags cross this boundary.
-    pub async fn run(
+    /// The hardened `create` of every container this client runs: no network, read-only root, non-root user, no
+    /// capabilities, a seccomp profile, bounded memory, processes, files and tmpfs. No arbitrary flag crosses it.
+    fn create_arguments(
         &self,
+        name: &str,
         image: &str,
         command: &[String],
-        input: &[u8],
-        limits: &LocalRuntimeLimits,
-    ) -> Result<Captured> {
-        self.run_with_create_timeout(image, command, input, limits, CONTAINER_CREATE_TIMEOUT)
-            .await
-    }
-    async fn run_with_create_timeout(
-        &self,
-        image: &str,
-        command: &[String],
-        input: &[u8],
-        limits: &LocalRuntimeLimits,
-        create_timeout: Duration,
-    ) -> Result<Captured> {
-        if self.dirty.load(Ordering::SeqCst) {
-            return Err(Failure::Unavailable);
-        }
-        let mut nonce = [0u8; 16];
-        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce)
-            .map_err(|_| Failure::Unavailable)?;
-        let name = format!("toolgate-run-{}", &crate::digest(&nonce)[..24]);
-        // Arm before create: a timed-out CLI might still have created its container.
-        let mut guard = ContainerGuard {
-            engine: Arc::new(self.clone()),
-            name: name.clone(),
-            armed: true,
-        };
+        memory_mi_b: u64,
+    ) -> Vec<String> {
         let mut args = strings(&[
             "create",
             "--name",
-            &name,
+            name,
             "--label",
             &format!("io.ololabs.toolgate.owner={}", self.owner),
             "--pull",
@@ -395,9 +508,9 @@ impl DockerEngine {
             "--security-opt",
             &format!("seccomp={}", self.profile.display()),
             "--memory",
-            &format!("{}m", limits.memory_mi_b),
+            &format!("{memory_mi_b}m"),
             "--memory-swap",
-            &format!("{}m", limits.memory_mi_b),
+            &format!("{memory_mi_b}m"),
             "--pids-limit",
             "64",
             "--cpus",
@@ -424,13 +537,59 @@ impl DockerEngine {
             image,
         ]);
         args.extend_from_slice(&command[1..]);
+        args
+    }
+    /// Each launch uses a fresh bounded disposable filesystem, non-root identity
+    /// and a process filter. No arbitrary Docker flags cross this boundary.
+    pub async fn run(
+        &self,
+        image: &str,
+        command: &[String],
+        input: &[u8],
+        limits: &LocalRuntimeLimits,
+        broker: Broker<'_>,
+    ) -> Result<Captured> {
+        self.run_with_create_timeout(
+            image,
+            command,
+            input,
+            limits,
+            CONTAINER_CREATE_TIMEOUT,
+            broker,
+        )
+        .await
+    }
+    async fn run_with_create_timeout(
+        &self,
+        image: &str,
+        command: &[String],
+        input: &[u8],
+        limits: &LocalRuntimeLimits,
+        create_timeout: Duration,
+        broker: Broker<'_>,
+    ) -> Result<Captured> {
+        if self.dirty.load(Ordering::SeqCst) {
+            return Err(Failure::Unavailable);
+        }
+        let mut nonce = [0u8; 16];
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce)
+            .map_err(|_| Failure::Unavailable)?;
+        let name = format!("toolgate-run-{}", &crate::digest(&nonce)[..24]);
+        // Arm before create: a timed-out CLI might still have created its container.
+        let mut guard = ContainerGuard {
+            engine: Arc::new(self.clone()),
+            name: name.clone(),
+            armed: true,
+        };
+        let args = self.create_arguments(&name, image, command, limits.memory_mi_b);
         let result = async {
             self.capture(&args, b"", create_timeout, 4096).await?;
-            self.capture(
+            self.converse(
                 &strings(&["start", "--attach", "--interactive", &name]),
                 input,
                 Duration::from_millis(limits.timeout_ms),
                 limits.max_output_bytes as usize,
+                broker,
             )
             .await
         }

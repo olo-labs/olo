@@ -40,7 +40,7 @@ class EndpointContractsTests(unittest.TestCase):
         models['EndpointManagedDevicePage'].validate(page)
         page['items'].append(fixtures['EndpointManagedDevice'])
         with self.assertRaises(ValidationError): models['EndpointManagedDevicePage'].validate(page)
-        for name, field, invalid in [('EndpointApprovalRequest','expectedApprovalRevision',0),('EndpointEnabledRequest','expectedRevision',-1),('EndpointEnrollmentDecision','unlimitedConnection','true'),('EndpointManagedDevice','systemAvailable','true')]:
+        for name, field, invalid in [('EndpointApprovalRequest','expectedApprovalRevision',0),('EndpointEnabledRequest','expectedRevision',-1),('EndpointEnrollmentDecision','unlimitedConnection','true'),('EndpointManagedDevice','systemName','bad name')]:
             sample=copy.deepcopy(fixtures[name]); sample[field]=invalid
             with self.assertRaises(ValidationError): models[name].validate(sample)
         models['EndpointEnabledRequest'].validate({'expectedRevision':0,'enabled':False})
@@ -94,7 +94,8 @@ class EndpointContractsTests(unittest.TestCase):
         values['control']['endpoint']['enabled'] = True
         with self.assertRaises(ValidationError): Draft7Validator(schema).validate(values)
         settings = values['control']['endpoint']
-        settings.update(tenantId='tenant',serverId='server',organization='Organization',deviceCaSecret='device-ca',
+        settings.update(serverId='server',organization='Organization',identityCustodySecret='tenant-identity',
+                        identityKeyFiles=[dict(key='discovery-key',path='10000000-0000-4000-8000-000000000001/DISCOVERY/key1.pk8.pem'),dict(key='device-ca',path='10000000-0000-4000-8000-000000000001/DEVICE_CA/key2.pk8.pem')],
                         tlsSecret='server-tls',trustStoreSecret='device-trust',controlUrl='https://control.example.test',gatewayUrl='https://gateway.example.test')
         Draft7Validator(schema).validate(values)
         settings['controlUrl'] = 'http://control.example.test'

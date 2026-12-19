@@ -25,16 +25,22 @@ jobs:
   image:
     needs: clients
     runs-on: ubuntu-24.04
+    env:
+      RUSTUP_HOME: /tmp/toolgate-quickstart-rustup
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: "21"
+      - name: Derive build versions from version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install -r tools/release/notes-requirements.txt
+          python tools/release/config.py
+      - name: Select installed Java 21
+        run: python3 tools/ci/select_java.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
@@ -44,10 +50,10 @@ jobs:
           path: deploy/client-assets/release
       - name: Install isolated pinned Rust toolchain
         env:
-          RUSTUP_HOME: ${{ runner.temp }}/toolgate-quickstart-rustup
+          RUSTUP_HOME: /tmp/toolgate-quickstart-rustup
         run: |
           rustup show
-          printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+
       - name: Contracts, unit tests and SQLite upgrade
         run: |
           python -m pip install -r tools/requirements.txt
@@ -66,13 +72,18 @@ jobs:
           python tools/ui/package.py
           docker run --rm -e PYTHONPATH=/opt/quickstart --entrypoint /opt/quickstart-python/bin/python -v "$PWD:/work:ro" -w /work olo-toolgate-quickstart:module11 -m unittest discover -s tests/quickstart -v
           python tools/quickstart/check.py --image olo-toolgate-quickstart:module11 --postgresql --no-browser
+          python tools/tenancy/check.py --image olo-toolgate-quickstart:module11 --output build/quickstart/tenant-runtime-evidence.json
+          python tools/tenancy/check.py --postgresql --image olo-toolgate-quickstart:module11 --output build/quickstart/tenant-postgresql-runtime-evidence.json
+          python tools/tenancy/deployment_check.py --image olo-toolgate-quickstart:module11
+          TOOLGATE_TENANT_RUNTIME_EVIDENCE="$PWD/build/quickstart/tenant-runtime-evidence.json" cargo test --locked -p olo-toolgate-tenant-identity --test runtime_cutover -- --ignored
+          TOOLGATE_TENANT_RUNTIME_EVIDENCE="$PWD/build/quickstart/tenant-postgresql-runtime-evidence.json" cargo test --locked -p olo-toolgate-tenant-identity --test runtime_cutover -- --ignored
           python tools/check.py --scans
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-quickstart:module11
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/quickstart:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/quickstart-sbom.cdx.json olo-toolgate-quickstart:module11
           python tools/ui/merge_sbom.py --image-sbom build/quickstart/quickstart-sbom.cdx.json
           docker save olo-toolgate-quickstart:module11 -o build/quickstart/image.tar
           cp CHANGELOG.md docs/deployment/quickstart.md build/quickstart/
-          (cd build/quickstart && sha256sum image.tar quickstart-sbom.cdx.json > SHA256SUMS)
+          (cd build/quickstart && sha256sum image.tar quickstart-sbom.cdx.json tenant-runtime-evidence.json tenant-postgresql-runtime-evidence.json sqlite-recovery-evidence.json > SHA256SUMS)
       - name: Build and verify the matching Linux device image
         run: |
           docker build -f apps/device/Dockerfile --build-arg QUICKSTART_IMAGE=olo-toolgate-quickstart:module11 --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$GITHUB_SHA" -t olo-toolgate-device:module11 .

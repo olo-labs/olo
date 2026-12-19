@@ -5,13 +5,20 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
 from package import TARGETS, CROSS_TARGETS, ROOT, verify_binary
 
-def manifest(source,output):
-    version=(ROOT/'VERSION').read_text().strip();artifacts=[];names=set()
+sys.path.insert(0,str(ROOT))
+from tools.contracts.version import SEMVER
+
+
+def manifest(source,output,version=None):
+    version=(ROOT/'VERSION').read_text().strip() if version is None else version
+    if not isinstance(version,str) or not SEMVER.fullmatch(version):raise ValueError('Invalid client release version')
+    artifacts=[];names=set()
     for target in sorted(TARGETS | CROSS_TARGETS):
         if target=='x86_64-pc-windows-gnu' and (source/f'olo-toolgate-client-{version}-x86_64-pc-windows-msvc.zip').exists():continue
         platform='WINDOWS' if 'windows' in target else 'MACOS' if 'apple' in target else 'LINUX'
@@ -77,4 +84,5 @@ def manifest(source,output):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--source',type=Path,default=ROOT/'build/client/release');parser.add_argument('--output',type=Path,default=ROOT/'deploy/client-assets/release')
-    arguments=parser.parse_args();manifest(arguments.source,arguments.output)
+    parser.add_argument('--version',help='Exact pinned release version; defaults to the checkout VERSION')
+    arguments=parser.parse_args();manifest(arguments.source,arguments.output,arguments.version)

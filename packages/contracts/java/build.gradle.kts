@@ -25,6 +25,9 @@ tasks.test {
     systemProperty("toolgate.contractsVersion", project.version.toString())
 }
 
+// The Java Tool SDK runtime (Java 17) reads trigger frames through these bindings.
+tasks.named<JavaCompile>("compileJava") { options.release.set(17) }
+
 tasks.jar { isPreserveFileTimestamps = false; isReproducibleFileOrder = true }
 tasks.withType<Jar>().configureEach {
     from(project.file("LICENSE")) { into("META-INF") }
@@ -54,7 +57,7 @@ publishing {
             pom {
                 name.set("OLO ToolGate Contracts")
                 description.set(project.description)
-                url.set("https://github.com/olo-labs/olo-toolgate")
+                url.set("https://github.com/olo-labs/olo")
 
                 licenses {
                     license {
@@ -64,9 +67,9 @@ publishing {
                 }
 
                 scm {
-                    connection.set("scm:git:https://github.com/olo-labs/olo-toolgate.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/olo-labs/olo-toolgate.git")
-                    url.set("https://github.com/olo-labs/olo-toolgate")
+                    connection.set("scm:git:https://github.com/olo-labs/olo.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/olo-labs/olo.git")
+                    url.set("https://github.com/olo-labs/olo")
                 }
                 developers {
                     developer {

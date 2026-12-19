@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0",
+  "$id": "https://toolgate.olo-labs.com/schemas/distribution/isolated-java.schema.json",
+  "title": "Released isolated Java dependencies",
+  "description": "Immutable distribution metadata. Producer evidence never replaces destination qualification or current execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "version", "sourceCommit", "protocol", "tier", "toolHostImage", "jvmWorkerImage", "brokerImage", "pythonImage", "packageVersion", "packageIds", "producerRun", "deploymentQualificationRequired", "marketplaceAcceptance"],
+  "properties": {
+    "schemaVersion": {"const": 1, "type": "integer"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"},
+    "sourceCommit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "protocol": {"const": 2, "type": "integer"},
+    "tier": {"const": "OCI_SANDBOX"},
+    "toolHostImage": {"$ref": "#/$defs/image"},
+    "jvmWorkerImage": {"$ref": "#/$defs/image"},
+    "brokerImage": {"$ref": "#/$defs/image"},
+    "pythonImage": {"$ref": "#/$defs/image"},
+    "packageVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"},
+    "packageIds": {
+      "type": "array", "minItems": 7, "maxItems": 7, "uniqueItems": true,
+      "items": {"enum": ["examples.loans", "examples.care", "examples.incidents", "examples.support", "examples.hr", "examples.fraud", "examples.claims"]}
+    },
+    "producerRun": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+    "deploymentQualificationRequired": {"const": true},
+    "marketplaceAcceptance": {"const": "pending"}
+  },
+  "$defs": {
+    "image": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]+/[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}$"}
+  }
+}

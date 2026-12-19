@@ -10,6 +10,68 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class EarlyGateTests(unittest.TestCase):
+    def test_langchain_restart_and_package_contracts_run_before_image_builds(self):
+        foundation = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text())
+        steps = foundation['jobs']['python']['steps']
+        gate = next(step for step in steps if 'examples/langchain -p test_manage.py' in step.get('run', ''))
+        self.assertIn('examples/langchain -p test_packages.py', gate['run'])
+        self.assertNotIn('if', gate)
+        self.assertNotIn('continue-on-error', gate)
+
+    def test_quickstart_restore_and_security_fixtures_run_before_image_builds(self):
+        foundation = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text())
+        steps = foundation['jobs']['python']['steps']
+        gates = [step for step in steps if 'tools/check.py --ci-common --ci-part python' in step.get('run', '')]
+        self.assertEqual(1,len(gates))
+        gate=gates[0]
+        self.assertNotIn('--contracts-only',gate['run'])
+        self.assertNotIn('if', gate)
+        self.assertNotIn('continue-on-error', gate)
+        self.assertNotIn('continue-on-error',foundation['jobs']['python'])
+        # Execution and the scoped import path are covered by FoundationGateSelectionTests.
+
+    def test_oci_uses_fresh_fuse_storage_before_pulling_or_qualifying(self):
+        jobs = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text())['jobs']
+        gate = next(step for step in jobs['rust']['steps']
+                    if step.get('name') == 'Rootless OCI worker containment')
+        script = gate['run']
+        self.assertIn('test ! -e "$HOME/.config/containers/storage.conf"', script)
+        self.assertIn('mount_program = "/usr/bin/fuse-overlayfs"', script)
+        self.assertLess(script.index('mount_program ='), script.index('podman pull'))
+        self.assertLess(script.index('podman pull'), script.index('tools/security/sandbox.py'))
+        self.assertNotIn('system reset', script)
+        self.assertNotIn('continue-on-error', gate)
+        self.assertNotIn('if', gate)
+        self.assertIn('tools/security/containment.py', str(jobs['rust']['steps']))
+        self.assertIn('tools/security/deployment.py', str(jobs['rust']['steps']))
+
+    def test_langchain_gate_verifies_current_unqualified_native_refusal(self):
+        jobs=yaml.safe_load((ROOT/'.github/workflows/images.yml').read_text())['jobs']
+        gate=next(step for step in jobs['langchain']['steps']
+                  if '--verify-native-boundary' in step.get('run',''))
+        self.assertNotIn('--smoke',gate['run'])
+        self.assertIn('test_agent.py',gate['run'])
+        self.assertIn('test_trigger_agent.py',gate['run'])
+        self.assertIn('trigger_e2e.py',gate['run'])
+        self.assertIn('compose.triggers.yaml',gate['run'])
+        self.assertIn('manage.py setup',gate['run'])
+        self.assertNotIn('continue-on-error',gate)
+        self.assertNotIn('continue-on-error',jobs['langchain'])
+
+    def test_manual_ci_reuses_all_unified_stages_after_bypassing_admission(self):
+        manual = yaml.load((ROOT/'.github/workflows/ci-manual.yml').read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(manual['name'], 'ToolGate CI - Manual')
+        self.assertEqual(set(manual['on']), {'workflow_dispatch'})
+        automatic = yaml.load((ROOT/'.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
+        expected = copy.deepcopy(automatic['jobs'])
+        del expected['admission']
+        del expected['preflight']['needs']
+        del expected['preflight']['if']
+        self.assertEqual(manual['jobs'], expected)
+        self.assertEqual(manual['permissions'], automatic['permissions'])
+        self.assertNotEqual(manual['concurrency']['group'], automatic['concurrency']['group'])
+        self.assert_preflight_dependencies(manual['jobs'], {'foundation','clients','images'})
+
     def assert_preflight_dependencies(self, jobs, names):
         self.assertEqual(jobs['preflight']['uses'], './.github/workflows/preflight.yml')
         def gated(name, seen=None):
@@ -29,7 +91,7 @@ class EarlyGateTests(unittest.TestCase):
         self.assertEqual(jobs['foundation']['uses'], './.github/workflows/foundation.yml')
         self.assertEqual(jobs['clients']['uses'], './.github/workflows/client.yml')
         self.assert_preflight_dependencies(jobs, set(jobs)-{'admission','preflight'})
-        # Compatibility callers still require their own metadata gate. Shared
+        # Component callers still require their own metadata gate. Shared
         # foundation/client bodies are gated by the unified caller above.
         targets = {
             'gateway': ['policy-compatibility', 'container-and-replicas'],
@@ -54,16 +116,17 @@ class EarlyGateTests(unittest.TestCase):
         ci = yaml.load((ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
         self.assertEqual('read', ci['permissions']['contents'])
         self.assertEqual({'push', 'workflow_dispatch'}, set(ci['on']))
-        self.assertEqual(['main'], ci['on']['push']['branches'])
+        self.assertEqual(['**'], ci['on']['push']['branches'])
+        self.assertEqual('true', ci['jobs']['admission']['with']['branch_checks'])
         self.assertEqual('./.github/workflows/admission.yml', ci['jobs']['admission']['uses'])
-        self.assertEqual(['v*'], ci['on']['push']['tags'])
+        self.assertNotIn('tags', ci['on']['push'])
         self.assertNotIn('main_only', ci['jobs']['admission'].get('with',{}))
         self.assertEqual("needs.admission.outputs.allow == 'true'", ci['jobs']['preflight']['if'])
         self.assertEqual('./.github/workflows/foundation.yml', ci['jobs']['foundation']['uses'])
         self.assertEqual('preflight', ci['jobs']['foundation']['needs'])
         foundation = yaml.load((ROOT/'.github/workflows/foundation.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
         self.assertEqual({'workflow_call'}, set(foundation['on']))
-        commands = '\n'.join(s.get('run','') for s in foundation['jobs']['check']['steps'])
+        commands = '\n'.join(s.get('run','') for job in foundation['jobs'].values() for s in job.get('steps',[]))
         self.assertIn('python tools/check.py --ci-common', commands)
         self.assertIn('python tools/check.py --scans --ci-common', commands)
         for path in (ROOT/'.github/workflows').glob('*.yml'):
@@ -71,4 +134,10 @@ class EarlyGateTests(unittest.TestCase):
             for job in workflow['jobs'].values():
                 for step in job.get('steps', []):
                     if 'uses' in step:
-                        self.assertRegex(step['uses'], r'@[a-f0-9]{40}$')
+                        if step['uses'] == './.github/actions/java-dependency-cache':
+                            action = yaml.safe_load((ROOT/'.github/actions/java-dependency-cache/action.yml').read_text())
+                            for nested in action['runs']['steps']:
+                                if 'uses' in nested:
+                                    self.assertRegex(nested['uses'], r'@[a-f0-9]{40}$')
+                        else:
+                            self.assertRegex(step['uses'], r'@[a-f0-9]{40}$')

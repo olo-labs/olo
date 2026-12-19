@@ -50,8 +50,8 @@ final class MarketplaceTest {
 
     @BeforeEach void setUp() throws Exception {
         var generator = KeyPairGenerator.getInstance("Ed25519"); key = generator.generateKeyPair(); other = generator.generateKeyPair();
-        codec = new ContractCodec(); store = new PostgresStore(SqliteState.open(directory.resolve("marketplace.sqlite")), codec);
-        tenant = new Ids.TenantId("tenant"); actor = TestSupport.seed(store, codec, tenant, "root");
+        codec = new ContractCodec(); store = new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(SqliteState.open(directory.resolve("marketplace.sqlite"))), codec);
+        tenant = io.ololabs.toolgate.control.fixtures.Tenants.id("tenant"); actor = TestSupport.seed(store, codec, tenant, "root");
         packages = new ServerPackages(store, codec, null, java.time.Clock.systemUTC());
         files = ServerPackagesTest.files(); bytes = ServerPackagesTest.zip(files);
         source = new Fake();
@@ -82,7 +82,7 @@ final class MarketplaceTest {
         var body = JSON.createObjectNode().put("packageId", "acme.orders").put("version", "0.1.0").put("title", "Orders").put("delisted", false)
             .put("downloadUrl", ORIGIN + BASE + "/package").put("releaseUrl", ORIGIN + BASE + "/release").put("archiveSha256", sha256(data));
         body.putObject("publisher").put("slug", "acme").put("displayName", "Acme");
-        body.set("compatibility", JSON.readTree("{\"contractsVersion\":\"1.0.0\",\"minimumToolHostVersion\":null,\"protocol\":{\"min\":2,\"max\":2},\"descriptorGeneration\":1,\"runtimes\":[{\"language\":\"java\",\"version\":\"17\"}]}"));
+        body.set("compatibility", JSON.readTree("{\"contractsVersion\":\"" + io.ololabs.toolgate.contracts.ContractSet.VERSION + "\",\"minimumToolHostVersion\":null,\"protocol\":{\"min\":2,\"max\":2},\"descriptorGeneration\":1,\"runtimes\":[{\"language\":\"java\",\"version\":\"17\"}]}"));
         detail.accept(body);
         source.json(BASE, body);
         source.json(BASE + "/release", signed(record, signer));
@@ -195,16 +195,28 @@ final class MarketplaceTest {
     }
 
     @Test void marksEachCatalogVersionCompatibleOrNotAndOffersTheNewestCompatible() throws Exception {
+        var currentVersion = System.getProperty("toolgate.productVersion");
+        var parts = currentVersion.split("[-+]", 2)[0].split("\\.");
+        var packageLine = parts[0] + "." + parts[1] + ".";
+        var patch = Long.parseLong(parts[2]);
+        var delistedVersion = packageLine + (patch + 1);
+        var unsupportedVersion = packageLine + (patch + 2);
+        var unsupportedContracts = TestSupport.unsupportedContractsVersion();
         var versions = JSON.readTree("""
-            {"packageId":"acme.orders","latestVersion":"0.3.0","versions":[
-              {"version":"0.3.0","delisted":false,"compatibility":{"contractsVersion":"2.0.0","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}},
-              {"version":"0.2.0","delisted":true,"compatibility":{"contractsVersion":"1.0.0","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}},
-              {"version":"0.1.0","delisted":false,"compatibility":{"contractsVersion":"1.0.0","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}}]}""");
+            {"packageId":"acme.orders","latestVersion":"@UNSUPPORTED_VERSION@","versions":[
+              {"version":"@UNSUPPORTED_VERSION@","delisted":false,"compatibility":{"contractsVersion":"@UNSUPPORTED_CONTRACTS@","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}},
+              {"version":"@DELISTED_VERSION@","delisted":true,"compatibility":{"contractsVersion":"@CONTRACTS@","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}},
+              {"version":"@CURRENT_VERSION@","delisted":false,"compatibility":{"contractsVersion":"@CONTRACTS@","protocol":{"min":2,"max":2},"descriptorGeneration":1,"runtimes":[{"language":"java","version":"17"}]}}]}"""
+                .replace("@CURRENT_VERSION@", currentVersion)
+                .replace("@DELISTED_VERSION@", delistedVersion)
+                .replace("@UNSUPPORTED_VERSION@", unsupportedVersion)
+                .replace("@CONTRACTS@", io.ololabs.toolgate.contracts.ContractSet.VERSION)
+                .replace("@UNSUPPORTED_CONTRACTS@", unsupportedContracts));
         source.json("/api/toolgate/v1/tools/acme.orders", versions);
         var reply = JSON.readTree(marketplace().versions(actor, "acme.orders").body());
-        assertEquals("0.1.0", reply.get("installVersion").asText());
+        assertEquals(currentVersion, reply.get("installVersion").asText());
         assertFalse(reply.get("versions").get(0).get("control").get("compatible").asBoolean());
-        assertTrue(reply.get("versions").get(0).get("control").get("reasons").get(0).asText().contains("contracts 2.0.0"));
+        assertTrue(reply.get("versions").get(0).get("control").get("reasons").get(0).asText().contains("contracts " + unsupportedContracts));
         assertTrue(reply.get("versions").get(2).get("control").get("compatible").asBoolean());
         var status = JSON.readTree(marketplace().status(actor).body());
         assertEquals(Marketplace.fingerprint(raw(key)), status.get("keys").get(0).get("fingerprint").asText());

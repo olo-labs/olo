@@ -41,24 +41,35 @@ class EnterpriseAdministrationTest {
     @BeforeEach void seedReviewedRecovery() {
         graph=new EnterpriseConformanceTest();graph.graph();var all=new GroupSelection(List.of(),true);
         var ceilings=new EnterpriseScope(all,all,List.of(),true,List.of(new EnterpriseResourceRule(ResourceKind.FILE,"",EnterpriseResourceMatch.ANY)),graph.conditions());
-        var actions=List.of("read","create","update","delete","enable","disable","recover","manage-role","grant","import","export","audit","simulate","publish","policy","attest","rotate-credential");
+        var actions=List.of("access_grant.create","access_grant.delete","access_grant.disable","access_grant.enable","access_grant.grant","access_grant.read","access_grant.update","access_snapshot.publish","access_snapshot.read","access_snapshot.rollback","administration.recover","agent.create","agent.delete","agent.disable","agent.enable","agent.read","agent.rotate_credential","agent.update","agent_delegation.create","agent_delegation.delete","agent_delegation.disable","agent_delegation.enable","agent_delegation.read","agent_delegation.update","agent_group.assign_roles","agent_group.create","agent_group.delete","agent_group.disable","agent_group.enable","agent_group.manage_members","agent_group.read","agent_group.update","audit.read","configuration_backup.export","configuration_backup.import","configuration_backup.read","configuration_change.create","configuration_change.read","delegation.create","delegation.delete","delegation.disable","delegation.enable","delegation.read","delegation.update","device.create","device.delete","device.disable","device.enable","device.read","device.update","device_configuration.read","device_configuration.update","device_evidence.attest","device_evidence.create","device_evidence.delete","device_evidence.disable","device_evidence.enable","device_evidence.read","device_evidence.update","device_group.create","device_group.delete","device_group.disable","device_group.enable","device_group.manage_members","device_group.read","device_group.update","execution_binding.create","execution_binding.delete","execution_binding.disable","execution_binding.enable","execution_binding.read","execution_binding.update","identity_binding.create","identity_binding.delete","identity_binding.disable","identity_binding.enable","identity_binding.read","identity_binding.rotate_credential","identity_binding.update","operation.read","package.delete","package.publish","package.read","policy.create","policy.delete","policy.disable","policy.enable","policy.read","policy.update","remote_tool.read","resource_extractor.create","resource_extractor.delete","resource_extractor.disable","resource_extractor.enable","resource_extractor.read","resource_extractor.update","role.create","role.delete","role.disable","role.enable","role.manage_permissions","role.read","role.update","secret.read","server_configuration.read","server_configuration.update","simulation.run","team.assign_roles","team.create","team.delete","team.disable","team.enable","team.manage_members","team.read","team.update","tool.create","tool.delete","tool.disable","tool.enable","tool.read","tool.update","tool_builder.read","tool_group.create","tool_group.delete","tool_group.disable","tool_group.enable","tool_group.manage_members","tool_group.read","tool_group.update","user.create","user.delete","user.disable","user.enable","user.read","user.rotate_credential","user.update","workload_binding.create","workload_binding.delete","workload_binding.disable","workload_binding.enable","workload_binding.read","workload_binding.rotate_credential","workload_binding.update");
         var rules=Arrays.stream(EnterpriseGroupType.values()).map(g->new EnterpriseManagementRule(actions,g,all,List.of(ceilings),graph.conditions(),null)).toList();
         graph.add(Kind.ROLE,new ControlRole("recovery-role","Recovery role",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,rules));
-        graph.add(Kind.TEAM,new ControlTeam("recovery-team","Reviewed administrators",true,1L,List.of("admin"),List.of("recovery-role")));
-        var source=SqliteState.open(temp.resolve("state.sqlite"));store=new PostgresStore(source,graph.codec);store.transaction(EnterpriseConformanceTest.TENANT,true,tx->{tx.save(tx.load(),graph.directory());return null;});
+        graph.add(Kind.TEAM,new ControlTeam("recovery-team","Reviewed administrators",true,1L,List.of("admin"),List.of("recovery-role"),null));
+        var source=SqliteState.open(temp.resolve("state.sqlite"));store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(source),graph.codec);store.transaction(EnterpriseConformanceTest.TENANT,true,tx->{tx.save(tx.load(),graph.directory());return null;});
         directory=new DirectoryService(store,graph.codec,512,1048576);administrator=directory.portalActor(EnterpriseConformanceTest.TENANT,"a".repeat(64),"admin");
+    }
+    void retainIndependentAdministrator(){
+        store.transaction(administrator.tenant(),true,tx->{var before=tx.load();var entries=new HashMap<>(before.entries());
+            var records=List.of(graph.codec.entry(Kind.USER,graph.codec.json(new ControlUser("custodian","Independent administrator",true,1L, null, null, null))),
+                graph.codec.entry(Kind.ROLE,graph.codec.json(new ControlRole("custodian-role","Independent administrator",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()))),
+                graph.codec.entry(Kind.TEAM,graph.codec.json(new ControlTeam("custodian-team","Independent administration",true,1L,List.of("custodian"),List.of("custodian-role"),null))));
+            for(var entry:records)entries.put(entry.id(),entry);GroupGraph.addDefault(entries,graph.codec,Kind.USER,"custodian");
+            // This independent authority is unrelated to the role whose revocation is under test.
+            tx.save(before,new Directory(before.revision()+1,entries));return null;});
     }
     @Test void allFourDefaultsAreProtectedFromDeletionAndDisablement() {
         for(var kind:GroupGraph.DEFAULTS.keySet()) {var id=GroupGraph.DEFAULTS.get(kind);assertThrows(Failure.class,()->directory.mutate(administrator,kind,id,"DELETE",null,1,"delete-"+id,"request"));var entry=store.transaction(administrator.tenant(),false,tx->tx.load().entries().get(kind.id(id)));var node=(com.fasterxml.jackson.databind.node.ObjectNode)graph.codec.value(entry.document());node.put("enabled",false);assertThrows(Failure.class,()->directory.mutate(administrator,kind,id,"UPDATE",graph.codec.json(node),1,"disable-"+id,"request"));}
     }
     @Test void newIndividualsJoinDefaultsAtomically() {
-        var reply=directory.mutate(administrator,Kind.USER,"new-user","CREATE",graph.codec.json(new ControlUser("new-user","Pending review",false,1L)),0,"new-user-key","request");assertEquals(201,reply.status());
+        var reply=directory.mutate(administrator,Kind.USER,"new-user","CREATE",graph.codec.json(new ControlUser("new-user","Pending review",false,1L, null, null, null)),0,"new-user-key","request");assertEquals(201,reply.status());
         store.transaction(administrator.tenant(),false,tx->{assertEquals(List.of("team-default"),GroupGraph.memberships(tx.load(),graph.codec,Kind.USER,"new-user",false));return null;});
     }
     @Test void everyIndividualCreationAndGroupDeletionKeepsMandatoryMembership(){
         var tool=(com.fasterxml.jackson.databind.node.ObjectNode)graph.codec.value(graph.entries.get(Kind.TOOL.id("tool")).document());tool.put("id","new-tool");tool.put("enabled",false);((com.fasterxml.jackson.databind.node.ObjectNode)tool.get("definition")).put("id","new-tool");
-        var records=Map.of(Kind.USER,graph.codec.json(new ControlUser("created-user","Created",false,1L)),Kind.AGENT,graph.codec.json(new ControlAgent("created-agent","Created",null,false,1L,"bob")),Kind.DEVICE,graph.codec.json(new ControlDevice("created-device","Created",false,1L,"bob")),Kind.TOOL,graph.codec.json(tool));
-        var defaults=Map.of(Kind.USER,"team-default",Kind.AGENT,"default-agents",Kind.DEVICE,"default-devices",Kind.TOOL,"default-tools");
+        var records=Map.of(Kind.USER,graph.codec.json(new ControlUser("created-user","Created",false,1L, null, null, null)),Kind.AGENT,graph.codec.json(new ControlAgent("created-agent","Created",null,false,1L,"bob")),Kind.DEVICE,graph.codec.json(new ControlDevice("created-device","Created",false,1L,"bob")));
+        var defaults=Map.of(Kind.USER,"team-default",Kind.AGENT,"default-agents",Kind.DEVICE,"default-devices");
+        // Tools come only from installed packages (ADR 027): the directory API refuses to create one.
+        assertEquals(422,assertThrows(Failure.class,()->directory.mutate(administrator,Kind.TOOL,"new-tool","CREATE",graph.codec.json(tool),0,"create-new-tool","request")).status());
         for(var record:records.entrySet()){
             var id=((com.fasterxml.jackson.databind.JsonNode)graph.codec.value(record.getValue())).get("id").asText();
             assertEquals(201,directory.mutate(administrator,record.getKey(),id,"CREATE",record.getValue(),0,"create-"+id,"request").status());
@@ -70,8 +81,8 @@ class EnterpriseAdministrationTest {
     }
     @Test void lastMembershipCannotBeRemovedByDirectGroupEditing() {
         var group=graph.codec.model(directory.get(administrator,Kind.AGENT_GROUP,"group-a").body(),ControlAgentGroup.class);
-        directory.mutate(administrator,Kind.AGENT_GROUP,group.id(),"UPDATE",graph.codec.json(new ControlAgentGroup(group.id(),group.name(),null,true,1L,List.of(),List.of())),1,"first","request");
-        var failure=assertThrows(Failure.class,()->directory.mutate(administrator,Kind.AGENT_GROUP,"group-b","UPDATE",graph.codec.json(new ControlAgentGroup("group-b","Group B",null,true,1L,List.of(),List.of())),1,"second","request"));assertEquals(409,failure.status());
+        directory.mutate(administrator,Kind.AGENT_GROUP,group.id(),"UPDATE",graph.codec.json(new ControlAgentGroup(group.id(),group.name(),null,true,1L,List.of(),List.of(),null)),1,"first","request");
+        var failure=assertThrows(Failure.class,()->directory.mutate(administrator,Kind.AGENT_GROUP,"group-b","UPDATE",graph.codec.json(new ControlAgentGroup("group-b","Group B",null,true,1L,List.of(),List.of(),null)),1,"second","request"));assertEquals(409,failure.status());
     }
     @Test void membershipReplacementRetainsExactlyOnePrimaryToolGroup() {
         var membership=new GroupMembership(EnterpriseMemberType.TOOL,"tool",List.of("tools-b"),7L);var reply=directory.setMemberships(administrator,Kind.TOOL,"tool",graph.codec.json(membership),7,"move","request");assertEquals(List.of("tools-b"),graph.codec.model(reply.body(),GroupMembership.class).groupIds());
@@ -82,16 +93,17 @@ class EnterpriseAdministrationTest {
         store.transaction(administrator.tenant(),false,tx->{graph.codec.validatePolicies(tx.load());return null;});
     }
     @Test void recoveryAdministratorCannotBeDisabledOrLoseRecoveryMembership() {
-        assertThrows(Failure.class,()->directory.mutate(administrator,Kind.USER,"admin","UPDATE",graph.codec.json(new ControlUser("admin","Administrator",false,1L)),1,"disable-last","request"));
+        assertThrows(Failure.class,()->directory.mutate(administrator,Kind.USER,"admin","UPDATE",graph.codec.json(new ControlUser("admin","Administrator",false,1L, null, null, null)),1,"disable-last","request"));
         var membership=new GroupMembership(EnterpriseMemberType.USER,"admin",List.of("team-default"),7L);assertThrows(Failure.class,()->directory.setMemberships(administrator,Kind.USER,"admin",graph.codec.json(membership),7,"remove-recovery","request"));
     }
-    @Test void externalRoleClaimWithoutBoundManagementMembershipDoesNotAuthorize() {var claim=new DirectoryService.Actor(administrator.tenant(),"b".repeat(64),true,true);assertThrows(Failure.class,()->directory.requirePortal(claim,null));assertThrows(Failure.class,()->directory.mutate(claim,Kind.USER,"new","CREATE",graph.codec.json(new ControlUser("new","New",false,1L)),0,"key","request"));}
+    @Test void externalRoleClaimWithoutBoundManagementMembershipDoesNotAuthorize() {var claim=new DirectoryService.Actor(administrator.tenant(),"b".repeat(64),true,true);assertThrows(Failure.class,()->directory.requirePortal(claim,null));assertThrows(Failure.class,()->directory.mutate(claim,Kind.USER,"new","CREATE",graph.codec.json(new ControlUser("new","New",false,1L, null, null, null)),0,"key","request"));}
     @Test void managementCeilingRejectsAccessExpansionAndDirectRuntimeRoles() {
         var narrow=graph.scope("tools-a","devices-a");var wide=graph.scope("tools-a","devices-b");assertFalse(ManagementAccess.contains(narrow,wide));assertTrue(ManagementAccess.contains(narrow,narrow));
         assertThrows(Failure.class,()->directory.requirePortal(administrator,"alice"));
     }
     @Test void mutationReplayStillRequiresCurrentAuthority() {
-        var body=graph.codec.json(new ControlUser("new-user","Pending",false,1L));var original=directory.mutate(administrator,Kind.USER,"new-user","CREATE",body,0,"stable-retry","request");assertEquals(original,directory.mutate(administrator,Kind.USER,"new-user","CREATE",body,0,"stable-retry","request"));
+        retainIndependentAdministrator();
+        var body=graph.codec.json(new ControlUser("new-user","Pending",false,1L, null, null, null));var original=directory.mutate(administrator,Kind.USER,"new-user","CREATE",body,0,"stable-retry","request");assertEquals(original,directory.mutate(administrator,Kind.USER,"new-user","CREATE",body,0,"stable-retry","request"));
         store.transaction(administrator.tenant(),true,tx->{var before=tx.load();var entries=new HashMap<>(before.entries());var role=graph.codec.model(entries.get(Kind.ROLE.id("recovery-role")).document(),ControlRole.class);entries.put(Kind.ROLE.id(role.id()),graph.codec.entry(Kind.ROLE,graph.codec.json(new ControlRole(role.id(),role.name(),false,2L,role.portalRole(),role.roleType(),role.managementRules()))));tx.save(before,new Directory(before.revision()+1,entries));return null;});
         assertThrows(Failure.class,()->directory.mutate(administrator,Kind.USER,"new-user","CREATE",body,0,"stable-retry","request"));
     }
@@ -100,7 +112,7 @@ class EnterpriseAdministrationTest {
     }
     @Test void superAdministratorWithoutScopeRulesRetainsManagementAuthority(){
         store.transaction(administrator.tenant(),true,tx->{var before=tx.load();var entries=new HashMap<>(before.entries());entries.put(Kind.ROLE.id("recovery-role"),graph.codec.entry(Kind.ROLE,graph.codec.json(new ControlRole("recovery-role","Super Admin",true,2L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()))));tx.save(before,new Directory(before.revision()+1,entries));return null;});
-        directory.requirePortal(administrator,"admin");assertEquals(201,directory.mutate(administrator,Kind.USER,"exceptional-user","CREATE",graph.codec.json(new ControlUser("exceptional-user","Pending review",false,1L)),0,"exceptional-user-key","request").status());assertThrows(Failure.class,()->directory.mutate(administrator,Kind.USER,"admin","UPDATE",graph.codec.json(new ControlUser("admin","Admin",false,1L)),1,"disable-super","request"));
+        directory.requirePortal(administrator,"admin");assertEquals(201,directory.mutate(administrator,Kind.USER,"exceptional-user","CREATE",graph.codec.json(new ControlUser("exceptional-user","Pending review",false,1L, null, null, null)),0,"exceptional-user-key","request").status());assertThrows(Failure.class,()->directory.mutate(administrator,Kind.USER,"admin","UPDATE",graph.codec.json(new ControlUser("admin","Admin",false,1L, null, null, null)),1,"disable-super","request"));
     }
     @Test void shadowAcceptsExportedConfigurationAndPreservesLocalAuthorityWithoutWrites(){
         var snapshot=graph.codec.model(directory.export(administrator,false).body(),ControlSnapshot.class);

@@ -1,0 +1,2139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ololabs.io/toolgate/v2/workflow.schema.json",
+  "$comment": "Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0",
+  "title": "Workflow configuration",
+  "description": "Profile workflow catalog declarations. Structural validation does not confer authority or readiness; Control must validate reference closure, tenant scope, grants and dependencies.",
+  "$ref": "#/$defs/WorkflowConfiguration",
+  "$defs": {
+    "WorkflowContextSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toolId": {
+          "$ref": "identifiers.schema.json#/$defs/ToolId"
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 32
+        },
+        "argumentBindings": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "/message"
+            ]
+          },
+          "description": "Maps tool argument names to the immutable admitted run message. Bound names must not also occur in arguments; no executable expressions are supported."
+        }
+      },
+      "required": [
+        "toolId",
+        "arguments"
+      ],
+      "description": "Profile declaration for WorkflowContextSource; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowExecutionLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "maxHandoffs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "maxDurationSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        }
+      },
+      "required": [
+        "maxSteps",
+        "maxHandoffs",
+        "maxDurationSeconds"
+      ],
+      "description": "Profile declaration for WorkflowExecutionLimits; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowGroupDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "id",
+        "displayName"
+      ],
+      "description": "Profile declaration for WorkflowGroupDefinition; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowModelGroupDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "deploymentIds": {
+          "type": "array",
+          "items": {
+            "$ref": "identifiers.schema.json#/$defs/Identifier"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "standby": {
+          "type": "boolean",
+          "description": "Retain an unattached provider group in portable bot bundles. A standby group cannot be bound to a workflow or agent until explicitly activated."
+        }
+      },
+      "required": [
+        "id",
+        "deploymentIds"
+      ],
+      "description": "Ordered model candidates; selection intersects this order with the pinned workflow ceiling. Only provider inference failures permit fallback; effects are never retried."
+    },
+    "WorkflowAgentDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "modelGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "systemPrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "contextSources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowContextSource"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "outputSchema": {
+          "type": "object",
+          "maxProperties": 64
+        }
+      },
+      "required": [
+        "agentId",
+        "modelGroupId",
+        "systemPrompt",
+        "contextSources",
+        "outputSchema"
+      ],
+      "description": "Profile declaration for WorkflowAgentDefinition; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowAgentBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "agentGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "entryEligible": {
+          "type": "boolean"
+        },
+        "delegationAllowed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agentId",
+        "agentGroupId",
+        "entryEligible",
+        "delegationAllowed"
+      ],
+      "description": "Profile declaration for WorkflowAgentBinding; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "versionId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "workflowGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "modelGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "systemPrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "contextSources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowContextSource"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "parameterSchema": {
+          "type": "object",
+          "maxProperties": 64
+        },
+        "resultSchema": {
+          "type": "object",
+          "maxProperties": 64
+        },
+        "limits": {
+          "$ref": "#/$defs/WorkflowExecutionLimits"
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowAgentBinding"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "agentStages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/WorkflowAgentStage"
+          },
+          "description": "Optional fixed ordered stages. First input is the admitted message, subsequent inputs are the previous completed result; the last result is the workflow result."
+        },
+        "deployment": {
+          "$ref": "#/$defs/WorkflowStackDeployment"
+        },
+        "manualRunMode": {
+          "$ref": "#/$defs/WorkflowRemediationMode",
+          "description": "Published mode for manual runs when no matching dispatch route supplies one. Defaults to PREPARE. Configuration never replaces current tool or effect authority."
+        },
+        "graph": {
+          "$ref": "#/$defs/WorkflowGraphSelection"
+        }
+      },
+      "required": [
+        "id",
+        "versionId",
+        "workflowGroupId",
+        "modelGroupId",
+        "systemPrompt",
+        "contextSources",
+        "parameterSchema",
+        "resultSchema",
+        "limits",
+        "agents",
+        "graph"
+      ],
+      "description": "Profile declaration for WorkflowDefinition; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowRemediationMode": {
+      "type": "string",
+      "enum": [
+        "PREPARE",
+        "APPLY"
+      ],
+      "description": "Profile declaration for WorkflowRemediationMode; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowDispatchBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "subscriptionUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sourceAssignmentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "workflowId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "workflowVersionId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "serviceAgentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "serviceAgentGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "messagePointer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(?:/(?:[^~/]|~[01])*)+$"
+        },
+        "remediationMode": {
+          "$ref": "#/$defs/WorkflowRemediationMode"
+        }
+      },
+      "required": [
+        "id",
+        "subscriptionUid",
+        "sourceAssignmentUid",
+        "workflowId",
+        "workflowVersionId",
+        "serviceAgentId",
+        "serviceAgentGroupId",
+        "messagePointer",
+        "remediationMode"
+      ],
+      "description": "Profile declaration for WorkflowDispatchBinding; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workflowGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowGroupDefinition"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "modelGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowModelGroupDefinition"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "agentDefinitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowAgentDefinition"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "workflows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowDefinition"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "dispatchBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowDispatchBinding"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "modelDeployments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowModelDeployment"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "workflowGroups",
+        "modelGroups",
+        "agentDefinitions",
+        "workflows",
+        "dispatchBindings",
+        "modelDeployments"
+      ],
+      "description": "Profile declaration for WorkflowConfiguration; eligibility and configuration confer no runtime authority."
+    },
+    "WorkflowDispatchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A delivered subscription cursor for server-side workflow admission. Caller/event fields cannot select tenant, workflow, version, identity or prompts.",
+      "properties": {
+        "subscriptionUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "cursor": {
+          "$ref": "trigger.schema.json#/$defs/TriggerCursor"
+        }
+      },
+      "required": [
+        "subscriptionUid",
+        "cursor"
+      ]
+    },
+    "WorkflowDispatchDisposition": {
+      "type": "string",
+      "enum": [
+        "ADMITTED",
+        "DUPLICATE",
+        "REJECTED",
+        "FILTERED"
+      ],
+      "description": "A durably recorded dispatch outcome. An HTTP/auth/transport failure without a matching receipt never permits acknowledgement."
+    },
+    "WorkflowDispatchReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Durable admission evidence bound to this subscription UID and delivered cursor. ADMITTED requires runId; DUPLICATE returns its original durable outcome reference and runId when one exists. Terminal rejection/filtering is recorded, never inferred locally.",
+      "properties": {
+        "subscriptionUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "cursor": {
+          "$ref": "trigger.schema.json#/$defs/TriggerCursor"
+        },
+        "admissionId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "disposition": {
+          "$ref": "#/$defs/WorkflowDispatchDisposition"
+        },
+        "runId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      },
+      "required": [
+        "subscriptionUid",
+        "cursor",
+        "admissionId",
+        "disposition"
+      ]
+    },
+    "WorkflowProfileReviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        }
+      },
+      "required": [
+        "profileDigest"
+      ],
+      "description": "Workflow profile lifecycle metadata; publication requires current authorization, reviewed content and dependency readiness."
+    },
+    "WorkflowProfilePublishRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "expectedGeneration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740990
+        }
+      },
+      "required": [
+        "profileDigest",
+        "expectedGeneration"
+      ],
+      "description": "Workflow profile lifecycle metadata; publication requires current authorization, reviewed content and dependency readiness."
+    },
+    "WorkflowProfileStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "state": {
+          "$ref": "#/$defs/WorkflowProfileState"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "dependenciesReady": {
+          "type": "boolean"
+        },
+        "reviewedBy": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      },
+      "required": [
+        "profileId",
+        "profileDigest",
+        "state",
+        "generation",
+        "dependenciesReady"
+      ],
+      "description": "Workflow profile lifecycle metadata; publication requires current authorization, reviewed content and dependency readiness."
+    },
+    "WorkflowProfileState": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "REVIEWED",
+        "PUBLISHED"
+      ],
+      "description": "DRAFT and REVIEWED revisions are unavailable to runs; PUBLISHED identifies the activated revision, not cached runtime authority."
+    },
+    "WorkflowModelDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An explicitly assigned model deployment. Only server-owned TLS origin, model name and vault reference are configuration; no provider key reaches a runner.",
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 2048
+        },
+        "modelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "secretName": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "toolGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "deviceGroupId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "generation": {
+          "$ref": "#/$defs/WorkflowModelGeneration"
+        }
+      },
+      "required": [
+        "id",
+        "origin",
+        "modelId",
+        "secretName",
+        "toolGroupId",
+        "deviceGroupId",
+        "generation"
+      ]
+    },
+    "WorkflowAgentResultMode": {
+      "type": "string",
+      "enum": [
+        "CONTEXT",
+        "MODEL"
+      ],
+      "description": "Fixed stage completion source; context contains only confirmed configured reads."
+    },
+    "WorkflowAgentStage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ordered configured agent stage; identifiers and modes are data, never executable expressions.",
+      "properties": {
+        "agentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "resultMode": {
+          "$ref": "#/$defs/WorkflowAgentResultMode"
+        }
+      },
+      "required": [
+        "agentId",
+        "resultMode"
+      ]
+    },
+    "WorkflowModelGeneration": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Explicit bounded inference parameters selected from the pinned model deployment, never from a runner request.",
+      "properties": {
+        "reasoningEffort": {
+          "type": "string",
+          "pattern": "^(none|low|medium|high)$",
+          "description": "Optional provider-supported reasoning control; none disables reasoning for the local structured-output demo."
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "default": 512
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 0
+        }
+      },
+      "required": [
+        "maxOutputTokens",
+        "temperature"
+      ]
+    },
+    "WorkflowStackRuntime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "type": "string",
+          "const": "LANGGRAPH"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        }
+      },
+      "required": [
+        "engine",
+        "image"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackPlatform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "quickstartImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        },
+        "deviceImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        },
+        "httpPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "tlsPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "registryPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "quickstartImage",
+        "deviceImage",
+        "httpPort",
+        "tlsPort",
+        "registryPort"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackModelEngine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deploymentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "engine": {
+          "type": "string",
+          "const": "LLAMA_CPP"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}@sha256:[a-f0-9]{64}$"
+        },
+        "modelFile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\\.gguf$"
+        },
+        "contextSize": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 131072
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        }
+      },
+      "required": [
+        "deploymentId",
+        "engine",
+        "image",
+        "modelFile",
+        "contextSize",
+        "threads"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackTriggerSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscription": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "assignment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "packageId": {
+          "$ref": "identifiers.schema.json#/$defs/PackageId"
+        },
+        "version": {
+          "$ref": "identifiers.schema.json#/$defs/SemanticVersion"
+        },
+        "triggerId": {
+          "$ref": "trigger.schema.json#/$defs/TriggerId"
+        },
+        "deviceGroupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "config": {
+          "type": "object",
+          "maxProperties": 64,
+          "x-toolgate-max-bytes": 8192,
+          "description": "Opaque package configuration, validated against the selected signed trigger descriptor by Control."
+        },
+        "eventFilter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Subscription CEL filter evaluated by Control; no watch-specific filter is supplied by the operator."
+        },
+        "packageDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        }
+      },
+      "required": [
+        "subscription",
+        "assignment",
+        "packageId",
+        "version",
+        "triggerId",
+        "deviceGroupId",
+        "config",
+        "eventFilter"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackFolderAgent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "inbox": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "processed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "archive": {
+          "type": "boolean"
+        },
+        "projection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(json|summary)$"
+        }
+      },
+      "required": [
+        "agentId",
+        "inbox",
+        "processed",
+        "output",
+        "archive",
+        "projection"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackMonitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(NONE|BASIC|DETAILED)$"
+        },
+        "grafanaUser": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "grafanaSecret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "grafanaPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "prometheusPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "collectorConfig": {
+          "type": "object",
+          "maxProperties": 16
+        },
+        "spanSampleRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "images": {
+          "$ref": "#/$defs/WorkflowStackMonitoringImages"
+        }
+      },
+      "required": [
+        "enabled",
+        "mode",
+        "grafanaUser",
+        "grafanaSecret",
+        "grafanaPort",
+        "prometheusPort",
+        "collectorConfig",
+        "spanSampleRatio",
+        "images"
+      ],
+      "description": "Workflow-scoped operator deployment data; structural configuration confers no runtime authority."
+    },
+    "WorkflowStackDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "runtime": {
+          "$ref": "#/$defs/WorkflowStackRuntime"
+        },
+        "platform": {
+          "$ref": "#/$defs/WorkflowStackPlatform"
+        },
+        "model": {
+          "$ref": "#/$defs/WorkflowStackModelEngine"
+        },
+        "source": {
+          "$ref": "#/$defs/WorkflowStackTriggerSource"
+        },
+        "fileAgent": {
+          "$ref": "#/$defs/WorkflowStackFolderAgent"
+        },
+        "monitoring": {
+          "$ref": "#/$defs/WorkflowStackMonitoring"
+        }
+      },
+      "required": [
+        "enabled",
+        "runtime",
+        "platform",
+        "model",
+        "source",
+        "monitoring"
+      ],
+      "description": "Complete workflow-scoped local deployment declaration. Operator images and custody remain explicitly trusted; this grants no model or tool authority."
+    },
+    "WorkflowStackMonitoringImages": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Explicit workflow monitoring service images; credentials remain external custody references.",
+      "properties": {
+        "collector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        },
+        "prometheus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        },
+        "grafana": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        },
+        "tempo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,511}$"
+        }
+      },
+      "required": [
+        "collector",
+        "prometheus",
+        "grafana",
+        "tempo"
+      ]
+    },
+    "WorkflowGraphSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pinned operator-installed native LangGraph factory. Configuration grants no runtime authority.",
+      "properties": {
+        "packageId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]{0,127}$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$",
+          "minLength": 5,
+          "maxLength": 64
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "entryPoint": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,47}$",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "config": {
+          "type": "object",
+          "maxProperties": 64
+        }
+      },
+      "required": [
+        "packageId",
+        "version",
+        "digest",
+        "entryPoint",
+        "config"
+      ]
+    },
+    "WorkflowJsonNodeKind": {
+      "type": "string",
+      "enum": [
+        "value",
+        "agent",
+        "model",
+        "tool",
+        "branch"
+      ],
+      "description": "Installed JSON node operations. Unsupported executable extensions are refused, never evaluated from profile text."
+    },
+    "WorkflowJsonBranchRoutes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Boolean branch destinations in the configured graph.",
+      "properties": {
+        "true": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^(?:[a-z][a-z0-9_-]{0,47}|END)$"
+        },
+        "false": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^(?:[a-z][a-z0-9_-]{0,47}|END)$"
+        }
+      },
+      "required": [
+        "true",
+        "false"
+      ]
+    },
+    "WorkflowJsonNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pure node declaration; per-run capabilities are injected by the runtime, never captured in topology.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkflowJsonNodeKind"
+        },
+        "input": {
+          "type": "object",
+          "maxProperties": 64
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "toolRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}/[a-z0-9][a-z0-9._-]{0,127}$"
+        },
+        "resultMode": {
+          "$ref": "#/$defs/WorkflowAgentResultMode"
+        },
+        "routes": {
+          "$ref": "#/$defs/WorkflowJsonBranchRoutes"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "input"
+      ]
+    },
+    "WorkflowJsonEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One edge or explicit all-predecessor join. START and END are reserved boundary names.",
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^(?:[a-z][a-z0-9_-]{0,47}|START)$"
+          },
+          "maxItems": 64,
+          "minItems": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^(?:[a-z][a-z0-9_-]{0,47}|END)$"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "WorkflowJsonGraph": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Versioned, bounded JSON topology for the installed generic LangGraph compiler. Structure alone establishes no execution authority.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowJsonNode"
+          },
+          "maxItems": 64,
+          "minItems": 1
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowJsonEdge"
+          },
+          "maxItems": 128,
+          "minItems": 1
+        },
+        "output": {
+          "type": "object",
+          "maxProperties": 64
+        },
+        "outputSchema": {
+          "type": "object",
+          "maxProperties": 64
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "nodes",
+        "edges",
+        "output",
+        "outputSchema"
+      ]
+    },
+    "WorkflowGraphBuildRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Control-authorized immutable candidate reference. Contains no arbitrary Python, paths, secrets or live clients.",
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "expectedGeneration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "tenantId",
+        "profileId",
+        "profileDigest",
+        "workflowId",
+        "expectedGeneration"
+      ]
+    },
+    "WorkflowGraphBuildResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Compilation receipt; this neither publishes configuration nor grants runtime authority.",
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "specificationDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "compilerDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "maxItems": 32,
+          "minItems": 0
+        },
+        "state": {
+          "type": "string",
+          "const": "READY"
+        }
+      },
+      "required": [
+        "tenantId",
+        "profileId",
+        "profileDigest",
+        "workflowId",
+        "generation",
+        "specificationDigest",
+        "compilerDigest",
+        "features",
+        "state"
+      ]
+    },
+    "WorkflowGraphCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Reviewed immutable graph candidate read by a verified tenant runtime service. Carries configuration only, never execution credentials.",
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "profileDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "graph": {
+          "$ref": "#/$defs/WorkflowGraphSelection"
+        },
+        "agentIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+          },
+          "maxItems": 32,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "tenantId",
+        "profileId",
+        "profileDigest",
+        "workflowId",
+        "generation",
+        "graph",
+        "agentIds"
+      ]
+    },
+    "WorkflowGraphCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Actual JSON compiler features and disposable cache statistics. This is not a readiness or execution grant.",
+      "properties": {
+        "entries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "capacity": {
+          "type": "integer",
+          "const": 128
+        },
+        "compilerDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "maxItems": 32,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "entries",
+        "capacity",
+        "compilerDigest",
+        "features"
+      ]
+    },
+    "WorkflowWorkerCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Authenticated worker capabilities. Control only leases runs pinned to this compiler and an installed graph digest; this grants no model or tool authority.",
+      "properties": {
+        "compilerDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "graphDigests": {
+          "type": "array",
+          "items": {
+            "$ref": "identifiers.schema.json#/$defs/Digest"
+          },
+          "minItems": 0,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "instanceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier",
+          "description": "Unique worker process instance, stable across polling and credential refresh; not an authorization token."
+        }
+      },
+      "required": [
+        "compilerDigest",
+        "graphDigests",
+        "instanceId"
+      ]
+    },
+    "WorkflowRunStartRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "expectedGeneration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740990
+        },
+        "entryAgentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "dispatchBindingId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      },
+      "required": [
+        "profileDigest",
+        "expectedGeneration",
+        "entryAgentId",
+        "message"
+      ],
+      "description": "Explicit text input for one published bot. Backend derives service group and mode from a matching published dispatch route, otherwise manualRunMode or PREPARE. Caller-selected modes are refused; current authority and idempotency remain required."
+    },
+    "WorkflowRunStartReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "profileId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "workflowId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "state": {
+          "type": "string",
+          "const": "QUEUED"
+        }
+      },
+      "required": [
+        "runId",
+        "profileId",
+        "profileDigest",
+        "workflowId",
+        "state"
+      ],
+      "description": "Durable acceptance receipt; it is not evidence of execution success."
+    },
+    "WorkflowProgressKind": {
+      "type": "string",
+      "enum": [
+        "NODE_COMPLETED",
+        "AGENT_STARTED",
+        "AGENT_COMPLETED",
+        "MODEL_STARTED",
+        "MODEL_COMPLETED",
+        "TOOL_STARTED",
+        "TOOL_COMPLETED",
+        "TOOL_FAILED"
+      ]
+    },
+    "WorkflowRunProgressRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "leaseId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "leaseToken": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "minLength": 43,
+          "maxLength": 43
+        },
+        "eventId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkflowProgressKind"
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}$"
+        },
+        "subjectId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "toolRef": {
+          "$ref": "identifiers.schema.json#/$defs/ToolId"
+        }
+      },
+      "required": [
+        "leaseId",
+        "leaseToken",
+        "eventId",
+        "kind"
+      ],
+      "description": "Lease-authenticated structural runtime observation. No input, output, provider text or credential is retained in progress evidence."
+    },
+    "WorkflowProgressSource": {
+      "type": "string",
+      "enum": [
+        "CONTROL",
+        "RUNTIME"
+      ]
+    },
+    "WorkflowRunProgressEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "$ref": "#/$defs/WorkflowProgressSource"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z_]{0,63}$",
+          "maxLength": 64
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}$"
+        },
+        "subjectId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "toolRef": {
+          "$ref": "identifiers.schema.json#/$defs/ToolId"
+        }
+      },
+      "required": [
+        "sequence",
+        "occurredAt",
+        "source",
+        "kind"
+      ],
+      "description": "Backend-recorded structural progress. Runtime reports do not attest tool effects or finality."
+    },
+    "WorkflowRunProgressPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/WorkflowRunProgressEvent"
+          }
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ],
+      "description": "Ordered durable progress for one tenant/run; cursor advances only through returned events."
+    },
+    "WorkflowProfileDiagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "profileDigest": {
+          "$ref": "identifiers.schema.json#/$defs/Digest"
+        },
+        "blockers": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "required": [
+        "profileId",
+        "profileDigest",
+        "blockers"
+      ],
+      "description": "Current tenant-scoped publication blockers, without credentials or remote payloads. Observational only; publication rechecks readiness."
+    },
+    "WorkflowModelResolveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "stepToken": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        },
+        "candidateIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        }
+      },
+      "required": [
+        "runId",
+        "stepToken",
+        "candidateIndex"
+      ],
+      "description": "Gateway-only resolution of one authorized inference candidate, with current authority checked on every attempt."
+    },
+    "WorkflowModelResolveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 2048
+        },
+        "modelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "credential": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "generation": {
+          "$ref": "#/$defs/WorkflowModelGeneration"
+        },
+        "deploymentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "candidateIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "candidateCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "resultSchema": {
+          "type": "object",
+          "maxProperties": 64,
+          "description": "Pinned agent or workflow finish-result schema; local references only, never authority."
+        }
+      },
+      "required": [
+        "origin",
+        "modelId",
+        "credential",
+        "generation",
+        "deploymentId",
+        "candidateIndex",
+        "candidateCount",
+        "resultSchema"
+      ],
+      "description": "Private Gateway response; credentials must never be forwarded to runtime workers or logged."
+    },
+    "ApplicationPasswordLoginRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "username",
+        "password"
+      ],
+      "description": "V1 existing-user password login. Tenant is required in Toolgate-Tenant-ID; OAuth is not required."
+    },
+    "ApplicationAccessToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accessToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "tokenType": {
+          "type": "string",
+          "pattern": "^Bearer$"
+        },
+        "expiresIn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        }
+      },
+      "required": [
+        "accessToken",
+        "tokenType",
+        "expiresIn"
+      ],
+      "description": "Short-lived signed user/tenant access token. Obtain a new token through password login after expiry."
+    },
+    "WorkflowUserAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "userId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "principalId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "identityDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "humanScopes": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseScope"
+          },
+          "maxItems": 512
+        },
+        "secretScopes": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseScope"
+          },
+          "maxItems": 512
+        },
+        "agentScopes": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseScope"
+          },
+          "maxItems": 512
+        },
+        "agentSecretScopes": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseScope"
+          },
+          "maxItems": 512
+        },
+        "requiredScopes": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseScope"
+          },
+          "maxItems": 512
+        }
+      },
+      "required": [
+        "userId",
+        "principalId",
+        "identityDigest",
+        "humanScopes",
+        "secretScopes",
+        "agentScopes",
+        "agentSecretScopes",
+        "requiredScopes"
+      ],
+      "description": "Control-owned manual-run user and admitted resource ceiling, including a universal human/secret scope when admitted under live tenant Super Admin membership. Current grants or Super Admin membership and identity must still be checked. Never accepted from an external caller."
+    },
+    "ApplicationEventSource": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW",
+        "TRIGGER"
+      ],
+      "description": "V1 external application ApplicationEventSource contract; current tenant and user authorization remain required."
+    },
+    "ApplicationEventKind": {
+      "type": "string",
+      "enum": [
+        "PROGRESS",
+        "RESULT",
+        "TRIGGER_STATUS"
+      ],
+      "description": "V1 external application ApplicationEventKind contract; current tenant and user authorization remain required."
+    },
+    "ApplicationEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "tenantId": {
+          "$ref": "discovery.schema.json#/$defs/TenantUuid"
+        },
+        "sourceType": {
+          "$ref": "#/$defs/ApplicationEventSource"
+        },
+        "sourceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "$ref": "#/$defs/ApplicationEventKind"
+        },
+        "createdAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "eventId",
+        "tenantId",
+        "sourceType",
+        "sourceId",
+        "sequence",
+        "kind",
+        "createdAtUnixMs",
+        "data"
+      ],
+      "description": "Durable structural notification. RESULT announces an available result; read the separately authorized result endpoint for private output."
+    },
+    "ApplicationEventPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApplicationEvent"
+          },
+          "maxItems": 200
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ],
+      "description": "Bounded durable source events in sequence order. Cursors are scoped to one authorized source."
+    },
+    "ApplicationWebhookCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceType": {
+          "$ref": "#/$defs/ApplicationEventSource"
+        },
+        "sourceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "eventKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApplicationEventKind"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "callbackUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "expiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "sourceType",
+        "sourceId",
+        "eventKinds",
+        "callbackUrl",
+        "expiresAtUnixMs",
+        "after"
+      ],
+      "description": "Caller-owned HTTPS notification subscription. Source ID is a run ID or trigger assignment name. Verification and current source permissions are required before delivery."
+    },
+    "ApplicationWebhookDelivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "event": {
+          "$ref": "#/$defs/ApplicationEvent"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "event"
+      ],
+      "description": "Signed webhook delivery envelope. Use subscriptionId to select the signing key, verify timestamp and raw-body signature, then deduplicate by event.eventId."
+    },
+    "ApplicationWebhookState": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "ACTIVE",
+        "REVOKED",
+        "FAILED",
+        "EXPIRED"
+      ],
+      "description": "V1 external application ApplicationWebhookState contract; current tenant and user authorization remain required."
+    },
+    "ApplicationWebhook": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "sourceType": {
+          "$ref": "#/$defs/ApplicationEventSource"
+        },
+        "sourceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "eventKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApplicationEventKind"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "callbackUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "expiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "$ref": "#/$defs/ApplicationWebhookState"
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        }
+      },
+      "required": [
+        "id",
+        "sourceType",
+        "sourceId",
+        "eventKinds",
+        "callbackUrl",
+        "expiresAtUnixMs",
+        "state",
+        "nextCursor",
+        "attempts"
+      ],
+      "description": "Caller-owned registration metadata; no signing key or user token is exposed."
+    },
+    "ApplicationWebhookRegistration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "sourceType": {
+          "$ref": "#/$defs/ApplicationEventSource"
+        },
+        "sourceId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "eventKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApplicationEventKind"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "callbackUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "expiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "$ref": "#/$defs/ApplicationWebhookState"
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "signingSecret": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
+      },
+      "required": [
+        "id",
+        "sourceType",
+        "sourceId",
+        "eventKinds",
+        "callbackUrl",
+        "expiresAtUnixMs",
+        "state",
+        "nextCursor",
+        "attempts",
+        "signingSecret"
+      ],
+      "description": "Registration response, including a private per-subscription signing secret. Exact authenticated retries may recover the same secret; it is encrypted at rest and absent from list/read responses."
+    },
+    "ApplicationWebhookPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ApplicationWebhook"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "description": "V1 external application ApplicationWebhookPage contract; current tenant and user authorization remain required."
+    },
+    "ApplicationWebhookChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^VERIFY$"
+        },
+        "subscriptionId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "challenge": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      },
+      "required": [
+        "type",
+        "subscriptionId",
+        "challenge"
+      ],
+      "description": "Signed destination-ownership challenge. Return HMAC-SHA256(secret, verify.subscriptionId.challenge) using the supplied subscription ID and challenge as proof."
+    },
+    "ApplicationWebhookVerificationProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "proof": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "proof"
+      ],
+      "description": "V1 external application ApplicationWebhookVerificationProof contract; current tenant and user authorization remain required."
+    },
+    "ApplicationTriggerStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assignmentId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "status": {
+          "$ref": "trigger.schema.json#/$defs/TriggerAssignmentStatus"
+        }
+      },
+      "required": [
+        "assignmentId",
+        "status"
+      ],
+      "description": "Structural status for one readable trigger assignment, without configuration or source event payloads."
+    }
+  }
+}

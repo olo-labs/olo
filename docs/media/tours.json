@@ -1,0 +1,102 @@
+{
+  "minimumFrames": 2,
+  "maximumFrames": 15,
+  "tours": [
+    {
+      "file": "audit-flow.gif",
+      "title": "Audit, approvals and effect evidence",
+      "frames": [
+        "olo-2026-11/console/requests.jpg",
+        "olo-2026-11/console/approvals.jpg",
+        "olo-2026-11/console/outcomes.jpg",
+        "olo-2026-11/console/audit.jpg",
+        "olo-2026-11/console/config-reviews.jpg",
+        "olo-2026-11/console/analytics.jpg"
+      ]
+    },
+    {
+      "file": "device-flow.gif",
+      "title": "Devices, groups and package delivery",
+      "frames": [
+        "olo-2026-11/console/enroll.jpg",
+        "olo-2026-11/console/devices.jpg",
+        "olo-2026-11/console/deviceGroups.jpg",
+        "olo-2026-11/console/deviceEvidence.jpg",
+        "olo-2026-11/console/fleet.jpg",
+        "olo-2026-11/console/config-device.jpg",
+        "olo-2026-11/console/mapping.jpg"
+      ]
+    },
+    {
+      "file": "console-tools-tour.gif",
+      "title": "Tools, agents and runtime access",
+      "frames": [
+        "olo-2026-11/console/tools.jpg",
+        "olo-2026-11/console/builder.jpg",
+        "olo-2026-11/console/server-packages.jpg",
+        "olo-2026-11/console/toolGroups.jpg",
+        "olo-2026-11/console/extractors.jpg",
+        "olo-2026-11/console/agents.jpg",
+        "olo-2026-11/console/agentGroups.jpg",
+        "olo-2026-11/console/workloadBindings.jpg",
+        "olo-2026-11/console/agentDelegations.jpg",
+        "olo-2026-11/console/grants.jpg",
+        "olo-2026-11/console/policies.jpg",
+        "olo-2026-11/console/bindings.jpg",
+        "olo-2026-11/console/simulation.jpg"
+      ]
+    },
+    {
+      "file": "console-administration.gif",
+      "title": "OLO workspace administration",
+      "frames": [
+        "olo-2026-11/console/sign-in.jpg",
+        "olo-2026-11/console/overview.jpg",
+        "olo-2026-11/console/overview-light.jpg",
+        "olo-2026-11/console/users.jpg",
+        "olo-2026-11/console/teams.jpg",
+        "olo-2026-11/console/roles.jpg",
+        "olo-2026-11/console/identityBindings.jpg",
+        "olo-2026-11/console/delegations.jpg",
+        "olo-2026-11/console/mcp-servers.jpg",
+        "olo-2026-11/console/config-server.jpg",
+        "olo-2026-11/console/config-backup.jpg",
+        "olo-2026-11/console/local.jpg",
+        "olo-2026-11/console/about.jpg"
+      ]
+    },
+    {
+      "file": "orchestration-flow.gif",
+      "title": "Two-agent incident bot: input to result",
+      "frames": [
+        "olo-2026-11/console/bots.jpg",
+        "olo-2026-11/console/multiagent-input.jpg",
+        "olo-2026-11/console/multiagent-queued.jpg",
+        "olo-2026-11/console/multiagent-running.jpg",
+        "olo-2026-11/console/multiagent-result.jpg",
+        "olo-2026-11/console/multiagent-output.jpg",
+        "olo-2026-11/console/workflow-models.jpg",
+        "olo-2026-11/console/agent-configuration.jpg",
+        "olo-2026-11/console/agent-workflow-mappings.jpg",
+        "olo-2026-11/console/workflow-trigger-packages.jpg",
+        "olo-2026-11/console/workflow-dispatch.jpg",
+        "olo-2026-11/console/workflow-profiles.jpg"
+      ]
+    },
+    {
+      "file": "monitoring-flow.gif",
+      "title": "One real run in Langfuse, LangSmith and Phoenix",
+      "frames": [
+        "olo-2026-11/monitoring/langfuse-tree.jpg",
+        "olo-2026-11/monitoring/langfuse-timeline.jpg",
+        "olo-2026-11/monitoring/langsmith-tree.jpg",
+        "olo-2026-11/monitoring/langsmith-expanded.jpg",
+        "olo-2026-11/monitoring/phoenix-trace.jpg",
+        "olo-2026-11/monitoring/phoenix-agent.jpg"
+      ]
+    }
+  ],
+  "individualOnly": [
+    "olo-2026-11/console/analytics-full.jpg"
+  ]
+}

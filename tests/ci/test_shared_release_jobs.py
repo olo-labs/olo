@@ -19,39 +19,37 @@ class SharedReleaseJobTests(unittest.TestCase):
         verified = workflow('development-release')['jobs']
         self.assertEqual(automatic['clients']['uses'],manual['native']['uses'])
         self.assertEqual(automatic['images']['uses'],manual['build']['uses'])
-        for job in ('publish','publish-maven'):
-            self.assertEqual(verified[job]['uses'],manual[job]['uses'])
-            self.assertIs(verified[job]['with']['manual'],False)
-            self.assertIs(manual[job]['with']['manual'],True)
-            self.assertNotIn('steps',verified[job])
-            self.assertNotIn('steps',manual[job])
+        self.assertEqual(manual['publish']['uses'],'./.github/workflows/development-release.yml')
+        self.assertEqual(verified['publish']['uses'],'./.github/workflows/release-images.yml')
+        self.assertNotIn('manual',verified['publish']['with'])
+        self.assertNotIn('steps',verified['publish'])
+        self.assertNotIn('steps',manual['publish'])
 
     def test_automatic_tests_cannot_be_bypassed_by_default_inputs_or_dependencies(self):
         automatic = workflow('ci')['jobs']
         self.assertIs(automatic['clients']['with']['run_tests'],True)
         self.assertIs(automatic['images']['with']['run_tests'],True)
-        self.assertEqual(set(automatic['release']['needs']),{'foundation','clients','images'})
-        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients'})
+        self.assertNotIn('release',automatic)
+        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients','coverage','zero-trust-diagnostics'})
         for name in ('client','images'):
             self.assertIs(workflow(name)['on']['workflow_call']['inputs']['run_tests']['default'],True)
 
-    def test_manual_disables_test_gates_and_uses_only_its_own_build_artifacts(self):
-        manual = workflow('manual-development-release')['jobs']
-        for job in ('native','build'):
-            self.assertIs(manual[job]['with']['run_tests'],False)
-        self.assertNotIn('foundation',manual)
+    def test_manual_requires_complete_same_run_gates_and_one_publication_contract(self):
+        manual=workflow('manual-development-release')['jobs']
+        for name in ('native','build'):
+            self.assertIs(manual[name]['with']['run_tests'],True)
+        self.assertEqual(manual['foundation']['uses'],'./.github/workflows/foundation.yml')
         self.assertNotIn('admission',manual)
-        for job in ('publish','publish-maven','publish-typescript'):
-            self.assertEqual(manual[job]['needs'],'build')
-        images = workflow('images')['jobs']['verify']['steps']
-        foundation = next(s for s in images if s.get('with',{}).get('name') == 'foundation-evidence')
-        self.assertEqual(foundation['if'],'${{ inputs.run_tests }}')
-        manual_build = next(s for s in images if s.get('name') == 'Build containers and library packages')
-        self.assertEqual(manual_build['if'],'${{ !inputs.run_tests }}')
-        self.assertIn('manual_development.py build',manual_build['run'])
-        for step in images:
-            if step.get('with',{}).get('name','').startswith('manual-development-'):
-                self.assertEqual(step['if'],'${{ !inputs.run_tests }}')
+        self.assertEqual(set(manual['publish']['needs']),{'select','preflight','foundation','native','build'})
+        helper=workflow('development-release')
+        self.assertEqual(set(helper['on']),{'workflow_call'})
+        collector=next(s for s in helper['jobs']['prepare']['steps'] if '--same-release' in s.get('run',''))
+        self.assertEqual(collector['env']['CI_RUN_ID'],'${{ github.run_id }}')
+        publisher=workflow('release-images')['jobs']['publish']
+        downloads=[s['with'].get('name') for s in publisher['steps'] if s.get('uses','').startswith('actions/download-artifact@')]
+        self.assertIn('verified-release-packages',downloads)
+        self.assertIn('verified-release-images',downloads)
+        self.assertNotIn('manual-development-images',downloads)
 
     def test_nested_reusable_workflows_never_request_more_permissions_than_callers(self):
         levels = {'none':0,'read':1,'write':2}

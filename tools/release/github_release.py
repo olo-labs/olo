@@ -1,6 +1,6 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
-"""Resume draft prerelease uploads without replacing existing remote artifacts."""
+"""Resume draft prerelease uploads; development reruns replace the assets of their own release."""
 import hashlib
 import json
 import subprocess
@@ -27,6 +27,17 @@ def release(run, repo, tag):
         raise
 
 
+def wait_for_release(run, repo, tag):
+    """Allow GitHub's release listing to catch up after draft creation."""
+    for attempt in range(6):
+        current = release(run, repo, tag)
+        if current is not None:
+            return current
+        if attempt < 5:
+            time.sleep(min(2**attempt, 8))
+    return None
+
+
 def assets(run, repo, release_id):
     pages = json.loads(run('gh', 'api', f'repos/{repo}/releases/{release_id}/assets?per_page=100',
                           '--paginate', '--slurp', capture=True).stdout)
@@ -39,7 +50,9 @@ def assets(run, repo, release_id):
     return result
 
 
-def publish(run, repo, tag, commit, folder, title, notes):
+def publish(run, repo, tag, commit, folder, title, notes, prerelease=True, replace=False, finalize=True):
+    """Uploads folder as the release tag. With replace, remote assets that differ from or are absent in folder are
+    deleted and uploaded again, even on a published release; otherwise they are refused."""
     files = sorted(path for path in folder.iterdir() if path.is_file())
     expected = {path.name:('sha256:'+hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size) for path in files}
     if not expected or 'SHA256SUMS' not in expected:
@@ -48,17 +61,26 @@ def publish(run, repo, tag, commit, folder, title, notes):
     if current is None:
         try:
             run('gh', 'release', 'create', tag, '--repo', repo, '--target', commit, '--draft',
-                '--prerelease', '--latest=false', '--title', title, '--notes-file', str(notes))
+                '--prerelease='+str(prerelease).lower(), '--latest=false', '--title', title, '--notes-file', str(notes))
         except subprocess.CalledProcessError:
             # A lost HTTP response can leave a successfully created draft.
-            current = release(run, repo, tag)
+            current = wait_for_release(run, repo, tag)
             if current is None:
                 raise
         else:
-            current = release(run, repo, tag)
+            current = wait_for_release(run, repo, tag)
+            if current is None:
+                raise ValueError('Created draft release did not become visible: '+tag)
     if not current or current['target_commitish'] != commit or current['tag_name'] != tag:
         raise ValueError('Existing release commit or tag mismatch')
+    if not current['draft'] and current.get('prerelease', prerelease) != prerelease:
+        raise ValueError('Published release channel differs from the prepared channel')
     remote = assets(run, repo, current['id'])
+    if replace:
+        for name, item in remote.items():
+            if name not in expected or (item.get('digest'), item.get('size')) != expected[name] or item.get('state') != 'uploaded':
+                run('gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/{item["id"]}')
+        remote = assets(run, repo, current['id'])
 
     def verify(remote):
         for name, item in remote.items():
@@ -66,7 +88,7 @@ def publish(run, repo, tag, commit, folder, title, notes):
                 raise ValueError('Existing release asset does not match prepared bytes: '+name)
 
     verify(remote)
-    if not current['draft']:
+    if not current['draft'] and not replace:
         if set(remote) != set(expected):
             raise ValueError('Published release has an incomplete asset set')
         return  # A completed retry must not mutate the published release.
@@ -94,5 +116,6 @@ def publish(run, repo, tag, commit, folder, title, notes):
             raise ValueError('Uploaded release asset is missing: '+path.name)
     if set(remote) != set(expected):
         raise ValueError('Draft release has an incomplete asset set')
-    run('gh', 'release', 'edit', tag, '--repo', repo, '--draft=false', '--prerelease',
-        '--latest=false', '--title', title, '--notes-file', str(notes))
+    if finalize:
+        run('gh', 'release', 'edit', tag, '--repo', repo, '--draft=false', '--prerelease='+str(prerelease).lower(),
+            '--latest=false', '--title', title, '--notes-file', str(notes))

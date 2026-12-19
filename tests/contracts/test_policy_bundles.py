@@ -59,7 +59,7 @@ class PolicyContractsTests(unittest.TestCase):
 
     def test_bundle_documentation_and_release_gate(self):
         import re
-        for relative in ('docs/control-plane/policy-bundles.md','docs/adr/005-signed-policy-bundles.md'):
+        for relative in ('docs/control-plane/policy-bundles.md','docs/security/security-invariants.md'):
             file=ROOT/relative
             for target in re.findall(r'\]\(([^)]+)\)',file.read_text()):
                 if not target.startswith(('http:','https:','#')):self.assertTrue((file.parent/target.split('#')[0]).exists(),target)
@@ -68,7 +68,7 @@ class PolicyContractsTests(unittest.TestCase):
             self.assertEqual('./.github/workflows/policy.yml',workflow['jobs']['policy-compatibility']['uses'])
             self.assertIn('policy-compatibility',workflow['jobs']['container-and-replicas']['needs'])
         pipeline=yaml.safe_load((ROOT/'.github/workflows/ci.yml').read_text())
-        self.assertEqual({'foundation','clients','images'},set(pipeline['jobs']['release']['needs']))
+        self.assertNotIn('release',pipeline['jobs'])
         # Canonical policy/custody checks remain in the shared foundation owner;
         # production delegated effects and restore proof remain in images.
         foundation=(ROOT/'tools/check.py').read_text()

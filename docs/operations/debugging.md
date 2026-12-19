@@ -1,13 +1,13 @@
 # How to debug ToolGate
 
-For HTTP 423, inspect device enablement, connection approval and its deadline. For server tools also inspect local-tools and the fixed executor. Retain protected identity and fix the blocking registry/filter; do not weaken TLS or custody.
+For HTTP 423, inspect device enablement, connection approval and its deadline. Retain protected identity and fix the blocking registry/filter; do not weaken TLS or custody.
 
 See [Device registry and tool-call controls](../control-plane/device-registry.md).
 
 For managed runtimes, start with `olo-toolgate-client runtimes status` and
 `runtimes prepare`. Check exact image/version, local engine access and resource/
 seccomp capability, plus the [runtime troubleshooting guide](../client/local-runtimes.md#limits-health-and-recovery).
-UNSUPPORTED Batch/CMD/WASM cannot be fixed by enabling host execution.
+A runtime kind other than `JAVA_SDK` cannot be fixed by enabling host execution.
 
 Start with the [execution and configuration guide](execution-guide.md). Collect
 the software version, UTC time, component, response status/error code and server
@@ -144,7 +144,7 @@ Do not assume an absent log file means no requests occurred.
 
 | Symptom | Check and recovery |
 |---|---|
-| UI unavailable | Correct `/console/` origin, Control pod readiness, ingress/TLS and NetworkPolicy; `make dev` does not start the UI |
+| UI unavailable | Correct `/console/` origin, Control pod readiness, ingress/TLS and NetworkPolicy; the contributor `make dev` serves the console at `http://127.0.0.1:8080/console/` |
 | UI/API 401 | Token expiry, signed claims, issuer/audience, mounted RSA public key and UTC clock; obtain a fresh IdP token |
 | API 403 | Tenant, dedicated role and enabled directory user; admin alone does not authorize approval or enrollment |
 | API 409 | Refresh authoritative revision/state, references, quota and idempotency scope; a spent approval cannot be replayed |
@@ -152,7 +152,7 @@ Do not assume an absent log file means no requests occurred.
 | Download cards unavailable | Image contains verified manifest; `control.clientDownloads.enabled` true; manifest API reachable; default image intentionally has no archives |
 | Download 404/503 | Allowlisted current filename, changed release URL, two-transfer capacity, startup hash/size verification; deploy a verified bundle rather than editing live assets |
 | Gateway won't start | Valid bounded JSON, required files, no unknown/duplicate fields, current credential/policy deadlines and extractor bindings |
-| Gateway EMPTY/EXPIRED | Bundle fetch JWT freshness, TLS/DNS/egress, key ID, signature/hash, sequence floor, tenant/issuer/audience and clocks; publish a fresh reviewed bundle |
+| Gateway authority unavailable | Check the configured Control origin, service credential, TLS/DNS/egress, readiness and current directory authority; cached bundles cannot restore execution |
 | ASK remains blocked | Current published ASK policy, enabled approver, deadline, exact operation binding, online Control/DB and unused permit; refresh authoritative state |
 | Client enrollment fails | Exact HTTPS origin, signed discovery, device CA and server trust, enroller role/code deadline, IPC authorized peer and fingerprint confirmation |
 | Client health unready | Check-in connectivity, revoked owner/device, certificate expiry and stale readiness; offline state grants no permission |
@@ -167,7 +167,7 @@ permit consumption or path custody. A Gateway restart begins with EMPTY in bundl
 mode; it does not load a trusted disk cache. A Helm rollback does not rewind
 database history or policy sequence. Use the
 [bundle recovery procedures](../control-plane/policy-bundles.md) and
-[database upgrade/recovery guide](../control-plane/upgrades.md).
+[database upgrade/recovery guide](../architecture/compatibility.md).
 
 ## Verify a fix
 

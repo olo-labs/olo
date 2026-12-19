@@ -1,0 +1,20 @@
+// Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+// Initial producer only: resolve declared external classpaths without running
+// tests or claiming runtime qualification. Use --no-configuration-cache.
+gradle.projectsEvaluated {
+    rootProject.tasks.register('toolgatePrepareJavaDependencies') {
+        doLast {
+            rootProject.allprojects.sort { it.path }.each { project ->
+                // Quarkus owns its internal profile configurations and prepares
+                // their dependencies during the initial application build.
+                project.configurations.toList().findAll {
+                    it.canBeResolved && (it.name ==~ /(?i).*(compileClasspath|runtimeClasspath|annotationProcessor)/
+                        || it.name in ['jacocoAgent', 'jacocoAnt'])
+                }.sort { it.name }.each { configuration ->
+                    logger.lifecycle("Preparing dependency cache: ${project.path}:${configuration.name}")
+                    configuration.resolve()
+                }
+            }
+        }
+    }
+}

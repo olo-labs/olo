@@ -214,6 +214,7 @@
   "DeviceApproval": {
     "autoApprove": false
   },
+  "DeclaredId": "toolu_01A9q",
   "Digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "Dispatch": {
     "permit": {
@@ -221,7 +222,15 @@
     },
     "arguments": {
       "orderId": "123456"
-    }
+    },
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "executionContext": {
+      "toolCallId": "call_7Hq2",
+      "sessionId": "sess-42",
+      "agentRunId": "run-9",
+      "tracestate": "vendor=opaque"
+    },
+    "collectSpans": true
   },
   "EffectApproval": {
     "toolId": "acme.orders/orders.refund",
@@ -256,6 +265,15 @@
     "retryable": false
   },
   "EventId": "control:118",
+  "ExecutionContext": {
+    "executionId": "ex-4f2a9c0e1b7d4e8a9c3f2b1a0d9e8f7c",
+    "attemptNumber": 1,
+    "toolCallId": "call_7Hq2",
+    "sessionId": "sess-42",
+    "agentRunId": "run-9",
+    "parentInvocationId": "inv-4",
+    "tracestate": "vendor=opaque"
+  },
   "ExecutionSettings": {
     "async": true,
     "maxDurationMs": 900000,
@@ -290,6 +308,402 @@
     "request": {
       "mode": "form"
     }
+  },
+  "InsightsAdmissionAck": {
+    "sequence": 4,
+    "duplicate": false
+  },
+  "InsightsAdmissionBatch": {
+    "gatewayId": "gw-1",
+    "epoch": "e-7f3a",
+    "sequence": 4,
+    "droppedRequests": 0,
+    "counts": [
+      {
+        "bucketStartUnixMs": 1791676800000,
+        "toolId": "acme.orders/orders.refund",
+        "category": "POLICY_DENIED",
+        "count": 3
+      },
+      {
+        "bucketStartUnixMs": 1791676800000,
+        "category": "UNAUTHENTICATED",
+        "count": 1
+      }
+    ]
+  },
+  "InsightsAdmissionCategory": "POLICY_DENIED",
+  "InsightsAdmissionCount": {
+    "bucketStartUnixMs": 1791676800000,
+    "toolId": "acme.orders/orders.refund",
+    "category": "POLICY_DENIED",
+    "count": 3
+  },
+  "InsightsAdmissionPoint": {
+    "bucketStartUnixMs": 1791676800000,
+    "category": "POLICY_DENIED",
+    "count": 3
+  },
+  "InsightsAttempt": {
+    "attemptNumber": 1,
+    "executionId": "ex-7576f712baed62964bc828cdba88bdbe",
+    "executorId": "host-1",
+    "startedAtUnixMs": 1791676800040,
+    "endedAtUnixMs": 1791676800190,
+    "outcome": "SUCCEEDED",
+    "durationMs": 150
+  },
+  "InsightsErrorCategory": "TOOL_ERROR",
+  "InsightsGranularity": "MINUTE",
+  "InsightsInvocation": {
+    "tenantId": "tenant-1",
+    "invocationId": "inv-5",
+    "toolId": "acme.orders/orders.lookup",
+    "action": "invoke",
+    "clientId": "bind-1",
+    "userId": "u1",
+    "agentId": "agent-planner",
+    "toolCallId": "toolu_01A9q",
+    "sessionId": "sess-42",
+    "agentRunId": "run-9",
+    "parentInvocationId": "inv-4",
+    "outcome": "SUCCEEDED",
+    "attempts": 1,
+    "acceptedAtUnixMs": 1791676800000,
+    "queuedAtUnixMs": 1791676800005,
+    "firstStartedAtUnixMs": 1791676800040,
+    "terminalAtUnixMs": 1791676800190,
+    "queueMs": 35,
+    "executionMs": 150,
+    "endToEndMs": 190,
+    "partialCoverage": false
+  },
+  "InsightsInvocationDetail": {
+    "invocation": {
+      "tenantId": "tenant-1",
+      "invocationId": "inv-5",
+      "toolId": "acme.orders/orders.lookup",
+      "action": "invoke",
+      "clientId": "bind-1",
+      "userId": "u1",
+      "agentId": "agent-planner",
+      "toolCallId": "toolu_01A9q",
+      "sessionId": "sess-42",
+      "outcome": "SUCCEEDED",
+      "attempts": 1,
+      "acceptedAtUnixMs": 1791676800000,
+      "queuedAtUnixMs": 1791676800005,
+      "firstStartedAtUnixMs": 1791676800040,
+      "terminalAtUnixMs": 1791676800190,
+      "queueMs": 35,
+      "executionMs": 150,
+      "endToEndMs": 190,
+      "partialCoverage": false
+    },
+    "attempts": [
+      {
+        "attemptNumber": 1,
+        "executionId": "ex-7576f712baed62964bc828cdba88bdbe"
+      }
+    ],
+    "transitions": [
+      {
+        "factSeq": 1,
+        "toState": "QUEUED",
+        "occurredAtUnixMs": 1791676800000
+      },
+      {
+        "factSeq": 2,
+        "fromState": "QUEUED",
+        "toState": "RESERVED",
+        "occurredAtUnixMs": 1791676800020
+      }
+    ],
+    "transitionsRetained": true,
+    "spans": [
+      {
+        "traceId": "0af7651916cd43dd8448eb211c80319c",
+        "spanId": "b7ad6b7169203331",
+        "parentSpanId": "00f067aa0ba902b7",
+        "name": "HOST_EGRESS",
+        "source": "TOOL_HOST",
+        "invocationId": "inv-5",
+        "executionId": "ex-7576f712baed62964bc828cdba88bdbe",
+        "startUnixMs": 1791676800040,
+        "durationMs": 120,
+        "status": "OK",
+        "routeId": "orders.get",
+        "httpStatus": 200
+      }
+    ],
+    "spanState": "RETAINED"
+  },
+  "InsightsInvocationPage": {
+    "items": [
+      {
+        "tenantId": "tenant-1",
+        "invocationId": "inv-5",
+        "toolId": "acme.orders/orders.lookup",
+        "action": "invoke",
+        "clientId": "bind-1",
+        "userId": "u1",
+        "agentId": "agent-planner",
+        "toolCallId": "toolu_01A9q",
+        "sessionId": "sess-42",
+        "outcome": "SUCCEEDED",
+        "attempts": 1,
+        "acceptedAtUnixMs": 1791676800000,
+        "queuedAtUnixMs": 1791676800005,
+        "firstStartedAtUnixMs": 1791676800040,
+        "terminalAtUnixMs": 1791676800190,
+        "queueMs": 35,
+        "executionMs": 150,
+        "endToEndMs": 190,
+        "partialCoverage": false
+      }
+    ],
+    "next": "1791676800000:inv-5"
+  },
+  "InsightsMode": "BASIC",
+  "InsightsOutcome": "SUCCEEDED",
+  "InsightsRebuildRequest": {
+    "tenantId": "tenant-1",
+    "fromUnixMs": 1791676800000,
+    "toUnixMs": 1791680400000,
+    "dryRun": true
+  },
+  "InsightsRebuildResult": {
+    "tenantId": "tenant-1",
+    "fromUnixMs": 1791676800000,
+    "toUnixMs": 1791680400000,
+    "cellsCompared": 12,
+    "cellsDiffering": 0,
+    "applied": false
+  },
+  "InsightsSeries": {
+    "granularity": "MINUTE",
+    "fromUnixMs": 1791676800000,
+    "toUnixMs": 1791676860000,
+    "groupBy": "TOOL",
+    "histogramBoundsMs": [
+      1,
+      2,
+      5,
+      10,
+      20,
+      50,
+      100,
+      200,
+      500,
+      1000,
+      2000,
+      5000,
+      10000,
+      30000,
+      60000,
+      120000,
+      300000,
+      600000,
+      1800000,
+      3600000
+    ],
+    "points": [
+      {
+        "bucketStartUnixMs": 1791676800000,
+        "key": "acme.orders/orders.lookup",
+        "outcome": "SUCCEEDED",
+        "count": 3,
+        "durationCount": 3,
+        "durationSumMs": 610,
+        "histogram": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "admissions": [
+      {
+        "bucketStartUnixMs": 1791676800000,
+        "category": "POLICY_DENIED",
+        "count": 3
+      }
+    ]
+  },
+  "InsightsSeriesPoint": {
+    "bucketStartUnixMs": 1791676800000,
+    "key": "acme.orders/orders.lookup",
+    "outcome": "SUCCEEDED",
+    "count": 3,
+    "durationCount": 3,
+    "durationSumMs": 610,
+    "histogram": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "InsightsSession": {
+    "tenantId": "tenant-1",
+    "sessionId": "sess-42",
+    "firstAcceptedAtUnixMs": 1791676800000,
+    "lastActivityUnixMs": 1791676860000,
+    "calls": 7,
+    "succeeded": 5,
+    "failed": 1,
+    "unfinished": 1,
+    "agentRuns": 2,
+    "tools": 3
+  },
+  "InsightsSessionPage": {
+    "items": [
+      {
+        "tenantId": "tenant-1",
+        "sessionId": "sess-42",
+        "firstAcceptedAtUnixMs": 1791676800000,
+        "lastActivityUnixMs": 1791676860000,
+        "calls": 7,
+        "succeeded": 5,
+        "failed": 1,
+        "unfinished": 1,
+        "agentRuns": 2,
+        "tools": 3
+      }
+    ],
+    "next": "1791676860000:sess-42",
+    "callsWithoutSession": 12
+  },
+  "InsightsSessionTimeline": {
+    "tenantId": "tenant-1",
+    "sessionId": "sess-42",
+    "invocations": [
+      {
+        "tenantId": "tenant-1",
+        "invocationId": "inv-5",
+        "toolId": "acme.orders/orders.lookup",
+        "action": "invoke",
+        "clientId": "bind-1",
+        "userId": "u1",
+        "agentId": "agent-planner",
+        "toolCallId": "toolu_01A9q",
+        "sessionId": "sess-42",
+        "agentRunId": "run-9",
+        "parentInvocationId": "inv-4",
+        "outcome": "SUCCEEDED",
+        "attempts": 1,
+        "acceptedAtUnixMs": 1791676800000,
+        "queuedAtUnixMs": 1791676800005,
+        "firstStartedAtUnixMs": 1791676800040,
+        "terminalAtUnixMs": 1791676800190,
+        "queueMs": 35,
+        "executionMs": 150,
+        "endToEndMs": 190,
+        "partialCoverage": false
+      }
+    ],
+    "truncated": false
+  },
+  "InsightsSourceGap": {
+    "tenantId": "tenant-1",
+    "gatewayId": "gw-1",
+    "epoch": "e-7f3a",
+    "lastSequence": 4,
+    "missingSequences": 1,
+    "lastSeenUnixMs": 1791676800000,
+    "droppedRequests": 0
+  },
+  "InsightsSpan": {
+    "traceId": "0af7651916cd43dd8448eb211c80319c",
+    "spanId": "b7ad6b7169203331",
+    "parentSpanId": "00f067aa0ba902b7",
+    "name": "HOST_EGRESS",
+    "source": "TOOL_HOST",
+    "invocationId": "inv-5",
+    "executionId": "ex-7576f712baed62964bc828cdba88bdbe",
+    "startUnixMs": 1791676800040,
+    "durationMs": 120,
+    "status": "OK",
+    "routeId": "orders.get",
+    "httpStatus": 200
+  },
+  "InsightsSpanAck": {
+    "accepted": 1,
+    "refused": 0
+  },
+  "InsightsSpanBatch": {
+    "spans": [
+      {
+        "traceId": "0af7651916cd43dd8448eb211c80319c",
+        "spanId": "b7ad6b7169203331",
+        "parentSpanId": "00f067aa0ba902b7",
+        "name": "HOST_EGRESS",
+        "source": "TOOL_HOST",
+        "invocationId": "inv-5",
+        "executionId": "ex-7576f712baed62964bc828cdba88bdbe",
+        "startUnixMs": 1791676800040,
+        "durationMs": 120,
+        "status": "OK",
+        "routeId": "orders.get",
+        "httpStatus": 200
+      }
+    ],
+    "droppedSpans": 0
+  },
+  "InsightsSpanName": "HOST_EXECUTE",
+  "InsightsSpanSource": "GATEWAY",
+  "InsightsSpanState": "RETAINED",
+  "InsightsSpanStatus": "ERROR",
+  "InsightsStatus": {
+    "mode": "BASIC",
+    "generatedAtUnixMs": 1791676860000,
+    "tenants": 2,
+    "unprojectedFacts": 3,
+    "oldestUnprojectedUnixMs": 1791676859000,
+    "summariesSuspendedTenants": 0,
+    "failedTenants": 0,
+    "sourceGaps": []
+  },
+  "InsightsTransition": {
+    "factSeq": 2,
+    "fromState": "QUEUED",
+    "toState": "RESERVED",
+    "occurredAtUnixMs": 1791676800020
   },
   "InvocationAdmission": {
     "invocationId": "inv-5",
@@ -355,7 +769,8 @@
   "InvocationResultReport": {
     "invocationId": "inv-5",
     "fencingToken": "nonce-77",
-    "outcome": "OUTCOME_UNKNOWN"
+    "outcome": "OUTCOME_UNKNOWN",
+    "executionTier": "HOST_NATIVE"
   },
   "InvocationSubmission": {
     "invocationId": "inv-5",
@@ -438,7 +853,9 @@
     "mode": "TERMINATE",
     "reason": "Advisory TG-2026-07",
     "issuedAtUnixMs": 1791676800000,
-    "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "authorizationEpoch": 1
   },
   "KillEventPage": {
     "kills": [
@@ -452,7 +869,9 @@
         "mode": "TERMINATE",
         "reason": "Advisory TG-2026-07",
         "issuedAtUnixMs": 1791676800000,
-        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+        "tenantId": "10000000-0000-4000-8000-000000000001",
+        "authorizationEpoch": 1
       }
     ],
     "recoveries": [],
@@ -474,7 +893,9 @@
         "mode": "TERMINATE",
         "reason": "Advisory TG-2026-07",
         "issuedAtUnixMs": 1791676800000,
-        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+        "tenantId": "10000000-0000-4000-8000-000000000001",
+        "authorizationEpoch": 1
       }
     ],
     "recoveries": [
@@ -489,7 +910,9 @@
           "admin-2"
         ],
         "issuedAtUnixMs": 1791680400000,
-        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+        "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+        "tenantId": "10000000-0000-4000-8000-000000000001",
+        "authorizationEpoch": 1
       }
     ],
     "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
@@ -975,7 +1398,16 @@
   "PermitConsumed": {
     "invocationId": "inv-5",
     "fencingToken": "nonce-77",
-    "leaseExpiresAtUnixMs": 1791676830000
+    "leaseExpiresAtUnixMs": 1791676830000,
+    "authorizationEpoch": 1,
+    "killScope": {
+      "packageId": "acme.orders",
+      "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "publisher": "Acme",
+      "toolId": "acme.orders/orders.refund",
+      "poolId": "pool-1",
+      "imageDigest": ""
+    }
   },
   "PermitConsumption": {
     "invocationId": "inv-5",
@@ -1051,7 +1483,9 @@
       "admin-2"
     ],
     "issuedAtUnixMs": 1791680400000,
-    "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "authorizationEpoch": 1
   },
   "RecoveryRequest": {
     "supersedes": [
@@ -1788,7 +2222,13 @@
     "secretHandles": [],
     "deadlineUnixMs": 1791676830000,
     "catalogRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "executionContext": {
+      "executionId": "ex-4f2a9c0e1b7d4e8a9c3f2b1a0d9e8f7c",
+      "attemptNumber": 1,
+      "toolCallId": "call_7Hq2",
+      "sessionId": "sess-42"
+    }
   },
   "ToolKind": "SERVER",
   "ToolLimits": {
@@ -1826,5 +2266,3756 @@
   "UnixMs": 1791676800000,
   "ValueSource": "ENVIRONMENT",
   "ValueType": "INT",
-  "VariableName": "TimeoutSeconds"
+  "VariableName": "TimeoutSeconds",
+  "ControlSettingsView": {
+    "formatVersion": 2,
+    "revision": 5,
+    "gateway": {
+      "gatewayName": "ToolGate EU"
+    },
+    "deviceApproval": {
+      "autoApprove": true,
+      "durationMs": 86400000,
+      "ownerUserId": "admin-1"
+    },
+    "clientCheckIn": {
+      "checkInMs": 2000,
+      "jitterPct": 20,
+      "offlineAfterMs": 120000,
+      "source": "ENVIRONMENT"
+    },
+    "configuration": {
+      "requiredReviews": 2
+    }
+  },
+  "RunEventKind": "PROGRESS",
+  "RunEventSource": "EXECUTOR",
+  "RunEventFrame": {
+    "sequence": 1,
+    "emittedAtUnixMs": 1700000000000,
+    "kind": "PROGRESS",
+    "fraction": 0.5,
+    "message": "Half way"
+  },
+  "RunEventBatch": {
+    "invocationId": "inv-5",
+    "fencingToken": "nonce-77",
+    "attempt": 1,
+    "events": [
+      {
+        "sequence": 1,
+        "emittedAtUnixMs": 1700000000000,
+        "kind": "PROGRESS",
+        "fraction": 0.5,
+        "message": "Half way"
+      },
+      {
+        "sequence": 2,
+        "emittedAtUnixMs": 1700000000001,
+        "kind": "LOG",
+        "level": "info",
+        "message": "fetched order"
+      }
+    ],
+    "droppedFrames": 0
+  },
+  "RunEventAck": {
+    "invocationId": "inv-5",
+    "attempt": 1,
+    "acceptedThrough": 2,
+    "duplicates": 0,
+    "refused": 0
+  },
+  "RunEvent": {
+    "cursor": 3,
+    "source": "EXECUTOR",
+    "kind": "LOG",
+    "attempt": 1,
+    "sequence": 2,
+    "executorId": "host-1",
+    "emittedAtUnixMs": 1700000000001,
+    "recordedAtUnixMs": 1700000000002,
+    "level": "info",
+    "message": "fetched order"
+  },
+  "RunEventGap": {
+    "attempt": 1,
+    "fromSequence": 3,
+    "toSequence": 4
+  },
+  "RunEventPage": {
+    "invocationId": "inv-5",
+    "state": "SUCCEEDED",
+    "terminal": true,
+    "toolId": "acme.orders/items.get",
+    "executorId": "host-1",
+    "events": [
+      {
+        "cursor": 1,
+        "source": "PLATFORM",
+        "kind": "STATE",
+        "state": "QUEUED",
+        "recordedAtUnixMs": 1700000000000
+      },
+      {
+        "cursor": 3,
+        "source": "EXECUTOR",
+        "kind": "LOG",
+        "attempt": 1,
+        "sequence": 2,
+        "executorId": "host-1",
+        "emittedAtUnixMs": 1700000000001,
+        "recordedAtUnixMs": 1700000000002,
+        "level": "info",
+        "message": "fetched order"
+      },
+      {
+        "cursor": 4,
+        "source": "EXECUTOR",
+        "kind": "RESULT",
+        "attempt": 1,
+        "executorId": "host-1",
+        "recordedAtUnixMs": 1700000000003,
+        "result": {
+          "kind": "RESULT",
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello World"
+            }
+          ],
+          "structuredContent": {
+            "message": "Hello World"
+          },
+          "isError": false
+        }
+      }
+    ],
+    "nextCursor": 4,
+    "more": false,
+    "truncated": false,
+    "droppedFrames": 0,
+    "expired": false,
+    "gaps": []
+  },
+  "ProfilePackageSource": "BUNDLE",
+  "ProfileToolActivation": {
+    "toolId": "examples.loans/evaluate",
+    "toolGroupId": "MockToolGroup"
+  },
+  "ProfilePackage": {
+    "packageId": "examples.loans",
+    "source": "MARKETPLACE",
+    "version": "0.1.0",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "required": true,
+    "hostIds": [
+      "tool-host-local"
+    ],
+    "globals": {},
+    "tools": [
+      {
+        "toolId": "examples.loans/evaluate",
+        "toolGroupId": "MockToolGroup"
+      }
+    ],
+    "bindingIds": [
+      "mocks-on-tool-host"
+    ]
+  },
+  "ProfileReadinessCase": {
+    "toolId": "examples.loans/evaluate",
+    "agentId": "readiness-agent",
+    "arguments": {
+      "applicantId": "A-1003"
+    },
+    "expected": {
+      "decision": "APPROVE"
+    }
+  },
+  "DeploymentProfile": {
+    "profileVersion": 2,
+    "profileId": "demo3",
+    "packages": [
+      {
+        "packageId": "examples.loans",
+        "source": "MARKETPLACE",
+        "version": "0.1.0",
+        "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "required": true,
+        "hostIds": [
+          "tool-host-local"
+        ],
+        "globals": {},
+        "tools": [
+          {
+            "toolId": "examples.loans/evaluate",
+            "toolGroupId": "MockToolGroup"
+          }
+        ],
+        "bindingIds": [
+          "mocks-on-tool-host"
+        ]
+      }
+    ],
+    "readiness": [
+      {
+        "toolId": "examples.loans/evaluate",
+        "agentId": "readiness-agent",
+        "arguments": {
+          "applicantId": "A-1003"
+        },
+        "expected": {
+          "decision": "APPROVE"
+        }
+      }
+    ]
+  },
+  "ProvisioningState": "PENDING",
+  "ProvisioningStep": "DEPLOY",
+  "ProvisioningPackageStatus": {
+    "packageId": "examples.loans",
+    "version": "0.1.0",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "required": true,
+    "state": "PENDING",
+    "step": "DEPLOY",
+    "reason": "Tool Host tool-host-local has not registered",
+    "toolIds": []
+  },
+  "ProvisioningStatus": {
+    "profileId": "demo3",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "generation": 1,
+    "state": "PENDING",
+    "packages": [
+      {
+        "packageId": "examples.loans",
+        "version": "0.1.0",
+        "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "required": true,
+        "state": "PENDING",
+        "step": "DEPLOY",
+        "reason": "Tool Host tool-host-local has not registered",
+        "toolIds": []
+      }
+    ],
+    "appliedAtUnixMs": 1700000000000,
+    "changes": [
+      {
+        "packageId": "examples.hotfolder",
+        "change": "CHANGED",
+        "previousVersion": "0.1.0",
+        "previousPackageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "version": "0.2.0",
+        "packageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "previousProfileDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "ProvisioningStatusPage": {
+    "items": [
+      {
+        "profileId": "demo3",
+        "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "generation": 1,
+        "state": "PENDING",
+        "packages": [
+          {
+            "packageId": "examples.loans",
+            "version": "0.1.0",
+            "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "required": true,
+            "state": "PENDING",
+            "step": "DEPLOY",
+            "reason": "Tool Host tool-host-local has not registered",
+            "toolIds": []
+          }
+        ],
+        "appliedAtUnixMs": 1700000000000,
+        "changes": [
+          {
+            "packageId": "examples.hotfolder",
+            "change": "CHANGED",
+            "previousVersion": "0.1.0",
+            "previousPackageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "0.2.0",
+            "packageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "previousProfileDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      }
+    ]
+  },
+  "ClientReleaseRequest": {
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "ClientReleaseTool": {
+    "toolId": "ololabs.hello-world/client_greet",
+    "supported": true
+  },
+  "ClientRelease": {
+    "packageId": "ololabs.hello-world",
+    "version": "1.0.0",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "image": "registry.example.com/toolgate/client-tools@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "runtimeVersion": "21.0.12+1",
+    "manifestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "signed": false,
+    "document": {
+      "formatVersion": 1
+    },
+    "documentBase64": "eyJmb3JtYXRWZXJzaW9uIjoxfQ",
+    "tools": [
+      {
+        "toolId": "ololabs.hello-world/client_greet",
+        "supported": true
+      },
+      {
+        "toolId": "acme.orders/items.get",
+        "supported": false,
+        "reason": "needs HTTP routes"
+      }
+    ]
+  },
+  "BrokerOperation": "FILES_READ",
+  "BrokerRequestFrame": {
+    "kind": "BROKER_REQUEST",
+    "requestId": "b-1",
+    "operation": "FILES_READ",
+    "request": {
+      "path": "notes/today.txt"
+    }
+  },
+  "BrokerResponseFrame": {
+    "kind": "BROKER_RESPONSE",
+    "requestId": "b-1",
+    "result": {
+      "text": "hello"
+    }
+  },
+  "ProfileChangeKind": "CHANGED",
+  "ProfileChange": {
+    "packageId": "examples.hotfolder",
+    "change": "CHANGED",
+    "previousVersion": "0.1.0",
+    "previousPackageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "version": "0.2.0",
+    "packageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "TenantUuid": "10000000-0000-4000-8000-000000000001",
+  "DiscoveryKeyId": "discovery-a",
+  "DiscoveryHeader": {
+    "alg": "RS256",
+    "typ": "toolgate-discovery+jws",
+    "kid": "discovery-a"
+  },
+  "DiscoveryPublicKey": {
+    "kty": "RSA",
+    "use": "sig",
+    "alg": "RS256",
+    "kid": "discovery-a",
+    "n": "kznaO8XqDV31Uy6c3OSIhqBF90Wk5NQo8fEHKvvr3nRSIAaMrUqnZhenycJhKuK2i9VTF486wGpMgtnUiqka9DNHtiS1Fns1U590wJhKAPG21ReGlG25tyBKUcFawSY6f4BpTaFSfnmghq_arGBSVVo3G_CAoT2LjAC5gs_5BNDWiLbcJlep8mEFyfU4znjlvUy92DQRMSffnGt2ZCk27cAvExEUPdKwEQCL8YJtlhXdeIy9zIqmOwI5cM_9QCJB7pg2n6jlPFInJ6VLzjN_FjnlAxaHx3jHj8A4LI6PrLSaxc-y2KkfaWJbIaobm1xuz0dpuX4KsfxIWJC11mOAc9RBS7QdjEX08jazxavjW7338ay_NYRoMsMa_CeXnir_gL12XJqUy0VwUGSRRNcMLENi225EiWra0SFE7GFCnCG6XzdHkD5rwBfPpqDsIbt-77HnzuPQUjVaZUGzQOlxhpJb0ZpSi-IPSihIs4V6NfzVfSh0HjS7-Keh-2VnB8oD",
+    "e": "AQAB"
+  },
+  "DiscoveryKeySet": {
+    "keys": [
+      {
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "kid": "discovery-a",
+        "n": "kznaO8XqDV31Uy6c3OSIhqBF90Wk5NQo8fEHKvvr3nRSIAaMrUqnZhenycJhKuK2i9VTF486wGpMgtnUiqka9DNHtiS1Fns1U590wJhKAPG21ReGlG25tyBKUcFawSY6f4BpTaFSfnmghq_arGBSVVo3G_CAoT2LjAC5gs_5BNDWiLbcJlep8mEFyfU4znjlvUy92DQRMSffnGt2ZCk27cAvExEUPdKwEQCL8YJtlhXdeIy9zIqmOwI5cM_9QCJB7pg2n6jlPFInJ6VLzjN_FjnlAxaHx3jHj8A4LI6PrLSaxc-y2KkfaWJbIaobm1xuz0dpuX4KsfxIWJC11mOAc9RBS7QdjEX08jazxavjW7338ay_NYRoMsMa_CeXnir_gL12XJqUy0VwUGSRRNcMLENi225EiWra0SFE7GFCnCG6XzdHkD5rwBfPpqDsIbt-77HnzuPQUjVaZUGzQOlxhpJb0ZpSi-IPSihIs4V6NfzVfSh0HjS7-Keh-2VnB8oD",
+        "e": "AQAB"
+      }
+    ]
+  },
+  "DiscoveryAuthorityState": "ACTIVE",
+  "DiscoveryDeviceAuthority": {
+    "keyId": "0a41585ac8ab8c02d264bca47fcdb956a3b9263fda2bc88c45f37e8c9d14bf4a",
+    "state": "ACTIVE",
+    "certificatePem": "-----BEGIN CERTIFICATE-----\nMIIErDCCAxSgAwIBAgIUM7iJmHQocaUY6SOMm9OJiY92Od8wDQYJKoZIhvcNAQEL\nBQAwfDEgMB4GA1UECgwXVG9vbEdhdGUgZGlzY292ZXJ5IHRlc3QxLTArBgNVBAsM\nJDEwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMTEpMCcGA1UEAwwg\nVGVuYW50IGRldmljZSBpZGVudGl0eSBhdXRob3JpdHkwHhcNMjMxMTE0MjIxMjIw\nWhcNMjMxMTE1MjIxMzIwWjB8MSAwHgYDVQQKDBdUb29sR2F0ZSBkaXNjb3Zlcnkg\ndGVzdDEtMCsGA1UECwwkMTAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAw\nMDAxMSkwJwYDVQQDDCBUZW5hbnQgZGV2aWNlIGlkZW50aXR5IGF1dGhvcml0eTCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAIIhx1l6rmk94msxuL0F37aa\najZ6QTs6wPImRhTI7HL0LD2H+WAPX2nrdVnLiFx9Dl6GQY0th9fiwR64b2oYT+f2\nIEXYNqY1BKwrOLpIuyWsqubGcG1NgT+TwQ1LhrReOkjNypMVGgOyScLoySn4ysro\nDR7qOHrxGpu1z1MOjZAf9Yv7OBcHwqpE9n96ZW69Q7p1BF+4FPwl/Ul4mpX8ZzSk\ngbwQIlq8Rt1/GC4N73Izl7T4KuW3Vmha7LrCkaMsAeXwBuVEGeIXip27rEVFoZ1T\nbfCJ697rRkbKyPAuxpFVhaoadGfUNRj03r/dLr/Vy8KEzoTWzrLY01S72AMHgzK4\nYrqbU1LHwdBDr4lF6dZK90EkYm/LIr8sP3tpkCavyvVw51C4IE1+aRmpl6PMNlMs\nb+NFZ++//Lkjg0vhcmzCO6qodxAoT7QFgu0o8tOLZRVEOV4mrgg7xLW6bqbJyv2z\nqGPTEZs9tuQ1dd2A5Ns8UnomFYRF0YNo9XZNAL3MbQIDAQABoyYwJDASBgNVHRMB\nAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAYEA\neNIY1RKf+G8oz0BrwpCHv69UPaBIhiW6qnIg+2WDOBsSsidzAG8ib8Yy5kY/RqIr\nr5J8CR4KODs2BhLmCCaGQzI79XuHdVmA1D5PdL0sP1CNWIMwqaL6xIF7Myxve71s\nZn0Y3JmlJKNUzEeYCkf9xzvsakaJ7gLz5xyQ959gs2RqhXHgHt3+emvwKtgFyFUQ\nLaUI7WDXN5MMMu+0RqxEilg4TnDV797ZTEwLMI7N7ThEVoEhv/MZfY4jYWAoy4Cs\neJ/4ne07/LEpIaWlZDfurIRv8NVZGAQa5u6wPMXW2tNtCuiRFKe/9qiLMFULlrnq\n1Y7dw4v9orgBc5yiR5i0BMIBFcuJ/K89Jcg1Tt6PSx/HvW6+tyFatyxeTa2LMoVz\nUFZ8Hk59iAXXV2vY4RR2TAvWKQ/kV+jz/tcRvYHQ/83qk9fHGZ3IpLy7MywNDtjF\n0wgHxxKlQKbSd71sYCbT/+pCuwJjvEjN7k0h1zRSfmjWwFVJVODPmRYHCzZZD20u\n-----END CERTIFICATE-----\n"
+  },
+  "TenantDiscovery": {
+    "protocolVersion": 2,
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "issuer": "urn:toolgate:tenant:10000000-0000-4000-8000-000000000001",
+    "audiences": [
+      "https://tenant.example.test"
+    ],
+    "serverId": "server",
+    "organization": "Example tenant",
+    "controlUrl": "https://tenant.example.test",
+    "gatewayUrl": "https://tenant.example.test",
+    "verificationUri": "https://tenant.example.test/console/#enroll",
+    "minimumClientVersion": "0.0.0",
+    "issuedAtUnixMs": 1700000000000,
+    "expiresAtUnixMs": 1700000300000,
+    "keySetVersion": 1,
+    "discoveryKeys": {
+      "keys": [
+        {
+          "kty": "RSA",
+          "use": "sig",
+          "alg": "RS256",
+          "kid": "discovery-a",
+          "n": "kznaO8XqDV31Uy6c3OSIhqBF90Wk5NQo8fEHKvvr3nRSIAaMrUqnZhenycJhKuK2i9VTF486wGpMgtnUiqka9DNHtiS1Fns1U590wJhKAPG21ReGlG25tyBKUcFawSY6f4BpTaFSfnmghq_arGBSVVo3G_CAoT2LjAC5gs_5BNDWiLbcJlep8mEFyfU4znjlvUy92DQRMSffnGt2ZCk27cAvExEUPdKwEQCL8YJtlhXdeIy9zIqmOwI5cM_9QCJB7pg2n6jlPFInJ6VLzjN_FjnlAxaHx3jHj8A4LI6PrLSaxc-y2KkfaWJbIaobm1xuz0dpuX4KsfxIWJC11mOAc9RBS7QdjEX08jazxavjW7338ay_NYRoMsMa_CeXnir_gL12XJqUy0VwUGSRRNcMLENi225EiWra0SFE7GFCnCG6XzdHkD5rwBfPpqDsIbt-77HnzuPQUjVaZUGzQOlxhpJb0ZpSi-IPSihIs4V6NfzVfSh0HjS7-Keh-2VnB8oD",
+          "e": "AQAB"
+        }
+      ]
+    },
+    "deviceIssuerKeyId": "0a41585ac8ab8c02d264bca47fcdb956a3b9263fda2bc88c45f37e8c9d14bf4a",
+    "deviceAuthorities": [
+      {
+        "keyId": "0a41585ac8ab8c02d264bca47fcdb956a3b9263fda2bc88c45f37e8c9d14bf4a",
+        "state": "ACTIVE",
+        "certificatePem": "-----BEGIN CERTIFICATE-----\nMIIErDCCAxSgAwIBAgIUM7iJmHQocaUY6SOMm9OJiY92Od8wDQYJKoZIhvcNAQEL\nBQAwfDEgMB4GA1UECgwXVG9vbEdhdGUgZGlzY292ZXJ5IHRlc3QxLTArBgNVBAsM\nJDEwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMTEpMCcGA1UEAwwg\nVGVuYW50IGRldmljZSBpZGVudGl0eSBhdXRob3JpdHkwHhcNMjMxMTE0MjIxMjIw\nWhcNMjMxMTE1MjIxMzIwWjB8MSAwHgYDVQQKDBdUb29sR2F0ZSBkaXNjb3Zlcnkg\ndGVzdDEtMCsGA1UECwwkMTAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAw\nMDAxMSkwJwYDVQQDDCBUZW5hbnQgZGV2aWNlIGlkZW50aXR5IGF1dGhvcml0eTCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAIIhx1l6rmk94msxuL0F37aa\najZ6QTs6wPImRhTI7HL0LD2H+WAPX2nrdVnLiFx9Dl6GQY0th9fiwR64b2oYT+f2\nIEXYNqY1BKwrOLpIuyWsqubGcG1NgT+TwQ1LhrReOkjNypMVGgOyScLoySn4ysro\nDR7qOHrxGpu1z1MOjZAf9Yv7OBcHwqpE9n96ZW69Q7p1BF+4FPwl/Ul4mpX8ZzSk\ngbwQIlq8Rt1/GC4N73Izl7T4KuW3Vmha7LrCkaMsAeXwBuVEGeIXip27rEVFoZ1T\nbfCJ697rRkbKyPAuxpFVhaoadGfUNRj03r/dLr/Vy8KEzoTWzrLY01S72AMHgzK4\nYrqbU1LHwdBDr4lF6dZK90EkYm/LIr8sP3tpkCavyvVw51C4IE1+aRmpl6PMNlMs\nb+NFZ++//Lkjg0vhcmzCO6qodxAoT7QFgu0o8tOLZRVEOV4mrgg7xLW6bqbJyv2z\nqGPTEZs9tuQ1dd2A5Ns8UnomFYRF0YNo9XZNAL3MbQIDAQABoyYwJDASBgNVHRMB\nAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAYEA\neNIY1RKf+G8oz0BrwpCHv69UPaBIhiW6qnIg+2WDOBsSsidzAG8ib8Yy5kY/RqIr\nr5J8CR4KODs2BhLmCCaGQzI79XuHdVmA1D5PdL0sP1CNWIMwqaL6xIF7Myxve71s\nZn0Y3JmlJKNUzEeYCkf9xzvsakaJ7gLz5xyQ959gs2RqhXHgHt3+emvwKtgFyFUQ\nLaUI7WDXN5MMMu+0RqxEilg4TnDV797ZTEwLMI7N7ThEVoEhv/MZfY4jYWAoy4Cs\neJ/4ne07/LEpIaWlZDfurIRv8NVZGAQa5u6wPMXW2tNtCuiRFKe/9qiLMFULlrnq\n1Y7dw4v9orgBc5yiR5i0BMIBFcuJ/K89Jcg1Tt6PSx/HvW6+tyFatyxeTa2LMoVz\nUFZ8Hk59iAXXV2vY4RR2TAvWKQ/kV+jz/tcRvYHQ/83qk9fHGZ3IpLy7MywNDtjF\n0wgHxxKlQKbSd71sYCbT/+pCuwJjvEjN7k0h1zRSfmjWwFVJVODPmRYHCzZZD20u\n-----END CERTIFICATE-----\n"
+      }
+    ]
+  },
+  "SignedTenantDiscovery": {
+    "jws": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImRpc2NvdmVyeS1hIiwidHlwIjoidG9vbGdhdGUtZGlzY292ZXJ5K2p3cyJ9.eyJhdWRpZW5jZXMiOlsiaHR0cHM6Ly90ZW5hbnQuZXhhbXBsZS50ZXN0Il0sImNvbnRyb2xVcmwiOiJodHRwczovL3RlbmFudC5leGFtcGxlLnRlc3QiLCJkZXZpY2VBdXRob3JpdGllcyI6W3siY2VydGlmaWNhdGVQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUVyRENDQXhTZ0F3SUJBZ0lVTTdpSm1IUW9jYVVZNlNPTW05T0ppWTkyT2Q4d0RRWUpLb1pJaHZjTkFRRUxcbkJRQXdmREVnTUI0R0ExVUVDZ3dYVkc5dmJFZGhkR1VnWkdselkyOTJaWEo1SUhSbGMzUXhMVEFyQmdOVkJBc01cbkpERXdNREF3TURBd0xUQXdNREF0TkRBd01DMDRNREF3TFRBd01EQXdNREF3TURBd01URXBNQ2NHQTFVRUF3d2dcblZHVnVZVzUwSUdSbGRtbGpaU0JwWkdWdWRHbDBlU0JoZFhSb2IzSnBkSGt3SGhjTk1qTXhNVEUwTWpJeE1qSXdcbldoY05Nak14TVRFMU1qSXhNekl3V2pCOE1TQXdIZ1lEVlFRS0RCZFViMjlzUjJGMFpTQmthWE5qYjNabGNua2dcbmRHVnpkREV0TUNzR0ExVUVDd3drTVRBd01EQXdNREF0TURBd01DMDBNREF3TFRnd01EQXRNREF3TURBd01EQXdcbk1EQXhNU2t3SndZRFZRUUREQ0JVWlc1aGJuUWdaR1YyYVdObElHbGtaVzUwYVhSNUlHRjFkR2h2Y21sMGVUQ0NcbkFhSXdEUVlKS29aSWh2Y05BUUVCQlFBRGdnR1BBRENDQVlvQ2dnR0JBSUloeDFsNnJtazk0bXN4dUwwRjM3YWFcbmFqWjZRVHM2d1BJbVJoVEk3SEwwTEQySCtXQVBYMm5yZFZuTGlGeDlEbDZHUVkwdGg5Zml3UjY0YjJvWVQrZjJcbklFWFlOcVkxQkt3ck9McEl1eVdzcXViR2NHMU5nVCtUd1ExTGhyUmVPa2pOeXBNVkdnT3lTY0xveVNuNHlzcm9cbkRSN3FPSHJ4R3B1MXoxTU9qWkFmOVl2N09CY0h3cXBFOW45NlpXNjlRN3AxQkYrNEZQd2wvVWw0bXBYOFp6U2tcbmdid1FJbHE4UnQxL0dDNE43M0l6bDdUNEt1VzNWbWhhN0xyQ2thTXNBZVh3QnVWRUdlSVhpcDI3ckVWRm9aMVRcbmJmQ0o2OTdyUmtiS3lQQXV4cEZWaGFvYWRHZlVOUmowM3IvZExyL1Z5OEtFem9UV3pyTFkwMVM3MkFNSGd6SzRcbllycWJVMUxId2RCRHI0bEY2ZFpLOTBFa1ltL0xJcjhzUDN0cGtDYXZ5dlZ3NTFDNElFMSthUm1wbDZQTU5sTXNcbmIrTkZaKysvL0xramcwdmhjbXpDTzZxb2R4QW9UN1FGZ3Uwbzh0T0xaUlZFT1Y0bXJnZzd4TFc2YnFiSnl2MnpcbnFHUFRFWnM5dHVRMWRkMkE1TnM4VW5vbUZZUkYwWU5vOVhaTkFMM01iUUlEQVFBQm95WXdKREFTQmdOVkhSTUJcbkFmOEVDREFHQVFIL0FnRUFNQTRHQTFVZER3RUIvd1FFQXdJQkJqQU5CZ2txaGtpRzl3MEJBUXNGQUFPQ0FZRUFcbmVOSVkxUktmK0c4b3owQnJ3cENIdjY5VVBhQkloaVc2cW5JZysyV0RPQnNTc2lkekFHOGliOFl5NWtZL1JxSXJcbnI1SjhDUjRLT0RzMkJoTG1DQ2FHUXpJNzlYdUhkVm1BMUQ1UGRMMHNQMUNOV0lNd3FhTDZ4SUY3TXl4dmU3MXNcblpuMFkzSm1sSktOVXpFZVlDa2Y5eHp2c2FrYUo3Z0x6NXh5UTk1OWdzMlJxaFhIZ0h0MytlbXZ3S3RnRnlGVVFcbkxhVUk3V0RYTjVNTU11KzBScXhFaWxnNFRuRFY3OTdaVEV3TE1JN043VGhFVm9FaHYvTVpmWTRqWVdBb3k0Q3NcbmVKLzRuZTA3L0xFcElhV2xaRGZ1cklSdjhOVlpHQVFhNXU2d1BNWFcydE50Q3VpUkZLZS85cWlMTUZVTGxybnFcbjFZN2R3NHY5b3JnQmM1eWlSNWkwQk1JQkZjdUovSzg5SmNnMVR0NlBTeC9Idlc2K3R5RmF0eXhlVGEyTE1vVnpcblVGWjhIazU5aUFYWFYydlk0UlIyVEF2V0tRL2tWK2p6L3RjUnZZSFEvODNxazlmSEdaM0lwTHk3TXl3TkR0akZcbjB3Z0h4eEtsUUtiU2Q3MXNZQ2JULytwQ3V3Smp2RWpON2swaDF6UlNmbWpXd0ZWSlZPRFBtUllIQ3paWkQyMHVcbi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS1cbiIsImtleUlkIjoiMGE0MTU4NWFjOGFiOGMwMmQyNjRiY2E0N2ZjZGI5NTZhM2I5MjYzZmRhMmJjODhjNDVmMzdlOGM5ZDE0YmY0YSIsInN0YXRlIjoiQUNUSVZFIn1dLCJkZXZpY2VJc3N1ZXJLZXlJZCI6IjBhNDE1ODVhYzhhYjhjMDJkMjY0YmNhNDdmY2RiOTU2YTNiOTI2M2ZkYTJiYzg4YzQ1ZjM3ZThjOWQxNGJmNGEiLCJkaXNjb3ZlcnlLZXlzIjp7ImtleXMiOlt7ImFsZyI6IlJTMjU2IiwiZSI6IkFRQUIiLCJraWQiOiJkaXNjb3ZlcnktYSIsImt0eSI6IlJTQSIsIm4iOiJrem5hTzhYcURWMzFVeTZjM09TSWhxQkY5MFdrNU5RbzhmRUhLdnZyM25SU0lBYU1yVXFuWmhlbnljSmhLdUsyaTlWVEY0ODZ3R3BNZ3RuVWlxa2E5RE5IdGlTMUZuczFVNTkwd0poS0FQRzIxUmVHbEcyNXR5QktVY0Zhd1NZNmY0QnBUYUZTZm5tZ2hxX2FyR0JTVlZvM0dfQ0FvVDJMakFDNWdzXzVCTkRXaUxiY0psZXA4bUVGeWZVNHpuamx2VXk5MkRRUk1TZmZuR3QyWkNrMjdjQXZFeEVVUGRLd0VRQ0w4WUp0bGhYZGVJeTl6SXFtT3dJNWNNXzlRQ0pCN3BnMm42amxQRkluSjZWTHpqTl9Gam5sQXhhSHgzakhqOEE0TEk2UHJMU2F4Yy15MktrZmFXSmJJYW9ibTF4dXowZHB1WDRLc2Z4SVdKQzExbU9BYzlSQlM3UWRqRVgwOGphenhhdmpXNzMzOGF5X05ZUm9Nc01hX0NlWG5pcl9nTDEyWEpxVXkwVndVR1NSUk5jTUxFTmkyMjVFaVdyYTBTRkU3R0ZDbkNHNlh6ZEhrRDVyd0JmUHBxRHNJYnQtNzdIbnp1UFFValZhWlVHelFPbHhocEpiMFpwU2ktSVBTaWhJczRWNk5melZmU2gwSGpTNy1LZWgtMlZuQjhvRCIsInVzZSI6InNpZyJ9XX0sImV4cGlyZXNBdFVuaXhNcyI6MTcwMDAwMDMwMDAwMCwiZ2F0ZXdheVVybCI6Imh0dHBzOi8vdGVuYW50LmV4YW1wbGUudGVzdCIsImlzc3VlZEF0VW5peE1zIjoxNzAwMDAwMDAwMDAwLCJpc3N1ZXIiOiJ1cm46dG9vbGdhdGU6dGVuYW50OjEwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImtleVNldFZlcnNpb24iOjEsIm1pbmltdW1DbGllbnRWZXJzaW9uIjoiMC4wLjAiLCJvcmdhbml6YXRpb24iOiJFeGFtcGxlIHRlbmFudCIsInByb3RvY29sVmVyc2lvbiI6Miwic2VydmVySWQiOiJzZXJ2ZXIiLCJ0ZW5hbnRJZCI6IjEwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsInZlcmlmaWNhdGlvblVyaSI6Imh0dHBzOi8vdGVuYW50LmV4YW1wbGUudGVzdC9jb25zb2xlLyNlbnJvbGwifQ.FkKbZ2avCHkoWO89BkszYybou0ZvTFk_zi4_cEk-DrCfEyjoZ3HlsDcSZ_1YJ-_fVVU0hck_OulKTun-JtJKFAwl9ZoyqFoMsirJCubce3npg2GYj7Org3eHoTj6uIU_pKXGHEv7qfq0U2ra9emVZJ1TLLolp4p36rD5QbBTmuwpC5T4jvKWRoI9mILmSP-BRB3JVNkkzJBcOazcR6tz1W99xBu_4_pXlcE5aBQ5JTF5wemSQ3H6-h0cNujkcRlMQTV6CJhjCst54oKxUS7J3iWk8dq646hq4PUXlo05VT62OkADpDoflR-opWogRVpqdVl7Z-R4qE6Vgrpo2uknUbgo-QrA8nJrk9KsL10XiTAqH91BW09WKUX_VWfd0CcqVGN_2iyYs6iWtuRUrwpBvJ-VfGIYUjyyL-KlgYcxm0Ke-SnLKrruDf3PtMmxoKTpmnJsZ8S0A4ODC9zhk3h7y6jizLdgwkRSrjdzPHOclVRIu_ILU0Gi0Kekc9cLAslq"
+  },
+  "ConsoleClientOperation": "HEALTH",
+  "ConsoleClientRequest": {
+    "kind": "console-tenant-state",
+    "requestId": "console-health-1",
+    "operation": "HEALTH",
+    "consoleUrl": "https://tenant.example.test/console/",
+    "expectedTenantId": "10000000-0000-4000-8000-000000000001"
+  },
+  "ConsoleClientResponse": {
+    "requestId": "console-response",
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "health": {
+      "state": "UNENROLLED",
+      "ready": false,
+      "uptimeSeconds": 1,
+      "successfulCheckIns": 1,
+      "failedCheckIns": 1,
+      "reportSequence": 1
+    }
+  },
+  "McpServerSlug": "orders",
+  "McpServerUrl": "https://mcp.example.com/mcp",
+  "McpSpkiPin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "McpAuthScheme": "HEADER",
+  "McpUpstreamAuth": {
+    "secretName": "orders/mcp-key",
+    "scheme": "HEADER",
+    "header": "X-Api-Key"
+  },
+  "McpServerState": "SCANNED",
+  "McpVerificationStatus": "UNVERIFIED",
+  "McpCheckFailure": "PIN_MISMATCH",
+  "McpVerification": {
+    "status": "UNVERIFIED",
+    "approvalSequence": 2,
+    "checkedAtUnixMs": 1792000000000,
+    "failure": "UPSTREAM_UNREACHABLE"
+  },
+  "McpQuarantineReason": "OUTPUT_INVALID",
+  "McpQuarantine": {
+    "reason": "DEFINITION_CHANGED",
+    "evidenceId": "scan-7",
+    "toolIds": [
+      "mcp.orders/get-order"
+    ],
+    "serverWide": false,
+    "atUnixMs": 1792000000000,
+    "approvalSequence": 2
+  },
+  "McpServerRegistrationRequest": {
+    "slug": "orders",
+    "url": "https://mcp.example.com/mcp",
+    "auth": {
+      "secretName": "orders/mcp-token",
+      "scheme": "BEARER"
+    },
+    "bindingId": "orders-binding",
+    "strict": true
+  },
+  "McpServerRegistration": {
+    "slug": "orders",
+    "url": "https://mcp.example.com/mcp",
+    "auth": {
+      "secretName": "orders/mcp-token",
+      "scheme": "BEARER"
+    },
+    "bindingId": "orders-binding",
+    "strict": false,
+    "state": "QUARANTINED",
+    "revision": 3,
+    "createdAtUnixMs": 1792000000000,
+    "latestSnapshotRevision": 2,
+    "approvalSequence": 2,
+    "verification": {
+      "status": "CURRENT",
+      "approvalSequence": 2,
+      "checkedAtUnixMs": 1792000000000
+    },
+    "quarantine": {
+      "reason": "DEFINITION_CHANGED",
+      "evidenceId": "scan-7",
+      "toolIds": [
+        "mcp.orders/get-order"
+      ],
+      "serverWide": false,
+      "atUnixMs": 1792000000000,
+      "approvalSequence": 2
+    }
+  },
+  "McpServerRegistrationPage": {
+    "items": [
+      {
+        "slug": "orders",
+        "url": "https://mcp.example.com/mcp",
+        "auth": {
+          "secretName": "orders/mcp-token",
+          "scheme": "BEARER"
+        },
+        "bindingId": "orders-binding",
+        "strict": false,
+        "state": "APPROVED",
+        "revision": 3,
+        "createdAtUnixMs": 1792000000000,
+        "latestSnapshotRevision": 2,
+        "approvalSequence": 2,
+        "verification": {
+          "status": "CURRENT",
+          "approvalSequence": 2,
+          "checkedAtUnixMs": 1792000000000
+        }
+      }
+    ]
+  },
+  "McpServerInfo": {
+    "name": "orders-mcp",
+    "version": "1.4.0",
+    "title": "Orders"
+  },
+  "McpUpstreamTool": {
+    "name": "get_order",
+    "description": "Read one order.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "title": "Get order",
+    "outputSchema": {
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  "McpToolDefinition": {
+    "tool": {
+      "name": "get_order",
+      "description": "Read one order.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "McpSnapshot": {
+    "revision": 2,
+    "scanId": "scan-7",
+    "serverInfo": {
+      "name": "orders-mcp",
+      "version": "1.4.0"
+    },
+    "protocolVersion": "2025-11-25",
+    "spkiPin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "scannedAtUnixMs": 1792000000000,
+    "tools": [
+      {
+        "tool": {
+          "name": "get_order",
+          "description": "Read one order.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "McpScanPurpose": "REFRESH",
+  "McpScanState": "ADMITTED",
+  "McpScanJob": {
+    "scanId": "scan-7",
+    "slug": "orders",
+    "purpose": "REFRESH",
+    "state": "FINISHED",
+    "hostId": "tool-host-local",
+    "createdAtUnixMs": 1792000000000,
+    "deadlineUnixMs": 1792000030000,
+    "approvalSequence": 2,
+    "snapshotRevision": 3
+  },
+  "McpScanClaims": {
+    "jti": "scan-permit-1",
+    "iss": "control",
+    "aud": "tool-host-local",
+    "iat": 1792000000000,
+    "exp": 1792000010000,
+    "scanId": "scan-7",
+    "slug": "orders",
+    "registrationRevision": 3,
+    "bindingId": "orders-binding",
+    "purpose": "REFRESH",
+    "url": "https://mcp.example.com/mcp",
+    "auth": {
+      "secretName": "orders/mcp-token",
+      "scheme": "BEARER"
+    },
+    "spkiPins": [
+      "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    ],
+    "approvalSequence": 2,
+    "fencingToken": "fence-7",
+    "deadlineUnixMs": 1792000030000
+  },
+  "McpScanDispatch": {
+    "scanId": "scan-7",
+    "permit": "eyJhbGciOiJSUzI1NiJ9.eyJzY2FuSWQiOiJzY2FuLTcifQ.c2ln"
+  },
+  "McpScanResult": {
+    "scanId": "scan-7",
+    "fencingToken": "fence-7",
+    "serverInfo": {
+      "name": "orders-mcp",
+      "version": "1.4.0"
+    },
+    "protocolVersion": "2025-11-25",
+    "spkiPin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "tools": [
+      {
+        "name": "get_order",
+        "description": "Read one order.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    ]
+  },
+  "McpScanFailureReport": {
+    "scanId": "scan-7",
+    "fencingToken": "fence-7",
+    "failure": "PIN_MISMATCH",
+    "observedSpkiPin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "McpToolApproval": {
+    "upstreamName": "get_order",
+    "name": "get-order",
+    "effectPolicy": {
+      "classification": "READ",
+      "consentRequired": false,
+      "acknowledgedUnfencedRisk": false
+    }
+  },
+  "McpApprovalRequest": {
+    "snapshotRevision": 2,
+    "tools": [
+      {
+        "upstreamName": "get_order",
+        "name": "get-order",
+        "effectPolicy": {
+          "classification": "READ",
+          "consentRequired": false,
+          "acknowledgedUnfencedRisk": false
+        }
+      }
+    ]
+  },
+  "McpApprovedTool": {
+    "toolId": "mcp.orders/get-order",
+    "upstreamName": "get_order",
+    "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "effectPolicy": {
+      "classification": "READ",
+      "consentRequired": false,
+      "acknowledgedUnfencedRisk": false
+    }
+  },
+  "McpApproval": {
+    "sequence": 2,
+    "snapshotRevision": 2,
+    "tools": [
+      {
+        "toolId": "mcp.orders/get-order",
+        "upstreamName": "get_order",
+        "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "effectPolicy": {
+          "classification": "READ",
+          "consentRequired": false,
+          "acknowledgedUnfencedRisk": false
+        }
+      }
+    ],
+    "spkiPins": [
+      "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    ],
+    "packageId": "mcp.orders",
+    "packageVersion": "1.0.2",
+    "packageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "approvedAtUnixMs": 1792000000000
+  },
+  "McpApprovalPage": {
+    "items": [
+      {
+        "sequence": 2,
+        "snapshotRevision": 2,
+        "tools": [
+          {
+            "toolId": "mcp.orders/get-order",
+            "upstreamName": "get_order",
+            "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "effectPolicy": {
+              "classification": "READ",
+              "consentRequired": false,
+              "acknowledgedUnfencedRisk": false
+            }
+          }
+        ],
+        "spkiPins": [
+          "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "packageId": "mcp.orders",
+        "packageVersion": "1.0.2",
+        "packageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "approvedAtUnixMs": 1792000000000
+      }
+    ]
+  },
+  "McpProxyServer": {
+    "slug": "orders",
+    "url": "https://mcp.example.com/mcp",
+    "auth": {
+      "secretName": "orders/mcp-token",
+      "scheme": "BEARER"
+    },
+    "serverInfo": {
+      "name": "orders-mcp",
+      "version": "1.4.0"
+    },
+    "spkiPins": [
+      "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    ]
+  },
+  "McpProxyDocument": {
+    "formatVersion": 1,
+    "server": {
+      "slug": "orders",
+      "url": "https://mcp.example.com/mcp",
+      "auth": {
+        "secretName": "orders/mcp-token",
+        "scheme": "BEARER"
+      },
+      "serverInfo": {
+        "name": "orders-mcp",
+        "version": "1.4.0"
+      },
+      "spkiPins": [
+        "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ]
+    },
+    "approvalSequence": 2,
+    "strict": false,
+    "tools": [
+      {
+        "toolId": "mcp.orders/get-order",
+        "upstreamName": "get_order",
+        "definitionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "effectPolicy": {
+          "classification": "READ",
+          "consentRequired": false,
+          "acknowledgedUnfencedRisk": false
+        }
+      }
+    ]
+  },
+  "McpQuarantineReport": {
+    "invocationId": "inv-42",
+    "fencingToken": "fence-42",
+    "reason": "OUTPUT_INVALID"
+  },
+  "McpPermitVerification": {
+    "status": "CURRENT",
+    "approvalSequence": 2,
+    "checkedAtUnixMs": 1792000000000
+  },
+  "ResultProvenance": "UNTRUSTED_UPSTREAM",
+  "McpSecretName": "orders/mcp-token",
+  "McpRefreshRequest": {
+    "invocationId": "inv-42",
+    "fencingToken": "fence-42"
+  },
+  "ToolAuthorization": {
+    "action": "memory.append",
+    "resources": [
+      "olo://{tenant}/conversation/{conversationId}"
+    ]
+  },
+  "ToolReconciliation": "STATUS_LOOKUP",
+  "EffectClassification": "READ",
+  "EffectBodyMode": "NONE",
+  "EffectIntentBlueprint": {
+    "path": "/send",
+    "query": {},
+    "headers": {},
+    "contentType": "",
+    "bodyMode": "NONE",
+    "body": null
+  },
+  "RouteEffectPolicy": {
+    "routeId": "send",
+    "classification": "FINANCIAL",
+    "consentRequired": false,
+    "acknowledgedUnfencedRisk": true,
+    "intent": {
+      "path": "/send",
+      "query": {},
+      "headers": {},
+      "contentType": "application/json",
+      "bodyMode": "CANONICAL_JSON",
+      "body": {
+        "recipient": {
+          "$arg": "/recipient"
+        },
+        "amount": {
+          "$arg": "/amount"
+        }
+      }
+    }
+  },
+  "RouteEffectReview": {
+    "policy": {
+      "routeId": "send",
+      "classification": "FINANCIAL",
+      "consentRequired": false,
+      "acknowledgedUnfencedRisk": true,
+      "intent": {
+        "path": "/send",
+        "query": {},
+        "headers": {},
+        "contentType": "application/json",
+        "bodyMode": "CANONICAL_JSON",
+        "body": {
+          "recipient": {
+            "$arg": "/recipient"
+          },
+          "amount": {
+            "$arg": "/amount"
+          }
+        }
+      }
+    },
+    "reviewedBy": "admin",
+    "reviewedAtUnixMs": 1000
+  },
+  "EffectGrantIssue": {
+    "invocationId": "inv-example",
+    "fencingToken": "fence-example",
+    "invocationPermit": {
+      "jws": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    },
+    "brokerInstanceId": "broker-example",
+    "handlerId": "handler-example",
+    "arguments": {
+      "recipient": "alice",
+      "amount": 1234
+    },
+    "httpRequestDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "httpRequestManifest": {
+      "version": "toolgate-http-request-v1",
+      "profileId": "sp-example",
+      "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "routeId": "send",
+      "scheme": "https",
+      "host": "api.example.test",
+      "port": 443,
+      "method": "POST",
+      "path": "/send",
+      "query": "",
+      "headers": {
+        "accept": [
+          "*/*"
+        ]
+      },
+      "contentType": "application/json",
+      "bodyDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authDeclarationId": null,
+      "credentialHeaders": []
+    }
+  },
+  "EffectGrantClaims": {
+    "iss": "control",
+    "aud": "device",
+    "iat": 1000,
+    "nbf": 1000,
+    "exp": 3000,
+    "tenantId": "tenant-example",
+    "invocationId": "inv-example",
+    "fencingToken": "fence-example",
+    "authorizationEpoch": 1,
+    "effectId": "eff-example",
+    "generation": 1,
+    "authNonce": "auth-example",
+    "brokerInstanceId": "broker-example",
+    "handlerId": "handler-example",
+    "httpRequestDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "routeId": "send",
+    "classification": "FINANCIAL",
+    "executorKeySha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "SignedEffectGrant": {
+    "jws": "eyJhbGciOiJSUzI1NiJ9.eyJleGFtcGxlIjp0cnVlfQ.c2lnbmF0dXJl"
+  },
+  "EffectGrant": {
+    "grant": {
+      "jws": "eyJhbGciOiJSUzI1NiJ9.eyJleGFtcGxlIjp0cnVlfQ.c2lnbmF0dXJl"
+    },
+    "validForMs": 2000
+  },
+  "EffectGrantDispatch": {
+    "grant": {
+      "jws": "eyJhbGciOiJSUzI1NiJ9.eyJleGFtcGxlIjp0cnVlfQ.c2lnbmF0dXJl"
+    },
+    "brokerInstanceId": "broker-example",
+    "handlerId": "handler-example"
+  },
+  "EffectGrantDispatchAllowed": {
+    "authorized": true
+  },
+  "McpEffectPolicy": {
+    "classification": "READ",
+    "consentRequired": false,
+    "acknowledgedUnfencedRisk": false
+  },
+  "NativeMcpEffectReview": {
+    "toolId": "mcp.orders/get-order",
+    "policy": {
+      "classification": "READ",
+      "consentRequired": false,
+      "acknowledgedUnfencedRisk": false
+    },
+    "reviewedBy": "admin",
+    "reviewedAtUnixMs": 1000
+  },
+  "EffectConsentMappingKind": "MAPPED_HTTP",
+  "EffectConsentMappedRequest": {
+    "kind": "MAPPED_HTTP",
+    "routeId": "payment",
+    "classification": "FINANCIAL",
+    "scheme": "https",
+    "host": "api.example.test",
+    "port": 443,
+    "method": "POST",
+    "path": "/pay",
+    "query": "",
+    "headers": {
+      "accept": [
+        "application/json"
+      ]
+    },
+    "contentType": "application/json",
+    "bodyMode": "CANONICAL_JSON",
+    "body": {
+      "recipient": "alice",
+      "amount": 5000,
+      "currency": "USD"
+    }
+  },
+  "EffectConsentSlot": {
+    "slotIndex": 0,
+    "request": {
+      "kind": "MAPPED_HTTP",
+      "routeId": "payment",
+      "classification": "FINANCIAL",
+      "scheme": "https",
+      "host": "api.example.test",
+      "port": 443,
+      "method": "POST",
+      "path": "/pay",
+      "query": "",
+      "headers": {
+        "accept": [
+          "application/json"
+        ]
+      },
+      "contentType": "application/json",
+      "bodyMode": "CANONICAL_JSON",
+      "body": {
+        "recipient": "alice",
+        "amount": 5000,
+        "currency": "USD"
+      }
+    },
+    "permittedCount": 1
+  },
+  "EffectConsentPreview": {
+    "consentId": "consent-1",
+    "tenantId": "tenant-1",
+    "operationId": "operation-1",
+    "runId": "run-1",
+    "toolId": "example.payments/pay",
+    "action": "pay",
+    "argumentsDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "resources": [],
+    "profileDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "notBeforeUnixMs": 1000,
+    "expiresAtUnixMs": 2000,
+    "slots": [
+      {
+        "slotIndex": 0,
+        "request": {
+          "kind": "MAPPED_HTTP",
+          "routeId": "payment",
+          "classification": "FINANCIAL",
+          "scheme": "https",
+          "host": "api.example.test",
+          "port": 443,
+          "method": "POST",
+          "path": "/pay",
+          "query": "",
+          "headers": {
+            "accept": [
+              "application/json"
+            ]
+          },
+          "contentType": "application/json",
+          "bodyMode": "CANONICAL_JSON",
+          "body": {
+            "recipient": "alice",
+            "amount": 5000,
+            "currency": "USD"
+          }
+        },
+        "permittedCount": 1
+      }
+    ]
+  },
+  "EffectConsentApprovalRequest": {
+    "previewDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "expectedRevision": 1
+  },
+  "EffectConsentState": "PENDING",
+  "EffectConsentBinding": {
+    "consentId": "consent-1",
+    "previewDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "EffectConsentView": {
+    "preview": {
+      "consentId": "consent-1",
+      "tenantId": "tenant-1",
+      "operationId": "operation-1",
+      "runId": "run-1",
+      "toolId": "example.payments/pay",
+      "action": "pay",
+      "argumentsDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "resources": [],
+      "profileDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "notBeforeUnixMs": 1000,
+      "expiresAtUnixMs": 2000,
+      "slots": [
+        {
+          "slotIndex": 0,
+          "request": {
+            "kind": "MAPPED_HTTP",
+            "routeId": "payment",
+            "classification": "FINANCIAL",
+            "scheme": "https",
+            "host": "api.example.test",
+            "port": 443,
+            "method": "POST",
+            "path": "/pay",
+            "query": "",
+            "headers": {
+              "accept": [
+                "application/json"
+              ]
+            },
+            "contentType": "application/json",
+            "bodyMode": "CANONICAL_JSON",
+            "body": {
+              "recipient": "alice",
+              "amount": 5000,
+              "currency": "USD"
+            }
+          },
+          "permittedCount": 1
+        }
+      ]
+    },
+    "previewDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "state": "PENDING",
+    "revision": 1
+  },
+  "EffectKey": "charge:customer-7",
+  "TargetDedupeScope": "GLOBAL",
+  "TargetDedupeDifferentBody": "REJECT",
+  "TargetDedupeGuarantee": {
+    "documentationUrl": "https://target.example.test/contracts/idempotency",
+    "retentionMs": 86400000,
+    "scope": "GLOBAL",
+    "scopeBindingDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "differentBody": "REJECT",
+    "reviewExpiresAtUnixMs": 1893456000000,
+    "header": "idempotency-key"
+  },
+  "RouteDedupeConfiguration": {
+    "profileDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "routeId": "send",
+    "guarantee": {
+      "documentationUrl": "https://target.example.test/contracts/idempotency",
+      "retentionMs": 86400000,
+      "scope": "GLOBAL",
+      "scopeBindingDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "differentBody": "REJECT",
+      "reviewExpiresAtUnixMs": 1893456000000,
+      "header": "idempotency-key"
+    }
+  },
+  "DownstreamEffectKey": {
+    "header": "idempotency-key",
+    "value": "tg-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "TargetEffectStatus": "COMPLETED",
+  "TargetEffectStatusReply": {
+    "key": "tg-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "COMPLETED",
+    "bodyDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "businessReceipt": "provider-receipt-1",
+    "resultDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "TargetEffectLookupResult": {
+    "invocationId": "operation-1",
+    "effectId": "eff-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "COMPLETED",
+    "outcomeRevision": 1,
+    "evidenceDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "RecoveryReadinessReason": "ELIGIBLE",
+  "RouteRecoveryReadiness": {
+    "routeId": "payment",
+    "reason": "ELIGIBLE",
+    "lookupAvailable": true,
+    "reviewExpiresAtUnixMs": 1800000000000
+  },
+  "ToolRecoveryReadiness": {
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "toolId": "acme.orders/refund",
+    "name": "Refund",
+    "automaticResendEligible": false,
+    "effectiveMethod": "STATUS_LOOKUP",
+    "reason": "UNQUALIFIED_EXECUTOR",
+    "routes": [
+      {
+        "routeId": "payment",
+        "reason": "ELIGIBLE",
+        "lookupAvailable": true,
+        "reviewExpiresAtUnixMs": 1800000000000
+      }
+    ]
+  },
+  "RecoveryPreflightPage": {
+    "items": [
+      {
+        "tenantId": "10000000-0000-4000-8000-000000000001",
+        "toolId": "acme.orders/refund",
+        "name": "Refund",
+        "automaticResendEligible": false,
+        "effectiveMethod": "STATUS_LOOKUP",
+        "reason": "UNQUALIFIED_EXECUTOR",
+        "routes": [
+          {
+            "routeId": "payment",
+            "reason": "ELIGIBLE",
+            "lookupAvailable": true,
+            "reviewExpiresAtUnixMs": 1800000000000
+          }
+        ]
+      }
+    ],
+    "observedAtUnixMs": 1790000000000,
+    "buildMode": "CURRENT_ONLY"
+  },
+  "FencedTargetClass": "SHARED_SQL",
+  "FencedTarget": {
+    "targetId": "billing",
+    "targetClass": "SHARED_SQL"
+  },
+  "TargetClaimConsumption": {
+    "grant": {
+      "jws": "eyJhbGciOiJSUzI1NiJ9.eyJleGFtcGxlIjp0cnVlfQ.c2lnbmF0dXJl"
+    },
+    "claimToken": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "httpRequestDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "executorKeySha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "KillAcknowledgement": {
+    "authorizationEpoch": 1,
+    "deliveryPath": "POLL"
+  },
+  "KillDeliveryPath": "POLL",
+  "KillProposalKind": "KILL",
+  "KillProposalState": "PENDING",
+  "KillReview": {
+    "reviewerUserId": "reviewer-1",
+    "approved": true,
+    "reviewedAtUnixMs": 1791676800000
+  },
+  "KillProposalDecision": {
+    "expectedRevision": 1,
+    "approve": true
+  },
+  "KillProposal": {
+    "id": "kill-proposal",
+    "requesterUserId": "maker",
+    "kind": "KILL",
+    "state": "PENDING",
+    "revision": 1,
+    "authorizationEpoch": 1,
+    "createdAtUnixMs": 1791676800000,
+    "expiresAtUnixMs": 1791677400000,
+    "scope": {
+      "kind": "TENANT"
+    },
+    "mode": "TERMINATE",
+    "reason": "Emergency",
+    "supersedes": [],
+    "reviews": []
+  },
+  "KillTrustKey": {
+    "kid": "organization",
+    "n": "gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "e": "AQAB"
+  },
+  "KillTrustDocument": {
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "authorizationEpoch": 1,
+    "keys": [
+      {
+        "kid": "organization",
+        "n": "gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "e": "AQAB"
+      }
+    ]
+  },
+  "KillExecutionScope": {
+    "packageId": "acme.orders",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "publisher": "Acme",
+    "toolId": "acme.orders/orders.refund",
+    "poolId": "pool-1",
+    "imageDigest": ""
+  },
+  "BreakGlassApprovalClaims": {
+    "tenantId": "10000000-0000-4000-8000-000000000001",
+    "requestId": "incident-551",
+    "scope": {
+      "kind": "TOOL",
+      "value": "acme.orders/orders.refund"
+    },
+    "mode": "STOP_NEW",
+    "reason": "Incident 551",
+    "issuedAtUnixMs": 1700000000000,
+    "notAfterUnixMs": 1700000600000
+  },
+  "NativePermitConsumed": {
+    "invocation": {
+      "id": "example",
+      "requestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evaluation": {
+        "context": {
+          "requestId": "example",
+          "tenantId": "example",
+          "mode": "HUMAN",
+          "chain": [],
+          "bindingId": "example",
+          "deviceId": "example"
+        },
+        "toolId": "example",
+        "action": "example",
+        "argumentsDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resources": [],
+        "toolDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packageDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nowUnixMs": 0,
+        "authorityRevision": 0,
+        "online": false
+      },
+      "state": "PENDING_APPROVAL",
+      "revision": 1,
+      "authorizationEpoch": 0,
+      "expiresAtUnixMs": 0,
+      "completedResources": [],
+      "diagnosticId": "example"
+    },
+    "fencingToken": "nonce-77",
+    "leaseExpiresAtUnixMs": 1700000030000,
+    "authorizationEpoch": 1,
+    "killScope": {
+      "packageId": "acme.orders",
+      "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "publisher": "Acme",
+      "toolId": "acme.orders/orders.refund",
+      "poolId": "pool-1",
+      "imageDigest": ""
+    }
+  },
+  "KillComponentKind": "TOOL_HOST",
+  "KillComponentDelivery": {
+    "kind": "TOOL_HOST",
+    "componentId": "host-1",
+    "authorizationEpoch": 1,
+    "acknowledgedAtUnixMs": 1700000000000,
+    "deliveryPath": "POLL"
+  },
+  "KillOverview": {
+    "state": {
+      "tenantId": "tenant-1",
+      "authorizationEpoch": 42,
+      "kills": [
+        {
+          "eventId": "control-breakglass:3",
+          "issuer": "control-breakglass",
+          "scope": {
+            "kind": "PACKAGE_DIGEST",
+            "value": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "mode": "TERMINATE",
+          "reason": "Advisory TG-2026-07",
+          "issuedAtUnixMs": 1791676800000,
+          "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+          "tenantId": "10000000-0000-4000-8000-000000000001",
+          "authorizationEpoch": 1
+        }
+      ],
+      "recoveries": [
+        {
+          "eventId": "control:118",
+          "issuer": "control",
+          "supersedes": [
+            "control-breakglass:3"
+          ],
+          "reviewers": [
+            "admin-1",
+            "admin-2"
+          ],
+          "issuedAtUnixMs": 1791680400000,
+          "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+          "tenantId": "10000000-0000-4000-8000-000000000001",
+          "authorizationEpoch": 1
+        }
+      ],
+      "signature": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    },
+    "components": [
+      {
+        "kind": "TOOL_HOST",
+        "componentId": "host-1",
+        "authorizationEpoch": 1,
+        "acknowledgedAtUnixMs": 1700000000000,
+        "deliveryPath": "POLL"
+      }
+    ],
+    "retainedEventCount": 2,
+    "archivedEventCount": 0,
+    "observedAtUnixMs": 1700000000000
+  },
+  "TriggerId": "examples.mail-idle/new-message",
+  "TriggerInstanceId": "c7b2-01",
+  "TriggerExecutorId": "toolhost-a",
+  "TriggerEventType": "examples.mail.message.received.v1",
+  "TriggerEventId": "AAMkAGI2-41",
+  "TriggerReason": "Started",
+  "TriggerMessage": "imap reconnecting",
+  "TriggerLeaseToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "TriggerTimestamp": "2026-10-31T10:02:11Z",
+  "TriggerSequence": 41,
+  "TriggerCheckpointBody": "AQID",
+  "TriggerKind": "SERVER_TRIGGER",
+  "TriggerMode": "PUSH",
+  "TriggerExecutor": "SERVER",
+  "TriggerSourceReplay": "STATE_SNAPSHOT",
+  "TriggerOverflow": "BLOCK",
+  "TriggerTerminalRejectionPolicy": "HALT",
+  "TriggerDesiredState": "Running",
+  "TriggerPhase": "Running",
+  "TriggerConditionType": "Ready",
+  "TriggerConditionStatus": "True",
+  "TriggerCheckpointLevel": "ACCEPTED",
+  "TriggerEmitStatus": "LOCAL_DURABLE",
+  "TriggerHealthStatus": "DEGRADED",
+  "TriggerEventKind": "state",
+  "TriggerDispositionKind": "REJECTED_TERMINAL",
+  "TriggerRejectionReason": "StaleLeaseEpoch",
+  "TriggerRevocationReason": "AssignmentStopped",
+  "TriggerProducerKind": "DEVICE",
+  "TriggerLifecycleAction": "Pause",
+  "TriggerFrameKind": "EMIT",
+  "TriggerLimits": {
+    "maxEventsPerHour": 600,
+    "maxEventBytes": 16384,
+    "maxCheckpointBytes": 16384,
+    "memoryMiB": 256,
+    "maxBrokerCallsPerMinute": 120,
+    "stopGraceMs": 10000
+  },
+  "TriggerSchedule": {
+    "resyncIntervalMs": 900000
+  },
+  "TriggerSnapshotCapacity": {
+    "capacity": 1024,
+    "maxKeyBytes": 32
+  },
+  "TriggerDescriptor": {
+    "kind": "SERVER_TRIGGER",
+    "triggerId": "examples.mail-idle/new-message",
+    "mode": "PUSH",
+    "executors": [
+      "SERVER"
+    ],
+    "eventType": "examples.mail.message.received.v1",
+    "configSchema": {
+      "type": "object"
+    },
+    "eventSchema": {
+      "type": "object"
+    },
+    "checkpointSchemaVersion": 1,
+    "sourceReplay": "STATE_SNAPSHOT",
+    "schedule": {
+      "resyncIntervalMs": 900000
+    },
+    "limits": {
+      "maxEventsPerHour": 600,
+      "maxEventBytes": 16384,
+      "maxCheckpointBytes": 16384,
+      "memoryMiB": 256,
+      "maxBrokerCallsPerMinute": 120,
+      "stopGraceMs": 10000
+    },
+    "overflow": "BLOCK",
+    "onTerminalRejection": "HALT",
+    "routes": [],
+    "tcpDestinations": [
+      "imap"
+    ],
+    "secrets": [
+      "imap-password"
+    ],
+    "permissions": [
+      "CREDENTIALS_IN_SANDBOX"
+    ],
+    "tiers": [
+      "OCI_SANDBOX"
+    ]
+  },
+  "TriggerDefinition": {
+    "descriptor": {
+      "kind": "SERVER_TRIGGER",
+      "triggerId": "examples.mail-idle/new-message",
+      "mode": "PUSH",
+      "executors": [
+        "SERVER"
+      ],
+      "eventType": "examples.mail.message.received.v1",
+      "configSchema": {
+        "type": "object"
+      },
+      "eventSchema": {
+        "type": "object"
+      },
+      "checkpointSchemaVersion": 1,
+      "sourceReplay": "STATE_SNAPSHOT",
+      "schedule": {
+        "resyncIntervalMs": 900000
+      },
+      "limits": {
+        "maxEventsPerHour": 600,
+        "maxEventBytes": 16384,
+        "maxCheckpointBytes": 16384,
+        "memoryMiB": 256,
+        "maxBrokerCallsPerMinute": 120,
+        "stopGraceMs": 10000
+      },
+      "overflow": "BLOCK",
+      "onTerminalRejection": "HALT",
+      "routes": [],
+      "tcpDestinations": [
+        "imap"
+      ],
+      "secrets": [
+        "imap-password"
+      ],
+      "permissions": [
+        "CREDENTIALS_IN_SANDBOX"
+      ],
+      "tiers": [
+        "OCI_SANDBOX"
+      ]
+    },
+    "triggerDescriptorDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "runtimeId": "jvm",
+    "entryPoint": "io.ololabs.toolgate.runtime.Main",
+    "artifactIds": [
+      "tool"
+    ]
+  },
+  "TriggerAssignmentName": "finance-inbox-pdf",
+  "TriggerLabel": {
+    "key": "team",
+    "value": "finance"
+  },
+  "TriggerTarget": {
+    "executor": "CLIENT",
+    "devices": [
+      "device-42"
+    ],
+    "deviceGroups": [
+      "finance-desktops"
+    ],
+    "excludeDevices": [
+      "device-7"
+    ],
+    "requiredDeviceGroupSets": [
+      [
+        "finance-desktops",
+        "on-call"
+      ],
+      [
+        "approved-file-devices"
+      ]
+    ]
+  },
+  "TriggerRollingUpdate": {
+    "maxUnavailable": "1"
+  },
+  "TriggerRolloutStrategy": {
+    "rollingUpdate": {
+      "maxUnavailable": "25%"
+    }
+  },
+  "TriggerAssignmentSpec": {
+    "trigger": "examples.hotfolder-watch/new-file",
+    "packageVersion": "1.0.0",
+    "target": {
+      "executor": "CLIENT",
+      "devices": [
+        "device-42"
+      ],
+      "deviceGroups": [
+        "finance-desktops"
+      ],
+      "excludeDevices": [
+        "device-7"
+      ]
+    },
+    "config": {
+      "folder": "inbox"
+    },
+    "globals": {},
+    "desiredState": "Running"
+  },
+  "TriggerAssignmentMetadata": {
+    "name": "finance-inbox-pdf",
+    "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "generation": 3,
+    "configRevision": 2,
+    "resourceVersion": "W/\"5\"",
+    "labels": [
+      {
+        "key": "team",
+        "value": "finance"
+      }
+    ],
+    "createdAtUnixMs": 1793413600000,
+    "updatedAtUnixMs": 1793413660000
+  },
+  "TriggerInstanceCounts": {
+    "desired": 2,
+    "pending": 1,
+    "starting": 0,
+    "running": 1,
+    "paused": 0,
+    "stopped": 0,
+    "failed": 0,
+    "unsupported": 0,
+    "stale": 0
+  },
+  "TriggerAssignmentConditionType": "Available",
+  "TriggerAssignmentCondition": {
+    "type": "Available",
+    "status": "False",
+    "reason": "InstancesPending",
+    "lastTransitionTime": "2026-10-31T10:02:11Z"
+  },
+  "TriggerAssignmentStatus": {
+    "observedGeneration": 3,
+    "instances": {
+      "desired": 2,
+      "pending": 1,
+      "starting": 0,
+      "running": 1,
+      "paused": 0,
+      "stopped": 0,
+      "failed": 0,
+      "unsupported": 0,
+      "stale": 0
+    },
+    "conditions": [
+      {
+        "type": "Available",
+        "status": "False",
+        "reason": "InstancesPending",
+        "lastTransitionTime": "2026-10-31T10:02:11Z"
+      }
+    ]
+  },
+  "TriggerAssignment": {
+    "apiVersion": "toolgate.olo/v1",
+    "kind": "TriggerAssignment",
+    "metadata": {
+      "name": "finance-inbox-pdf",
+      "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "generation": 3,
+      "configRevision": 2,
+      "resourceVersion": "W/\"5\"",
+      "labels": [
+        {
+          "key": "team",
+          "value": "finance"
+        }
+      ],
+      "createdAtUnixMs": 1793413600000,
+      "updatedAtUnixMs": 1793413660000
+    },
+    "spec": {
+      "trigger": "examples.hotfolder-watch/new-file",
+      "packageVersion": "1.0.0",
+      "target": {
+        "executor": "CLIENT",
+        "devices": [
+          "device-42"
+        ],
+        "deviceGroups": [
+          "finance-desktops"
+        ],
+        "excludeDevices": [
+          "device-7"
+        ]
+      },
+      "config": {
+        "folder": "inbox"
+      },
+      "globals": {},
+      "desiredState": "Running"
+    },
+    "status": {
+      "observedGeneration": 3,
+      "instances": {
+        "desired": 2,
+        "pending": 1,
+        "starting": 0,
+        "running": 1,
+        "paused": 0,
+        "stopped": 0,
+        "failed": 0,
+        "unsupported": 0,
+        "stale": 0
+      },
+      "conditions": [
+        {
+          "type": "Available",
+          "status": "False",
+          "reason": "InstancesPending",
+          "lastTransitionTime": "2026-10-31T10:02:11Z"
+        }
+      ]
+    }
+  },
+  "TriggerAssignmentCreate": {
+    "name": "finance-inbox-pdf",
+    "labels": [
+      {
+        "key": "team",
+        "value": "finance"
+      }
+    ],
+    "spec": {
+      "trigger": "examples.hotfolder-watch/new-file",
+      "packageVersion": "1.0.0",
+      "target": {
+        "executor": "CLIENT",
+        "devices": [
+          "device-42"
+        ],
+        "deviceGroups": [
+          "finance-desktops"
+        ],
+        "excludeDevices": [
+          "device-7"
+        ]
+      },
+      "config": {
+        "folder": "inbox"
+      },
+      "globals": {},
+      "desiredState": "Running"
+    }
+  },
+  "TriggerPageToken": "after-finance",
+  "TriggerAssignmentPage": {
+    "items": [
+      {
+        "apiVersion": "toolgate.olo/v1",
+        "kind": "TriggerAssignment",
+        "metadata": {
+          "name": "finance-inbox-pdf",
+          "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+          "generation": 3,
+          "configRevision": 2,
+          "resourceVersion": "W/\"5\"",
+          "labels": [
+            {
+              "key": "team",
+              "value": "finance"
+            }
+          ],
+          "createdAtUnixMs": 1793413600000,
+          "updatedAtUnixMs": 1793413660000
+        },
+        "spec": {
+          "trigger": "examples.hotfolder-watch/new-file",
+          "packageVersion": "1.0.0",
+          "target": {
+            "executor": "CLIENT",
+            "devices": [
+              "device-42"
+            ],
+            "deviceGroups": [
+              "finance-desktops"
+            ],
+            "excludeDevices": [
+              "device-7"
+            ]
+          },
+          "config": {
+            "folder": "inbox"
+          },
+          "globals": {},
+          "desiredState": "Running"
+        },
+        "status": {
+          "observedGeneration": 3,
+          "instances": {
+            "desired": 2,
+            "pending": 1,
+            "starting": 0,
+            "running": 1,
+            "paused": 0,
+            "stopped": 0,
+            "failed": 0,
+            "unsupported": 0,
+            "stale": 0
+          },
+          "conditions": [
+            {
+              "type": "Available",
+              "status": "False",
+              "reason": "InstancesPending",
+              "lastTransitionTime": "2026-10-31T10:02:11Z"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "TriggerInstanceChangeKind": "Added",
+  "TriggerInstanceChange": {
+    "instanceId": "ti-0123456789abcdef0123456789abcdef",
+    "executorId": "device-42",
+    "change": "Added",
+    "newDesiredState": "Running"
+  },
+  "TriggerAssignmentResult": {
+    "assignment": {
+      "apiVersion": "toolgate.olo/v1",
+      "kind": "TriggerAssignment",
+      "metadata": {
+        "name": "finance-inbox-pdf",
+        "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "generation": 3,
+        "configRevision": 2,
+        "resourceVersion": "W/\"5\"",
+        "labels": [
+          {
+            "key": "team",
+            "value": "finance"
+          }
+        ],
+        "createdAtUnixMs": 1793413600000,
+        "updatedAtUnixMs": 1793413660000
+      },
+      "spec": {
+        "trigger": "examples.hotfolder-watch/new-file",
+        "packageVersion": "1.0.0",
+        "target": {
+          "executor": "CLIENT",
+          "devices": [
+            "device-42"
+          ],
+          "deviceGroups": [
+            "finance-desktops"
+          ],
+          "excludeDevices": [
+            "device-7"
+          ]
+        },
+        "config": {
+          "folder": "inbox"
+        },
+        "globals": {},
+        "desiredState": "Running"
+      },
+      "status": {
+        "observedGeneration": 3,
+        "instances": {
+          "desired": 2,
+          "pending": 1,
+          "starting": 0,
+          "running": 1,
+          "paused": 0,
+          "stopped": 0,
+          "failed": 0,
+          "unsupported": 0,
+          "stale": 0
+        },
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "InstancesPending",
+            "lastTransitionTime": "2026-10-31T10:02:11Z"
+          }
+        ]
+      }
+    },
+    "dryRun": true,
+    "changes": [
+      {
+        "instanceId": "ti-0123456789abcdef0123456789abcdef",
+        "executorId": "device-42",
+        "change": "Added",
+        "newDesiredState": "Running"
+      }
+    ]
+  },
+  "TriggerDesiredStateSource": "Assignment",
+  "TriggerInstanceView": {
+    "instanceId": "ti-0123456789abcdef0123456789abcdef",
+    "assignment": "finance-inbox-pdf",
+    "triggerId": "examples.hotfolder-watch/new-file",
+    "executor": "CLIENT",
+    "executorId": "device-42",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "configRevision": 2,
+    "desiredState": "Running",
+    "desiredStateSource": "Assignment",
+    "phase": "Pending",
+    "conditions": [
+      {
+        "type": "Leased",
+        "status": "False",
+        "reason": "AwaitingCheckIn",
+        "lastTransitionTime": "2026-10-31T10:02:11Z"
+      }
+    ]
+  },
+  "TriggerInstancePage": {
+    "items": [
+      {
+        "instanceId": "ti-0123456789abcdef0123456789abcdef",
+        "assignment": "finance-inbox-pdf",
+        "triggerId": "examples.hotfolder-watch/new-file",
+        "executor": "CLIENT",
+        "executorId": "device-42",
+        "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "configRevision": 2,
+        "desiredState": "Running",
+        "desiredStateSource": "Assignment",
+        "phase": "Pending",
+        "conditions": [
+          {
+            "type": "Leased",
+            "status": "False",
+            "reason": "AwaitingCheckIn",
+            "lastTransitionTime": "2026-10-31T10:02:11Z"
+          }
+        ]
+      }
+    ]
+  },
+  "TriggerDefinitionRecord": {
+    "triggerId": "examples.mail-idle/new-message",
+    "packageId": "examples.mail-idle",
+    "packageVersion": "1.0.0",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "descriptor": {
+      "kind": "SERVER_TRIGGER",
+      "triggerId": "examples.mail-idle/new-message",
+      "mode": "PUSH",
+      "executors": [
+        "SERVER"
+      ],
+      "eventType": "examples.mail.message.received.v1",
+      "configSchema": {
+        "type": "object"
+      },
+      "eventSchema": {
+        "type": "object"
+      },
+      "checkpointSchemaVersion": 1,
+      "sourceReplay": "STATE_SNAPSHOT",
+      "schedule": {
+        "resyncIntervalMs": 900000
+      },
+      "limits": {
+        "maxEventsPerHour": 600,
+        "maxEventBytes": 16384,
+        "maxCheckpointBytes": 16384,
+        "memoryMiB": 256,
+        "maxBrokerCallsPerMinute": 120,
+        "stopGraceMs": 10000
+      },
+      "overflow": "BLOCK",
+      "onTerminalRejection": "HALT",
+      "routes": [],
+      "tcpDestinations": [
+        "imap"
+      ],
+      "secrets": [
+        "imap-password"
+      ],
+      "permissions": [
+        "CREDENTIALS_IN_SANDBOX"
+      ],
+      "tiers": [
+        "OCI_SANDBOX"
+      ]
+    },
+    "securityDelta": [
+      {
+        "kind": "KIND",
+        "toolId": "examples.mail-idle/new-message",
+        "widening": true,
+        "summary": "New PUSH trigger export"
+      }
+    ]
+  },
+  "TriggerDefinitionPage": {
+    "items": [
+      {
+        "triggerId": "examples.mail-idle/new-message",
+        "packageId": "examples.mail-idle",
+        "packageVersion": "1.0.0",
+        "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "descriptor": {
+          "kind": "SERVER_TRIGGER",
+          "triggerId": "examples.mail-idle/new-message",
+          "mode": "PUSH",
+          "executors": [
+            "SERVER"
+          ],
+          "eventType": "examples.mail.message.received.v1",
+          "configSchema": {
+            "type": "object"
+          },
+          "eventSchema": {
+            "type": "object"
+          },
+          "checkpointSchemaVersion": 1,
+          "sourceReplay": "STATE_SNAPSHOT",
+          "schedule": {
+            "resyncIntervalMs": 900000
+          },
+          "limits": {
+            "maxEventsPerHour": 600,
+            "maxEventBytes": 16384,
+            "maxCheckpointBytes": 16384,
+            "memoryMiB": 256,
+            "maxBrokerCallsPerMinute": 120,
+            "stopGraceMs": 10000
+          },
+          "overflow": "BLOCK",
+          "onTerminalRejection": "HALT",
+          "routes": [],
+          "tcpDestinations": [
+            "imap"
+          ],
+          "secrets": [
+            "imap-password"
+          ],
+          "permissions": [
+            "CREDENTIALS_IN_SANDBOX"
+          ],
+          "tiers": [
+            "OCI_SANDBOX"
+          ]
+        },
+        "securityDelta": [
+          {
+            "kind": "KIND",
+            "toolId": "examples.mail-idle/new-message",
+            "widening": true,
+            "summary": "New PUSH trigger export"
+          }
+        ]
+      }
+    ]
+  },
+  "TriggerCloudEvent": {
+    "specversion": "1.0",
+    "id": "AAMkAGI2-41",
+    "source": "toolgate:trigger-instance:c7b2-01",
+    "type": "examples.mail.message.received.v1",
+    "subject": "ap@example.com",
+    "time": "2026-10-31T10:29:58Z",
+    "datacontenttype": "application/json",
+    "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+    "data": {
+      "messageId": "AAMkAGI2-41",
+      "subject": "Invoice 1031"
+    },
+    "tgleaseepoch": 7,
+    "tgsequence": 41,
+    "tgkind": "fired",
+    "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+  },
+  "TriggerProducer": {
+    "kind": "DEVICE",
+    "executorId": "device-42",
+    "deviceGroups": [
+      "finance-desktops"
+    ],
+    "assignment": "finance-inbox-pdf",
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 4,
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "TriggerDesiredInstance": {
+    "instanceId": "c7b2-01",
+    "triggerId": "examples.mail-idle/new-message",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "configRevision": 2,
+    "config": {
+      "user": "ap@example.com"
+    },
+    "bindingDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "desiredState": "Running"
+  },
+  "TriggerDesiredDocument": {
+    "formatVersion": 1,
+    "tenantId": "3f1c0000-0000-4000-8000-000000000001",
+    "executorId": "toolhost-a",
+    "executor": "SERVER",
+    "generation": 41,
+    "issuedAtUnixMs": 1793413600000,
+    "expiresAtUnixMs": 1793500000000,
+    "instances": [
+      {
+        "instanceId": "c7b2-01",
+        "triggerId": "examples.mail-idle/new-message",
+        "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "configRevision": 2,
+        "config": {
+          "user": "ap@example.com"
+        },
+        "bindingDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "desiredState": "Running"
+      }
+    ]
+  },
+  "SignedTriggerDesiredDocument": {
+    "document": "eyJhbGciOiJFZERTQSJ9.eyJmb3JtYXRWZXJzaW9uIjoxfQ.c2ln"
+  },
+  "TriggerCondition": {
+    "type": "Ready",
+    "status": "True",
+    "reason": "Started",
+    "lastTransitionTime": "2026-10-31T10:02:11Z"
+  },
+  "TriggerCounters": {
+    "emitted": 17,
+    "rejected": 0,
+    "dropped": 0,
+    "restarts": 0,
+    "brokerCalls": 31
+  },
+  "TriggerOutboxStatus": {
+    "depth": 0,
+    "oldestAgeMs": 0
+  },
+  "TriggerInstanceReport": {
+    "instanceId": "c7b2-01",
+    "configRevision": 2,
+    "leaseEpoch": 7,
+    "phase": "Running",
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "Started",
+        "lastTransitionTime": "2026-10-31T10:02:11Z"
+      }
+    ],
+    "lastEventAt": "2026-10-31T10:30:10Z",
+    "counters": {
+      "emitted": 17,
+      "rejected": 0,
+      "dropped": 0,
+      "restarts": 0,
+      "brokerCalls": 31
+    },
+    "outbox": {
+      "depth": 0,
+      "oldestAgeMs": 0
+    }
+  },
+  "TriggerSnapshotPage": {
+    "snapshotGeneration": 3,
+    "snapshotDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "page": 1,
+    "pageCount": 1,
+    "pageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "instances": [
+      {
+        "instanceId": "c7b2-01",
+        "configRevision": 2,
+        "leaseEpoch": 7,
+        "phase": "Running",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Started",
+            "lastTransitionTime": "2026-10-31T10:02:11Z"
+          }
+        ],
+        "lastEventAt": "2026-10-31T10:30:10Z",
+        "counters": {
+          "emitted": 17,
+          "rejected": 0,
+          "dropped": 0,
+          "restarts": 0,
+          "brokerCalls": 31
+        },
+        "outbox": {
+          "depth": 0,
+          "oldestAgeMs": 0
+        }
+      }
+    ]
+  },
+  "TriggerCheckpointReport": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "afterOutboxSeq": 41,
+    "level": "LOCAL",
+    "version": 12,
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sizeBytes": 3,
+    "inline": "AQID"
+  },
+  "TriggerOutboxRecord": {
+    "instanceId": "c7b2-01",
+    "event": {
+      "specversion": "1.0",
+      "id": "AAMkAGI2-41",
+      "source": "toolgate:trigger-instance:c7b2-01",
+      "type": "examples.mail.message.received.v1",
+      "subject": "ap@example.com",
+      "time": "2026-10-31T10:29:58Z",
+      "datacontenttype": "application/json",
+      "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+      "data": {
+        "messageId": "AAMkAGI2-41",
+        "subject": "Invoice 1031"
+      },
+      "tgleaseepoch": 7,
+      "tgsequence": 41,
+      "tgkind": "fired",
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+    }
+  },
+  "TriggerSync": {
+    "observedGeneration": 41,
+    "snapshot": {
+      "snapshotGeneration": 3,
+      "snapshotDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "page": 1,
+      "pageCount": 1,
+      "pageDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "instances": [
+        {
+          "instanceId": "c7b2-01",
+          "configRevision": 2,
+          "leaseEpoch": 7,
+          "phase": "Running",
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True",
+              "reason": "Started",
+              "lastTransitionTime": "2026-10-31T10:02:11Z"
+            }
+          ],
+          "lastEventAt": "2026-10-31T10:30:10Z",
+          "counters": {
+            "emitted": 17,
+            "rejected": 0,
+            "dropped": 0,
+            "restarts": 0,
+            "brokerCalls": 31
+          },
+          "outbox": {
+            "depth": 0,
+            "oldestAgeMs": 0
+          }
+        }
+      ]
+    },
+    "checkpoints": [
+      {
+        "instanceId": "c7b2-01",
+        "leaseEpoch": 7,
+        "afterOutboxSeq": 41,
+        "level": "LOCAL",
+        "version": 12,
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sizeBytes": 3,
+        "inline": "AQID"
+      }
+    ],
+    "events": [
+      {
+        "instanceId": "c7b2-01",
+        "event": {
+          "specversion": "1.0",
+          "id": "AAMkAGI2-41",
+          "source": "toolgate:trigger-instance:c7b2-01",
+          "type": "examples.mail.message.received.v1",
+          "subject": "ap@example.com",
+          "time": "2026-10-31T10:29:58Z",
+          "datacontenttype": "application/json",
+          "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+          "data": {
+            "messageId": "AAMkAGI2-41",
+            "subject": "Invoice 1031"
+          },
+          "tgleaseepoch": 7,
+          "tgsequence": 41,
+          "tgkind": "fired",
+          "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+        }
+      }
+    ],
+    "pending": 0
+  },
+  "TriggerOutboxAck": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "outboxSeq": 41
+  },
+  "TriggerDisposition": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "outboxSeq": 39,
+    "id": "AAMk-39",
+    "disposition": "REJECTED_TERMINAL",
+    "reason": "SchemaInvalid"
+  },
+  "TriggerRetryLater": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "fromOutboxSeq": 42,
+    "retryAfterMs": 5000
+  },
+  "TriggerLease": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "leaseToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "expiresAtUnixMs": 1793413660000
+  },
+  "TriggerRevocation": {
+    "instanceId": "c7b2-02",
+    "reason": "AssignmentStopped"
+  },
+  "TriggerRejection": {
+    "instanceId": "c7b2-03",
+    "leaseEpoch": 6,
+    "reason": "StaleLeaseEpoch"
+  },
+  "TriggerSnapshotPageAck": {
+    "snapshotGeneration": 3,
+    "page": 1
+  },
+  "TriggerSyncAck": {
+    "generation": 42,
+    "maxCheckInBytes": 262144,
+    "checkInNow": false,
+    "acked": [
+      {
+        "instanceId": "c7b2-01",
+        "leaseEpoch": 7,
+        "outboxSeq": 41
+      }
+    ],
+    "leases": [
+      {
+        "instanceId": "c7b2-01",
+        "leaseEpoch": 7,
+        "leaseToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "expiresAtUnixMs": 1793413660000
+      }
+    ],
+    "snapshotPages": [
+      {
+        "snapshotGeneration": 3,
+        "page": 1
+      }
+    ]
+  },
+  "TriggerCheckpointUploadRequest": {
+    "version": 13,
+    "leaseEpoch": 7,
+    "afterOutboxSeq": 41,
+    "level": "ACCEPTED",
+    "sizeBytes": 38211,
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "TriggerCheckpointUpload": {
+    "uploadId": "up-1",
+    "chunkBytes": 65536,
+    "expiresAtUnixMs": 1793417200000
+  },
+  "TriggerCheckpointMetadata": {
+    "instanceId": "c7b2-01",
+    "leaseEpoch": 7,
+    "afterOutboxSeq": 41,
+    "level": "ACCEPTED",
+    "version": 13,
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sizeBytes": 38211,
+    "chunkCount": 1
+  },
+  "TriggerStartFrame": {
+    "kind": "TRIGGER_START",
+    "triggerId": "examples.mail-idle/new-message",
+    "instanceId": "c7b2-01",
+    "configRevision": 2,
+    "leaseEpoch": 7,
+    "config": {
+      "user": "ap@example.com"
+    },
+    "globals": {
+      "imapHost": "imap.example.com"
+    },
+    "secretHandles": [
+      "h-1"
+    ],
+    "checkpoint": "AQID"
+  },
+  "TriggerEmitAckFrame": {
+    "kind": "EMIT_ACK",
+    "emitSeq": 1,
+    "status": "LOCAL_DURABLE",
+    "outboxSeq": 41
+  },
+  "TriggerAcceptedUpToFrame": {
+    "kind": "ACCEPTED_UPTO",
+    "emitSeq": 1
+  },
+  "TriggerCheckpointAckFrame": {
+    "kind": "CHECKPOINT_ACK",
+    "checkpointId": 1,
+    "level": "LOCAL"
+  },
+  "TriggerReconcileFrame": {
+    "kind": "RECONCILE"
+  },
+  "TriggerPauseFrame": {
+    "kind": "PAUSE"
+  },
+  "TriggerResumeFrame": {
+    "kind": "RESUME"
+  },
+  "TriggerStopFrame": {
+    "kind": "STOP",
+    "reason": "AssignmentStopped",
+    "graceMs": 10000
+  },
+  "TriggerReadyFrame": {
+    "kind": "READY"
+  },
+  "TriggerEmitFrame": {
+    "kind": "EMIT",
+    "emitSeq": 1,
+    "id": "AAMkAGI2-41",
+    "data": {
+      "messageId": "AAMkAGI2-41"
+    },
+    "position": "AQID"
+  },
+  "TriggerCheckpointFrame": {
+    "kind": "CHECKPOINT",
+    "checkpointId": 1,
+    "afterEmitSeq": 1,
+    "state": "AQID"
+  },
+  "TriggerHealthFrame": {
+    "kind": "HEALTH",
+    "status": "DEGRADED",
+    "reason": "imap reconnecting"
+  },
+  "TriggerHeartbeatFrame": {
+    "kind": "HEARTBEAT"
+  },
+  "TriggerExitFrame": {
+    "kind": "EXIT",
+    "code": 0
+  },
+  "TriggerDesiredJws": "eyJhbGciOiJFZERTQSJ9.eyJmb3JtYXRWZXJzaW9uIjoxfQ.c2ln",
+  "ProfileTrigger": {
+    "assignment": "hotfolder-inbox",
+    "triggerId": "examples.hotfolder/file-dropped",
+    "config": {
+      "folder": "inbox"
+    },
+    "desiredState": "Running"
+  },
+  "TriggerDispositionView": {
+    "disposition": "REJECTED_TERMINAL",
+    "reason": "SchemaInvalid"
+  },
+  "TriggerStoredEvent": {
+    "event": {
+      "specversion": "1.0",
+      "id": "AAMkAGI2-41",
+      "source": "toolgate:trigger-instance:c7b2-01",
+      "type": "examples.mail.message.received.v1",
+      "subject": "ap@example.com",
+      "time": "2026-10-31T10:29:58Z",
+      "datacontenttype": "application/json",
+      "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+      "data": {
+        "messageId": "AAMkAGI2-41",
+        "subject": "Invoice 1031"
+      },
+      "tgleaseepoch": 7,
+      "tgsequence": 41,
+      "tgkind": "fired",
+      "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+    },
+    "producer": {
+      "kind": "DEVICE",
+      "executorId": "device-42",
+      "deviceGroups": [
+        "finance-desktops"
+      ],
+      "assignment": "finance-inbox-pdf",
+      "instanceId": "c7b2-01",
+      "leaseEpoch": 4,
+      "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "receivedAtUnixMs": 1793442600000
+  },
+  "TriggerEventPage": {
+    "items": [
+      {
+        "event": {
+          "specversion": "1.0",
+          "id": "AAMkAGI2-41",
+          "source": "toolgate:trigger-instance:c7b2-01",
+          "type": "examples.mail.message.received.v1",
+          "subject": "ap@example.com",
+          "time": "2026-10-31T10:29:58Z",
+          "datacontenttype": "application/json",
+          "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+          "data": {
+            "messageId": "AAMkAGI2-41",
+            "subject": "Invoice 1031"
+          },
+          "tgleaseepoch": 7,
+          "tgsequence": 41,
+          "tgkind": "fired",
+          "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+        },
+        "producer": {
+          "kind": "DEVICE",
+          "executorId": "device-42",
+          "deviceGroups": [
+            "finance-desktops"
+          ],
+          "assignment": "finance-inbox-pdf",
+          "instanceId": "c7b2-01",
+          "leaseEpoch": 4,
+          "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "receivedAtUnixMs": 1793442600000
+      },
+      {
+        "event": {
+          "specversion": "1.0",
+          "id": "AAMkAGI2-41",
+          "source": "toolgate:trigger-instance:c7b2-01",
+          "type": "examples.mail.message.received.v1",
+          "subject": "ap@example.com",
+          "time": "2026-10-31T10:29:58Z",
+          "datacontenttype": "application/json",
+          "dataschema": "toolgate:package:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:trigger:new-message:event",
+          "data": {
+            "messageId": "AAMkAGI2-41",
+            "subject": "Invoice 1031"
+          },
+          "tgleaseepoch": 7,
+          "tgsequence": 41,
+          "tgkind": "fired",
+          "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+        },
+        "producer": {
+          "kind": "DEVICE",
+          "executorId": "device-42",
+          "deviceGroups": [
+            "finance-desktops"
+          ],
+          "assignment": "finance-inbox-pdf",
+          "instanceId": "c7b2-01",
+          "leaseEpoch": 4,
+          "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "triggerDescriptorDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "receivedAtUnixMs": 1793442600000,
+        "disposition": {
+          "disposition": "REJECTED_TERMINAL",
+          "reason": "SchemaInvalid"
+        }
+      }
+    ],
+    "nextPageToken": "after-finance"
+  },
+  "TriggerClassification": "CONFIDENTIAL",
+  "TriggerDefaultClassifications": {
+    "sdkPackage": "INTERNAL",
+    "mcpProxy": "CONFIDENTIAL",
+    "external": "CONFIDENTIAL",
+    "unknown": "RESTRICTED"
+  },
+  "TriggerSettings": {
+    "eventRetentionDays": 7,
+    "defaultClassification": {
+      "sdkPackage": "INTERNAL",
+      "mcpProxy": "CONFIDENTIAL",
+      "external": "CONFIDENTIAL",
+      "unknown": "RESTRICTED"
+    }
+  },
+  "TriggerCursor": "0000000000000042",
+  "TriggerDeliveryState": "DeadLettered",
+  "TriggerConsumerKind": "SUBSCRIPTION",
+  "TriggerDeliveryConsumer": {
+    "kind": "TEST",
+    "name": "router-test"
+  },
+  "TriggerDelivery": {
+    "deliveryId": "sub-hotfolder/0000000000000042",
+    "consumer": {
+      "kind": "SUBSCRIPTION",
+      "name": "hotfolder-agent"
+    },
+    "cursor": "0000000000000042",
+    "eventSource": "toolgate:tenant:t1:trigger-instance:ti-1",
+    "eventId": "file:inbox/order-1042.txt:10",
+    "eventType": "examples.hotfolder.file-dropped.v1",
+    "assignment": "hotfolder-inbox",
+    "state": "RetryWait",
+    "attempts": 2,
+    "createdAtUnixMs": 1793442600000,
+    "updatedAtUnixMs": 1793442602000,
+    "nextAttemptAtUnixMs": 1793442606000,
+    "reason": "ConsumerUnavailable"
+  },
+  "TriggerDeliveryPage": {
+    "items": [
+      {
+        "deliveryId": "sub-hotfolder/0000000000000042",
+        "consumer": {
+          "kind": "SUBSCRIPTION",
+          "name": "hotfolder-agent"
+        },
+        "cursor": "0000000000000042",
+        "eventSource": "toolgate:tenant:t1:trigger-instance:ti-1",
+        "eventId": "file:inbox/order-1042.txt:10",
+        "eventType": "examples.hotfolder.file-dropped.v1",
+        "assignment": "hotfolder-inbox",
+        "state": "RetryWait",
+        "attempts": 2,
+        "createdAtUnixMs": 1793442600000,
+        "updatedAtUnixMs": 1793442602000,
+        "nextAttemptAtUnixMs": 1793442606000,
+        "reason": "ConsumerUnavailable"
+      }
+    ],
+    "nextPageToken": "after-finance"
+  },
+  "TriggerViewEvent": {
+    "specversion": "1.0",
+    "id": "file:inbox/order-1042.txt:10",
+    "source": "toolgate:tenant:t1:trigger-instance:ti-1",
+    "type": "examples.hotfolder.file-dropped.v1",
+    "subject": "inbox/order-1042.txt",
+    "time": "2026-10-31T10:29:58Z",
+    "data": {
+      "name": "order-1042.txt",
+      "path": "inbox/order-1042.txt",
+      "size": 10
+    },
+    "tgclassification": "INTERNAL",
+    "tgredacted": false
+  },
+  "TriggerSubscriptionSources": {
+    "assignments": [
+      "hotfolder-inbox"
+    ]
+  },
+  "TriggerSubscriptionSpec": {
+    "owner": "user:alice",
+    "sources": {
+      "assignments": [
+        "hotfolder-inbox"
+      ]
+    },
+    "filter": "event.type == 'examples.hotfolder.file-dropped.v1'",
+    "includeState": false,
+    "expiresAtUnixMs": 1793529000000
+  },
+  "TriggerSubscriptionPhase": "Suspended",
+  "TriggerSubscriptionStatus": {
+    "phase": "Suspended",
+    "reason": "GrantRevoked",
+    "clearance": "INTERNAL"
+  },
+  "TriggerSubscription": {
+    "apiVersion": "toolgate.olo/v1",
+    "kind": "TriggerSubscription",
+    "metadata": {
+      "name": "finance-inbox-pdf",
+      "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "generation": 3,
+      "configRevision": 2,
+      "resourceVersion": "W/\"5\"",
+      "labels": [
+        {
+          "key": "team",
+          "value": "finance"
+        }
+      ],
+      "createdAtUnixMs": 1793413600000,
+      "updatedAtUnixMs": 1793413660000
+    },
+    "spec": {
+      "owner": "user:alice",
+      "sources": {
+        "assignments": [
+          "hotfolder-inbox"
+        ]
+      },
+      "filter": "event.type == 'examples.hotfolder.file-dropped.v1'",
+      "includeState": false,
+      "expiresAtUnixMs": 1793529000000
+    },
+    "status": {
+      "phase": "Active",
+      "clearance": "INTERNAL",
+      "ackedCursor": "0000000000000042"
+    }
+  },
+  "TriggerSubscriptionCreate": {
+    "name": "hotfolder-agent",
+    "spec": {
+      "owner": "user:alice",
+      "sources": {
+        "assignments": [
+          "hotfolder-inbox"
+        ]
+      },
+      "filter": "event.type == 'examples.hotfolder.file-dropped.v1'",
+      "includeState": false,
+      "expiresAtUnixMs": 1793529000000
+    }
+  },
+  "TriggerSubscriptionPage": {
+    "items": [
+      {
+        "apiVersion": "toolgate.olo/v1",
+        "kind": "TriggerSubscription",
+        "metadata": {
+          "name": "finance-inbox-pdf",
+          "uid": "ta-0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+          "generation": 3,
+          "configRevision": 2,
+          "resourceVersion": "W/\"5\"",
+          "labels": [
+            {
+              "key": "team",
+              "value": "finance"
+            }
+          ],
+          "createdAtUnixMs": 1793413600000,
+          "updatedAtUnixMs": 1793413660000
+        },
+        "spec": {
+          "owner": "user:alice",
+          "sources": {
+            "assignments": [
+              "hotfolder-inbox"
+            ]
+          },
+          "filter": "event.type == 'examples.hotfolder.file-dropped.v1'",
+          "includeState": false,
+          "expiresAtUnixMs": 1793529000000
+        },
+        "status": {
+          "phase": "Active",
+          "clearance": "INTERNAL",
+          "ackedCursor": "0000000000000042"
+        }
+      }
+    ]
+  },
+  "TriggerStreamTicket": {
+    "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "expiresAtUnixMs": 1793442630000
+  },
+  "TriggerStreamClientType": "ack",
+  "TriggerStreamClientMessage": {
+    "type": "subscribe",
+    "subscription": "hotfolder-agent",
+    "resumeAfter": "0000000000000042"
+  },
+  "TriggerStreamServerType": "gap",
+  "TriggerStreamError": {
+    "status": 403,
+    "code": "FORBIDDEN",
+    "detail": "Not permitted"
+  },
+  "TriggerStreamServerMessage": {
+    "type": "event",
+    "subscription": "hotfolder-agent",
+    "cursor": "0000000000000042",
+    "event": {
+      "specversion": "1.0",
+      "id": "file:inbox/order-1042.txt:10",
+      "source": "toolgate:tenant:t1:trigger-instance:ti-1",
+      "type": "examples.hotfolder.file-dropped.v1",
+      "subject": "inbox/order-1042.txt",
+      "time": "2026-10-31T10:29:58Z",
+      "data": {
+        "name": "order-1042.txt",
+        "path": "inbox/order-1042.txt",
+        "size": 10
+      },
+      "tgclassification": "INTERNAL",
+      "tgredacted": false
+    }
+  },
+  "WorkflowAgentBinding": {
+    "agentId": "investigator",
+    "agentGroupId": "support-agents",
+    "entryEligible": true,
+    "delegationAllowed": true
+  },
+  "WorkflowAgentDefinition": {
+    "agentId": "investigator",
+    "modelGroupId": "models",
+    "systemPrompt": "Investigate with governed tools.",
+    "contextSources": [
+      {
+        "toolId": "acme.support/ticket.read",
+        "arguments": {}
+      }
+    ],
+    "outputSchema": {}
+  },
+  "WorkflowConfiguration": {
+    "workflowGroups": [
+      {
+        "id": "support",
+        "displayName": "Support"
+      }
+    ],
+    "modelGroups": [
+      {
+        "id": "models",
+        "deploymentIds": [
+          "deployment-1"
+        ]
+      }
+    ],
+    "agentDefinitions": [
+      {
+        "agentId": "investigator",
+        "modelGroupId": "models",
+        "systemPrompt": "Investigate with governed tools.",
+        "contextSources": [
+          {
+            "toolId": "acme.support/ticket.read",
+            "arguments": {}
+          }
+        ],
+        "outputSchema": {}
+      }
+    ],
+    "workflows": [
+      {
+        "id": "investigate",
+        "versionId": "revision-1",
+        "workflowGroupId": "support",
+        "modelGroupId": "models",
+        "systemPrompt": "Route the request to the investigator.",
+        "contextSources": [],
+        "parameterSchema": {},
+        "resultSchema": {},
+        "limits": {
+          "maxSteps": 10,
+          "maxHandoffs": 5,
+          "maxDurationSeconds": 120
+        },
+        "agents": [
+          {
+            "agentId": "investigator",
+            "agentGroupId": "support-agents",
+            "entryEligible": true,
+            "delegationAllowed": true
+          }
+        ],
+        "graph": {
+          "packageId": "toolgate.supervisor",
+          "version": "1.0.0",
+          "digest": "sha256:d6bbacb512d4425dc6b0ae09c17cd3fbd776cb0a8ebdf4d770362e7d464a13cd",
+          "entryPoint": "supervisor",
+          "config": {}
+        }
+      }
+    ],
+    "dispatchBindings": [
+      {
+        "id": "ticket-created",
+        "subscriptionUid": "ts-123",
+        "sourceAssignmentUid": "ta-123",
+        "workflowId": "investigate",
+        "workflowVersionId": "revision-1",
+        "serviceAgentId": "automation",
+        "serviceAgentGroupId": "automation-group",
+        "messagePointer": "/summary",
+        "remediationMode": "PREPARE"
+      }
+    ],
+    "modelDeployments": [
+      {
+        "id": "deployment-1",
+        "origin": "https://models.example",
+        "modelId": "approved-model",
+        "secretName": "model-key",
+        "toolGroupId": "model-tools",
+        "deviceGroupId": "model-devices",
+        "generation": {
+          "maxOutputTokens": 512,
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "WorkflowContextSource": {
+    "toolId": "acme.support/ticket.read",
+    "arguments": {}
+  },
+  "WorkflowDefinition": {
+    "id": "investigate",
+    "versionId": "revision-1",
+    "workflowGroupId": "support",
+    "modelGroupId": "models",
+    "systemPrompt": "Route the request to the investigator.",
+    "contextSources": [],
+    "parameterSchema": {},
+    "resultSchema": {},
+    "limits": {
+      "maxSteps": 10,
+      "maxHandoffs": 5,
+      "maxDurationSeconds": 120
+    },
+    "agents": [
+      {
+        "agentId": "investigator",
+        "agentGroupId": "support-agents",
+        "entryEligible": true,
+        "delegationAllowed": true
+      }
+    ],
+    "graph": {
+      "packageId": "toolgate.supervisor",
+      "version": "1.0.0",
+      "digest": "sha256:d6bbacb512d4425dc6b0ae09c17cd3fbd776cb0a8ebdf4d770362e7d464a13cd",
+      "entryPoint": "supervisor",
+      "config": {}
+    }
+  },
+  "WorkflowDispatchBinding": {
+    "id": "ticket-created",
+    "subscriptionUid": "ts-123",
+    "sourceAssignmentUid": "ta-123",
+    "workflowId": "investigate",
+    "workflowVersionId": "revision-1",
+    "serviceAgentId": "automation",
+    "serviceAgentGroupId": "automation-group",
+    "messagePointer": "/summary",
+    "remediationMode": "PREPARE"
+  },
+  "WorkflowExecutionLimits": {
+    "maxSteps": 10,
+    "maxHandoffs": 5,
+    "maxDurationSeconds": 120
+  },
+  "WorkflowGroupDefinition": {
+    "id": "support",
+    "displayName": "Support"
+  },
+  "WorkflowModelGroupDefinition": {
+    "id": "models",
+    "deploymentIds": [
+      "deployment-1"
+    ]
+  },
+  "WorkflowRemediationMode": "PREPARE",
+  "WorkflowDispatchRequest": {
+    "subscriptionUid": "ts-subscription-1",
+    "cursor": "0000000000000001"
+  },
+  "WorkflowDispatchDisposition": "ADMITTED",
+  "WorkflowDispatchReceipt": {
+    "subscriptionUid": "ts-subscription-1",
+    "cursor": "0000000000000001",
+    "admissionId": "dispatch-1",
+    "disposition": "ADMITTED",
+    "runId": "run-1"
+  },
+  "WorkflowProfileReviewRequest": {
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "WorkflowProfilePublishRequest": {
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expectedGeneration": 0
+  },
+  "WorkflowProfileStatus": {
+    "profileId": "orders",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "DRAFT",
+    "generation": 0,
+    "dependenciesReady": false
+  },
+  "WorkflowModelDeployment": {
+    "id": "deployment-1",
+    "origin": "https://models.example",
+    "modelId": "approved-model",
+    "secretName": "model-key",
+    "toolGroupId": "model-tools",
+    "deviceGroupId": "model-devices",
+    "generation": {
+      "maxOutputTokens": 512,
+      "temperature": 0.0
+    }
+  },
+  "WorkflowProfileState": "DRAFT",
+  "WorkflowFinishDecision": {
+    "kind": "finish",
+    "result": {
+      "summary": "Example summary"
+    }
+  },
+  "WorkflowContextDecision": {
+    "kind": "finish_context"
+  },
+  "WorkflowDelegateDecision": {
+    "kind": "delegate",
+    "agentId": "summary",
+    "input": "Example text"
+  },
+  "WorkflowContextDelegateDecision": {
+    "kind": "delegate",
+    "agentId": "summary",
+    "inputFromAgent": "reader"
+  },
+  "WorkflowToolDecision": {
+    "kind": "tool",
+    "toolId": "read",
+    "arguments": {
+      "path": "inbox/example.txt"
+    }
+  },
+  "WorkflowAgentResultMode": "MODEL",
+  "WorkflowAgentStage": {
+    "agentId": "agent-1",
+    "resultMode": "MODEL"
+  },
+  "WorkflowModelGeneration": {
+    "reasoningEffort": "none",
+    "maxOutputTokens": 512,
+    "temperature": 0.25
+  },
+  "WorkflowStackDeployment": {
+    "enabled": true,
+    "runtime": {
+      "engine": "LANGGRAPH",
+      "image": "olo-toolgate-langgraph-runtime:profile-stack"
+    },
+    "platform": {
+      "quickstartImage": "olo-toolgate-quickstart:profile-stack",
+      "deviceImage": "ololab/olo-toolgate-device:dev",
+      "httpPort": 48091,
+      "tlsPort": 48451,
+      "registryPort": 48552
+    },
+    "model": {
+      "deploymentId": "intake",
+      "engine": "LLAMA_CPP",
+      "image": "ghcr.io/ggml-org/llama.cpp:server@sha256:e3032ea0712da96dec820c770626385de4322dd06619fb5829256a504bbc9375",
+      "modelFile": "model.gguf",
+      "contextSize": 8192,
+      "threads": 4
+    },
+    "source": {
+      "subscription": "configured-workflow",
+      "assignment": "hotfolder-inbox",
+      "packageId": "examples.hotfolder-watch",
+      "version": "0.1.0",
+      "triggerId": "examples.hotfolder-watch/new-file",
+      "deviceGroupId": "ReadAndWriteDeviceGroup",
+      "config": {
+        "folder": "inbox",
+        "extension": ".txt"
+      },
+      "eventFilter": "event.type == 'examples.files.observed.v1'"
+    },
+    "fileAgent": {
+      "agentId": "langchain-linux-agent",
+      "inbox": "inbox",
+      "processed": "processed",
+      "output": "summaries",
+      "archive": true,
+      "projection": "summary"
+    },
+    "monitoring": {
+      "enabled": false,
+      "mode": "NONE",
+      "grafanaPort": 49000,
+      "prometheusPort": 49090,
+      "grafanaUser": "admin",
+      "grafanaSecret": "grafana-admin",
+      "collectorConfig": {
+        "receivers": {
+          "otlp": {
+            "protocols": {
+              "http": {
+                "endpoint": "0.0.0.0:4318"
+              }
+            }
+          }
+        },
+        "processors": {
+          "memory_limiter": {
+            "check_interval": "1s",
+            "limit_mib": 400,
+            "spike_limit_mib": 100
+          },
+          "deltatocumulative": {
+            "max_stale": "1h",
+            "max_streams": 100000
+          },
+          "batch": {
+            "send_batch_size": 1024,
+            "timeout": "5s"
+          }
+        },
+        "exporters": {
+          "otlphttp/tempo": {
+            "endpoint": "http://tempo:4318"
+          },
+          "prometheus": {
+            "endpoint": "0.0.0.0:8889",
+            "add_metric_suffixes": false,
+            "send_timestamps": false,
+            "metric_expiration": "1h",
+            "resource_to_telemetry_conversion": {
+              "enabled": true
+            }
+          }
+        },
+        "service": {
+          "pipelines": {
+            "traces": {
+              "receivers": [
+                "otlp"
+              ],
+              "processors": [
+                "memory_limiter",
+                "batch"
+              ],
+              "exporters": [
+                "otlphttp/tempo"
+              ]
+            },
+            "metrics": {
+              "receivers": [
+                "otlp"
+              ],
+              "processors": [
+                "memory_limiter",
+                "deltatocumulative",
+                "batch"
+              ],
+              "exporters": [
+                "prometheus"
+              ]
+            }
+          }
+        }
+      },
+      "spanSampleRatio": 1.0,
+      "images": {
+        "collector": "otel/opentelemetry-collector-contrib:0.120.0",
+        "prometheus": "prom/prometheus:v3.2.1",
+        "grafana": "grafana/grafana:12.1.0",
+        "tempo": "grafana/tempo:2.7.2"
+      }
+    }
+  },
+  "WorkflowStackRuntime": {
+    "engine": "LANGGRAPH",
+    "image": "olo-toolgate-langgraph-runtime:profile-stack"
+  },
+  "WorkflowStackPlatform": {
+    "quickstartImage": "olo-toolgate-quickstart:profile-stack",
+    "deviceImage": "ololab/olo-toolgate-device:dev",
+    "httpPort": 48091,
+    "tlsPort": 48451,
+    "registryPort": 48552
+  },
+  "WorkflowStackModelEngine": {
+    "deploymentId": "intake",
+    "engine": "LLAMA_CPP",
+    "image": "ghcr.io/ggml-org/llama.cpp:server@sha256:e3032ea0712da96dec820c770626385de4322dd06619fb5829256a504bbc9375",
+    "modelFile": "model.gguf",
+    "contextSize": 8192,
+    "threads": 4
+  },
+  "WorkflowStackTriggerSource": {
+    "subscription": "configured-workflow",
+    "assignment": "hotfolder-inbox",
+    "packageId": "examples.hotfolder-watch",
+    "version": "0.1.0",
+    "triggerId": "examples.hotfolder-watch/new-file",
+    "deviceGroupId": "ReadAndWriteDeviceGroup",
+    "config": {
+      "folder": "inbox",
+      "extension": ".txt"
+    },
+    "eventFilter": "event.type == 'examples.files.observed.v1'"
+  },
+  "WorkflowStackFolderAgent": {
+    "agentId": "langchain-linux-agent",
+    "inbox": "inbox",
+    "processed": "processed",
+    "output": "summaries",
+    "archive": true,
+    "projection": "summary"
+  },
+  "WorkflowStackMonitoring": {
+    "enabled": false,
+    "mode": "NONE",
+    "grafanaPort": 49000,
+    "prometheusPort": 49090,
+    "grafanaUser": "admin",
+    "grafanaSecret": "grafana-admin",
+    "collectorConfig": {
+      "receivers": {
+        "otlp": {
+          "protocols": {
+            "http": {
+              "endpoint": "0.0.0.0:4318"
+            }
+          }
+        }
+      },
+      "processors": {
+        "memory_limiter": {
+          "check_interval": "1s",
+          "limit_mib": 400,
+          "spike_limit_mib": 100
+        },
+        "deltatocumulative": {
+          "max_stale": "1h",
+          "max_streams": 100000
+        },
+        "batch": {
+          "send_batch_size": 1024,
+          "timeout": "5s"
+        }
+      },
+      "exporters": {
+        "otlphttp/tempo": {
+          "endpoint": "http://tempo:4318"
+        },
+        "prometheus": {
+          "endpoint": "0.0.0.0:8889",
+          "add_metric_suffixes": false,
+          "send_timestamps": false,
+          "metric_expiration": "1h",
+          "resource_to_telemetry_conversion": {
+            "enabled": true
+          }
+        }
+      },
+      "service": {
+        "pipelines": {
+          "traces": {
+            "receivers": [
+              "otlp"
+            ],
+            "processors": [
+              "memory_limiter",
+              "batch"
+            ],
+            "exporters": [
+              "otlphttp/tempo"
+            ]
+          },
+          "metrics": {
+            "receivers": [
+              "otlp"
+            ],
+            "processors": [
+              "memory_limiter",
+              "deltatocumulative",
+              "batch"
+            ],
+            "exporters": [
+              "prometheus"
+            ]
+          }
+        }
+      }
+    },
+    "spanSampleRatio": 1.0,
+    "images": {
+      "collector": "otel/opentelemetry-collector-contrib:0.120.0",
+      "prometheus": "prom/prometheus:v3.2.1",
+      "grafana": "grafana/grafana:12.1.0",
+      "tempo": "grafana/tempo:2.7.2"
+    }
+  },
+  "WorkflowStackMonitoringImages": {
+    "collector": "otel/opentelemetry-collector-contrib:0.120.0",
+    "prometheus": "prom/prometheus:v3.2.1",
+    "grafana": "grafana/grafana:12.1.0",
+    "tempo": "grafana/tempo:2.7.2"
+  },
+  "WorkflowGraphSelection": {
+    "packageId": "toolgate.supervisor",
+    "version": "1.0.0",
+    "digest": "sha256:d6bbacb512d4425dc6b0ae09c17cd3fbd776cb0a8ebdf4d770362e7d464a13cd",
+    "entryPoint": "supervisor",
+    "config": {}
+  },
+  "WorkflowBundleBuild": {
+    "version": "1.0.0",
+    "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "build": "local"
+  },
+  "WorkflowBundlePackage": {
+    "packageId": "example.tools",
+    "version": "1.0.0",
+    "packageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "bytes": 100,
+    "path": "packages/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.olotool"
+  },
+  "WorkflowBundleManifest": {
+    "format": "olo-workflow",
+    "version": 2,
+    "workflowId": "example",
+    "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "referencesSha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "connections": [],
+    "packages": []
+  },
+  "WorkflowBundleConnection": {
+    "id": "binding",
+    "assignment": "watch",
+    "subscription": "events",
+    "assignmentSpec": {
+      "trigger": "examples.hotfolder-watch/new-file",
+      "packageVersion": "1.0.0",
+      "target": {
+        "executor": "CLIENT",
+        "devices": [
+          "device-42"
+        ],
+        "deviceGroups": [
+          "finance-desktops"
+        ],
+        "excludeDevices": [
+          "device-7"
+        ]
+      },
+      "config": {
+        "folder": "inbox"
+      },
+      "globals": {},
+      "desiredState": "Running"
+    },
+    "subscriptionSpec": {
+      "owner": "user:alice",
+      "sources": {
+        "assignments": [
+          "hotfolder-inbox"
+        ]
+      },
+      "filter": "event.type == 'examples.hotfolder.file-dropped.v1'",
+      "includeState": false,
+      "expiresAtUnixMs": 1793529000000
+    }
+  },
+  "WorkflowJsonNodeKind": "value",
+  "WorkflowJsonBranchRoutes": {
+    "true": "END",
+    "false": "END"
+  },
+  "WorkflowJsonNode": {
+    "id": "result",
+    "kind": "value",
+    "input": {
+      "$path": "/message"
+    }
+  },
+  "WorkflowJsonEdge": {
+    "from": [
+      "START"
+    ],
+    "to": "result"
+  },
+  "WorkflowJsonGraph": {
+    "schemaVersion": 1,
+    "nodes": [
+      {
+        "id": "result",
+        "kind": "value",
+        "input": {
+          "$path": "/message"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "START"
+        ],
+        "to": "result"
+      },
+      {
+        "from": [
+          "result"
+        ],
+        "to": "END"
+      }
+    ],
+    "output": {
+      "$path": "/values/result"
+    },
+    "outputSchema": {}
+  },
+  "WorkflowGraphBuildRequest": {
+    "tenantId": "tenant-a",
+    "profileId": "profile",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workflowId": "workflow",
+    "expectedGeneration": 0
+  },
+  "WorkflowGraphBuildResult": {
+    "tenantId": "tenant-a",
+    "profileId": "profile",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workflowId": "workflow",
+    "generation": 0,
+    "specificationDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "compilerDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "features": [
+      "value"
+    ],
+    "state": "READY"
+  },
+  "WorkflowGraphCandidate": {
+    "tenantId": "tenant-a",
+    "profileId": "profile",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workflowId": "workflow",
+    "generation": 0,
+    "graph": {
+      "packageId": "toolgate.supervisor",
+      "version": "1.0.0",
+      "digest": "sha256:d6bbacb512d4425dc6b0ae09c17cd3fbd776cb0a8ebdf4d770362e7d464a13cd",
+      "entryPoint": "supervisor",
+      "config": {}
+    },
+    "agentIds": [
+      "agent"
+    ]
+  },
+  "WorkflowGraphCapabilities": {
+    "entries": 0,
+    "capacity": 128,
+    "compilerDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "features": [
+      "value"
+    ]
+  },
+  "WorkflowWorkerCapabilities": {
+    "compilerDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "graphDigests": [
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "instanceId": "worker-1"
+  },
+  "NativeFileOperation": "WRITE",
+  "NativeFileIntent": {
+    "operation": "WRITE",
+    "path": "summary.txt",
+    "contentSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "NativeFileEffectBegin": {
+    "requestId": "inv-file",
+    "leaseId": "lease-file",
+    "fencingToken": "fence-file",
+    "ordinal": 1,
+    "intent": {
+      "operation": "WRITE",
+      "path": "summary.txt",
+      "contentSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "NativeFileEffectGrant": {
+    "effectId": "nf-effect",
+    "intentDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "NativeFileEffectReceipt": {
+    "requestId": "inv-file",
+    "leaseId": "lease-file",
+    "fencingToken": "fence-file",
+    "effectId": "nf-effect",
+    "afterSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "NativeFileScopeClosed": {
+    "requestId": "inv-file",
+    "leaseId": "lease-file",
+    "fencingToken": "fence-file"
+  },
+  "NativeFileAck": {
+    "accepted": true
+  },
+  "NativeFileQualification": {
+    "deviceId": "device",
+    "deviceGroupId": "files",
+    "imageDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "expiresAtUnixMs": 1795000000000,
+    "acknowledgedRisk": "UNFENCED_FILESYSTEM"
+  },
+  "NativeFileCandidate": {
+    "deviceId": "device",
+    "toolId": "files/read",
+    "managedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "imageDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "writeAccess": false
+  },
+  "NativeFileCandidatePage": {
+    "items": [
+      {
+        "deviceId": "device",
+        "toolId": "files/read",
+        "managedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "imageDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "writeAccess": false
+      }
+    ]
+  },
+  "WorkflowRunStartRequest": {
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expectedGeneration": 1,
+    "entryAgentId": "agent",
+    "message": "Summarize this text."
+  },
+  "WorkflowRunStartReceipt": {
+    "runId": "run-example",
+    "profileId": "support",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workflowId": "summary",
+    "state": "QUEUED"
+  },
+  "WorkflowProgressKind": "NODE_COMPLETED",
+  "WorkflowProgressSource": "RUNTIME",
+  "WorkflowRunProgressRequest": {
+    "leaseId": "lease-example",
+    "leaseToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "eventId": "event-example",
+    "kind": "NODE_COMPLETED",
+    "nodeId": "summarize"
+  },
+  "WorkflowRunProgressEvent": {
+    "sequence": 1,
+    "occurredAt": "2026-11-18T00:00:00Z",
+    "source": "RUNTIME",
+    "kind": "NODE_COMPLETED",
+    "nodeId": "summarize"
+  },
+  "WorkflowRunProgressPage": {
+    "items": [],
+    "nextCursor": 0
+  },
+  "WorkflowProfileDiagnostics": {
+    "profileId": "support",
+    "profileDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "blockers": [
+      "Model intake requires vault secret model-key."
+    ]
+  },
+  "WorkflowModelResolveRequest": {
+    "runId": "run-10000000-0000-4000-8000-000000000001",
+    "stepToken": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "candidateIndex": 0
+  },
+  "WorkflowModelResolveResponse": {
+    "origin": "https://model.example",
+    "modelId": "fixture-model",
+    "credential": "structural-fixture-not-a-credential",
+    "generation": {
+      "maxOutputTokens": 512,
+      "temperature": 0.0
+    },
+    "deploymentId": "local",
+    "candidateIndex": 0,
+    "candidateCount": 2,
+    "resultSchema": {}
+  },
+  "ApplicationPasswordLoginRequest": {
+    "username": "fixture-user",
+    "password": "fixture-only-password"
+  },
+  "ApplicationAccessToken": {
+    "accessToken": "fixture-not-a-real-token",
+    "tokenType": "Bearer",
+    "expiresIn": 900
+  },
+  "WorkflowUserAuthority": {
+    "userId": "fixture-user",
+    "principalId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "identityDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "humanScopes": [],
+    "secretScopes": [],
+    "agentScopes": [],
+    "agentSecretScopes": [],
+    "requiredScopes": []
+  },
+  "ApplicationEventSource": "WORKFLOW",
+  "ApplicationEventKind": "PROGRESS",
+  "ApplicationEvent": {
+    "eventId": "evt-fixture",
+    "tenantId": "48558ebe-a9a8-4680-8da8-129deba2e65c",
+    "sourceType": "WORKFLOW",
+    "sourceId": "run-fixture",
+    "sequence": 1,
+    "kind": "PROGRESS",
+    "createdAtUnixMs": 1800000000000,
+    "data": {
+      "kind": "QUEUED"
+    }
+  },
+  "ApplicationEventPage": {
+    "items": [
+      {
+        "eventId": "evt-fixture",
+        "tenantId": "48558ebe-a9a8-4680-8da8-129deba2e65c",
+        "sourceType": "WORKFLOW",
+        "sourceId": "run-fixture",
+        "sequence": 1,
+        "kind": "PROGRESS",
+        "createdAtUnixMs": 1800000000000,
+        "data": {
+          "kind": "QUEUED"
+        }
+      }
+    ],
+    "nextCursor": 1
+  },
+  "ApplicationWebhookCreate": {
+    "sourceType": "WORKFLOW",
+    "sourceId": "run-fixture",
+    "eventKinds": [
+      "PROGRESS",
+      "RESULT"
+    ],
+    "callbackUrl": "https://hooks.example.com/events",
+    "expiresAtUnixMs": 1800000600000,
+    "after": 0
+  },
+  "ApplicationWebhookDelivery": {
+    "subscriptionId": "sub-fixture",
+    "event": {
+      "eventId": "evt-fixture",
+      "tenantId": "48558ebe-a9a8-4680-8da8-129deba2e65c",
+      "sourceType": "WORKFLOW",
+      "sourceId": "run-fixture",
+      "sequence": 1,
+      "kind": "PROGRESS",
+      "createdAtUnixMs": 1800000000000,
+      "data": {
+        "kind": "QUEUED"
+      }
+    }
+  },
+  "ApplicationWebhookState": "PENDING",
+  "ApplicationWebhook": {
+    "id": "sub-fixture",
+    "sourceType": "WORKFLOW",
+    "sourceId": "run-fixture",
+    "eventKinds": [
+      "PROGRESS",
+      "RESULT"
+    ],
+    "callbackUrl": "https://hooks.example.com/events",
+    "expiresAtUnixMs": 1800000600000,
+    "state": "PENDING",
+    "nextCursor": 0,
+    "attempts": 0
+  },
+  "ApplicationWebhookRegistration": {
+    "id": "sub-fixture",
+    "sourceType": "WORKFLOW",
+    "sourceId": "run-fixture",
+    "eventKinds": [
+      "PROGRESS",
+      "RESULT"
+    ],
+    "callbackUrl": "https://hooks.example.com/events",
+    "expiresAtUnixMs": 1800000600000,
+    "state": "PENDING",
+    "nextCursor": 0,
+    "attempts": 0,
+    "signingSecret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "ApplicationWebhookPage": {
+    "items": [
+      {
+        "id": "sub-fixture",
+        "sourceType": "WORKFLOW",
+        "sourceId": "run-fixture",
+        "eventKinds": [
+          "PROGRESS",
+          "RESULT"
+        ],
+        "callbackUrl": "https://hooks.example.com/events",
+        "expiresAtUnixMs": 1800000600000,
+        "state": "PENDING",
+        "nextCursor": 0,
+        "attempts": 0
+      }
+    ]
+  },
+  "ApplicationWebhookChallenge": {
+    "type": "VERIFY",
+    "subscriptionId": "sub-fixture",
+    "challenge": "fixture-challenge"
+  },
+  "ApplicationWebhookVerificationProof": {
+    "proof": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "ApplicationTriggerStatus": {
+    "assignmentId": "fixture-assignment",
+    "status": {
+      "observedGeneration": 3,
+      "instances": {
+        "desired": 2,
+        "pending": 1,
+        "starting": 0,
+        "running": 1,
+        "paused": 0,
+        "stopped": 0,
+        "failed": 0,
+        "unsupported": 0,
+        "stale": 0
+      },
+      "conditions": [
+        {
+          "type": "Available",
+          "status": "False",
+          "reason": "InstancesPending",
+          "lastTransitionTime": "2026-10-31T10:02:11Z"
+        }
+      ]
+    }
+  }
 }

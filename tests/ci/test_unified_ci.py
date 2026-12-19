@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import copy
 import importlib
 import os
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -25,6 +26,11 @@ def workflow(name):
     return yaml.safe_load((ROOT/'.github/workflows'/name).read_text())
 
 
+def steps(name):
+    """Every step of a workflow; its stages run as separate jobs."""
+    return [step for job in workflow(name)['jobs'].values() for step in job.get('steps', [])]
+
+
 class SameRunReleaseTests(unittest.TestCase):
     def setUp(self):
         self.environment=patch.dict(os.environ,{'GITHUB_REF':'refs/heads/main'})
@@ -43,7 +49,7 @@ class SameRunReleaseTests(unittest.TestCase):
         def api(url):
             return {'jobs': self.jobs} if '/jobs?' in url else self.run
         with patch.object(development, 'api', side_effect=api):
-            return development.unified_run('olo-labs/olo-toolgate', self.sha, 123)
+            return development.unified_run('olo-labs/olo', self.sha, 123)
 
     def test_publisher_consumes_one_run_without_waiting_for_itself(self):
         self.assertEqual(self.select(), dict.fromkeys(development.WORKFLOWS, 123))
@@ -74,7 +80,7 @@ class SameRunReleaseTests(unittest.TestCase):
     def test_invalid_run_id_does_not_contact_github(self):
         with patch.object(development, 'api') as api:
             with self.assertRaises(ValueError):
-                development.unified_run('olo-labs/olo-toolgate', self.sha, '../another-run')
+                development.unified_run('olo-labs/olo', self.sha, '../another-run')
         api.assert_not_called()
 
 
@@ -93,20 +99,21 @@ class SharedCheckOwnershipTests(unittest.TestCase):
 
     def test_reusable_workflow_permissions_fit_the_calling_job(self):
         self.check_caller_permissions(workflow('ci.yml'))
+        self.check_caller_permissions(workflow('ci-manual.yml'))
 
-    def test_missing_release_pr_read_permission_reproduces_startup_rejection(self):
+    def test_missing_client_pr_read_permission_reproduces_startup_rejection(self):
         pipeline = workflow('ci.yml')
-        del pipeline['jobs']['release']['permissions']['pull-requests']
-        with self.assertRaisesRegex(AssertionError, 'release.*pull-requests'):
+        pipeline['jobs']['clients']['permissions'] = {'contents':'read'}
+        with self.assertRaisesRegex(AssertionError, 'clients.*pull-requests'):
             self.check_caller_permissions(pipeline)
 
     def test_main_calls_one_shared_stage_and_one_platform_matrix(self):
         jobs = workflow('ci.yml')['jobs']
-        self.assertEqual(set(jobs), {'admission','preflight','foundation','clients','images','release'})
+        self.assertEqual(set(jobs), {'admission','preflight','foundation','clients','images','coverage','zero-trust-diagnostics'})
         for name in ('preflight','clients'):
             self.assertTrue(jobs[name]['with']['shared_checks'])
-        self.assertEqual(set(jobs['images']['needs']), {'foundation','clients'})
-        self.assertEqual(set(jobs['release']['needs']), {'foundation','clients','images'})
+        self.assertEqual(set(jobs['images']['needs']), {'foundation','clients','coverage','zero-trust-diagnostics'})
+        self.assertNotIn('release',jobs)
         native = workflow('client.yml')['jobs']['native']
         self.assertEqual({row['target'] for row in native['strategy']['matrix']['include']}, set(TARGETS))
         self.assertFalse(native['strategy']['fail-fast'])
@@ -122,6 +129,7 @@ class SharedCheckOwnershipTests(unittest.TestCase):
                 patch.object(check, 'run', side_effect=lambda args, **kw: commands.append(args)), \
                 patch.object(check, 'python', side_effect=lambda *args: commands.append(['python',*args])), \
                 patch.object(check, 'publication_proof') as publication, \
+                patch.object(check, 'java_example_tools', return_value=True), \
                 patch.object(check, 'helm_checks'), patch('control.check.database', database):
             check.main()
         for command in (['cargo','test','--workspace','--locked'],
@@ -137,21 +145,87 @@ class SharedCheckOwnershipTests(unittest.TestCase):
         publication.assert_called_once_with(prebuilt_ui=True)
 
     def test_image_stage_uses_same_run_ui_and_preserves_all_runtime_contexts(self):
-        steps = workflow('images.yml')['jobs']['verify']['steps']
-        scripts = '\n'.join(step.get('run','') for step in steps)
+        images = steps('images.yml')
+        scripts = '\n'.join(step.get('run','') for step in images)
         for gate in ('tools/control/container.py','tools/enterprise/restore_check.py',
                      'tools/client/downloads.py','tools/gateway/container.py',
                      'tools/gateway/benchmark.py','tools/device/check.py','tools/device/secured_check.py'):
             self.assertEqual(scripts.count(gate), 1, gate)
-        self.assertEqual(scripts.count('--prebuilt-ui'), 2)
+        self.assertNotIn('--prebuilt-ui', scripts)
+        self.assertIn('python tools/control/container.py --no-build', scripts)
+        self.assertIn('python tools/ci/production_build.py build', scripts)
         self.assertIn('--postgresql --no-browser', scripts)
-        self.assertIn('agent --target linux --smoke', scripts)
-        for image in ('quickstart','control','gateway','device','linux-secured-device'):
+        self.assertIn('agent --target linux --verify-native-boundary', scripts)
+        for image in ('quickstart','control','gateway','device','linux-secured-device','langgraph-runtime'):
             self.assertIn(f'--severity HIGH,CRITICAL olo-toolgate-{image}:', scripts)
         self.assertNotIn('tools/check.py', scripts)
         self.assertNotIn('cargo test', scripts)
-        downloads = [s['with'] for s in steps if s.get('with',{}).get('name')=='foundation-evidence']
-        self.assertEqual(downloads, [dict(name='foundation-evidence', path='.')])
+        downloads = [s['with'] for s in images if s.get('with',{}).get('name')=='foundation-evidence']
+        self.assertTrue(downloads)
+        for download in downloads:
+            self.assertEqual(download, dict(name='foundation-evidence', path='.'))
+
+    def test_image_stage_retains_browser_diagnostics_after_failure(self):
+        diagnostics = next(step for step in steps('images.yml') if step.get('with', {}).get('name') == 'browser-diagnostics')
+        self.assertEqual(diagnostics['if'], '${{ always() && inputs.run_tests }}')
+        self.assertEqual(diagnostics['with']['path'].splitlines(),
+                         ['build/ui/browser-results.json', 'build/ui/browser-output/',
+                          'build/quickstart/runtime-failure.log', 'build/quickstart/startup-failure.log'])
+        self.assertEqual(diagnostics['with']['if-no-files-found'], 'ignore')
+
+    def test_foundation_runs_every_gate_group_in_its_own_job(self):
+        jobs = workflow('foundation.yml')['jobs']
+        parts = {}
+        for name, job in jobs.items():
+            for step in job.get('steps', []):
+                for part in re.findall(r'tools/check\.py --ci-common --ci-part (\w+)', step.get('run', '')):
+                    parts[part] = name
+        self.assertEqual(set(parts), set(check.CI_PARTS))
+        self.assertEqual(len(set(parts.values())), len(parts))
+        self.assertEqual(jobs['browser']['needs'], 'ui')
+        self.assertEqual(jobs['java']['needs'], ['ui', 'trigger-package-sdk', 'examples'])
+        self.assertEqual(jobs['core-mcp']['needs'], ['ui', 'starter-jvm', 'trigger-package-sdk', 'java'])
+        self.assertEqual(jobs['examples']['needs'], ['starter-jvm', 'trigger-package-sdk'])
+
+    def test_ci_parts_together_run_the_whole_common_gate_set(self):
+        def commands(argv):
+            recorded = []
+            @contextmanager
+            def database():
+                yield dict(CONTROL_TEST_URL='fixture', CONTROL_TEST_PASSWORD='fixture')
+            with patch.object(sys, 'argv', argv), \
+                    patch.object(check, 'run', side_effect=lambda args, **kw: recorded.append(args)), \
+                    patch.object(check, 'python', side_effect=lambda *args: recorded.append(['python',*args])), \
+                    patch.object(check, 'publication_proof'), \
+                    patch.object(check, 'java_example_tools', return_value=True), \
+                    patch.object(check, 'helm_checks', side_effect=lambda: recorded.append(['helm'])), \
+                    patch('control.check.database', database):
+                check.main()
+            return recorded
+        whole = commands(['check.py','--ci-common'])
+        self.assertEqual(whole.count(['python', 'tools/workflows/check.py']), 1)
+        split = [args for part in check.CI_PARTS
+                 for args in commands(['check.py','--ci-common','--ci-part',part])]
+        # Only the browser job repeats npm ci, because it receives node_modules from no other job.
+        self.assertEqual(split.count(['npm','ci','--ignore-scripts']), 2)
+        split.remove(['npm','ci','--ignore-scripts'])
+        key = lambda args: [str(arg) for arg in args]
+        self.assertEqual(sorted(map(key, split)), sorted(map(key, whole)))
+
+    def test_release_gates_require_every_stage(self):
+        foundation = workflow('foundation.yml')['jobs']
+        self.assertEqual(set(foundation['check']['needs']), set(foundation)-{'check'})
+        images = workflow('images.yml')['jobs']
+        verify = images['verify']
+        self.assertEqual(set(verify['needs']), set(images)-{'verify'})
+        self.assertEqual(verify['if'], '${{ !cancelled() }}')
+        script = verify['steps'][0]['run']
+        for name in set(images)-{'verify'}:
+            self.assertIn(f'"{name}"', script)
+        self.assertNotIn('if', images['build'])
+        self.assertIn('test "$RUN_TESTS" = true', '\n'.join(step.get('run','') for step in images['build']['steps']))
+        for name in set(images)-{'verify'}:
+            self.assertNotIn('if', images[name])
 
     def test_shared_helm_lint_has_one_owner(self):
         # Standalone helper scripts share the basename "check". Other fixtures
@@ -164,6 +238,17 @@ class SharedCheckOwnershipTests(unittest.TestCase):
                 check.helm_checks()
         gateway.assert_called_once_with()
         control.assert_called_once_with(lint=False)
+
+    def test_active_trivy_scans_reuse_database_cache_without_skipping_updates(self):
+        for name in ('foundation.yml','images.yml'):
+            scripts='\n'.join(step.get('run','') for step in steps(name))
+            scans=[line for line in scripts.splitlines() if 'aquasec/trivy:0.61.1' in line]
+            self.assertTrue(scans,name)
+            for scan in scans:
+                with self.subTest(workflow=name,scan=scan):
+                    self.assertIn('$PWD/.dev/trivy-cache:/root/.cache/trivy',scan)
+                    self.assertIn('TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2',scan)
+                    self.assertNotIn('--skip-db-update',scan)
 
 
 if __name__ == '__main__':

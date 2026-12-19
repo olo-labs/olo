@@ -1,15 +1,916 @@
-# Copyright 2026 OLO Labs
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
 openapi: 3.1.0
 info:
   title: OLO ToolGate Control Plane API
-  version: 0.10.0-dev
+  version: 1.0.0-dev.1
   description: Tenant-scoped group administration with reviewed configuration changes
     and online current authorization. Signed snapshots describe configuration; execution
     requires a separately signed single-use permit.
 security:
 - adminAccessToken: []
 paths:
+  /api/public/v1/auth/login:
+    post:
+      operationId: applicationPasswordLogin
+      security: []
+      description: V1 password login served by the Quickstart composition. Tenant
+        must match the installation; user and local identity must already exist and
+        be enabled. Password verification is required independently of console password-bypass
+        mode. No cookie, OAuth or refresh-token flow.
+      parameters:
+      - name: Toolgate-Tenant-ID
+        in: header
+        required: true
+        schema:
+          $ref: ../schemas/v2/discovery.schema.json#/$defs/TenantUuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationPasswordLoginRequest
+      responses:
+        '200':
+          description: Short-lived signed user token containing tenant_id; use Bearer
+            authorization thereafter
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationAccessToken
+        '400':
+          description: Invalid request or missing/malformed/duplicate tenant
+        '401':
+          description: Invalid credentials or disabled/unprovisioned user
+        '403':
+          description: Tenant mismatch
+        '429':
+          description: Login-attempt budget exhausted
+  /api/control/v1/application-session/revoke:
+    post:
+      operationId: revokeApplicationUserSessions
+      security:
+      - userAccessToken: []
+      description: Advance the verified caller identity epoch; cannot select another
+        user or tenant. Quickstart password replacement invokes this before changing
+        custody. Obtain a new token through password login.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '204':
+          description: Caller sessions revoked
+        '401':
+          description: Verified current user token required
+  /api/control/v1/application-events/{source}/{id}:
+    parameters:
+    - name: source
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationEventSource
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+    - name: after
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 9007199254740991
+        default: 0
+    - name: kinds
+      in: query
+      required: false
+      schema:
+        type: string
+        description: Comma-separated PROGRESS,RESULT for WORKFLOW; TRIGGER_STATUS
+          for TRIGGER.
+    get:
+      operationId: getApplicationEvents
+      security:
+      - userAccessToken: []
+      description: Bounded durable structural events for one currently authorized
+        source. WORKFLOW uses a run ID; TRIGGER uses an assignment name. after=0 starts
+        at retained history (4096 records); an expired nonzero cursor is rejected.
+        RESULT announces an available response, not success or private output.
+      responses:
+        '200':
+          description: Ordered authorized events and next cursor
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationEventPage
+        '403':
+          description: Current source observation/resource grants absent
+        '404':
+          description: Source unavailable
+        '409':
+          description: Resume cursor expired
+  /api/control/v1/application-events/{source}/{id}/stream:
+    parameters:
+    - name: source
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationEventSource
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+    - name: after
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 9007199254740991
+        default: 0
+    - name: kinds
+      in: query
+      required: false
+      schema:
+        type: string
+        description: Comma-separated PROGRESS,RESULT for WORKFLOW; TRIGGER_STATUS
+          for TRIGGER.
+    - name: Last-Event-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        pattern: ^[0-9]{1,16}$
+    get:
+      operationId: streamApplicationEvents
+      security:
+      - userAccessToken: []
+      description: 'Resumable SSE: id is source sequence, event is kind, JSON data
+        is ApplicationEvent. Current source grants, identity epoch and token expiry
+        are checked during delivery. Connections last at most 60 seconds or token
+        expiry; reconnect with last received sequence. Per-node limit 16, and two
+        per tenant/user. Credentials are not accepted in URLs.'
+      responses:
+        '200':
+          description: SSE records/heartbeats; closes on expiry, revocation, disconnect
+            or slow consumer
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '403':
+          description: Source observation denied
+        '409':
+          description: Cursor expired
+        '503':
+          description: Stream admission or authority unavailable
+  /api/control/v1/application-trigger-status/{name}:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getApplicationTriggerStatus
+      security:
+      - userAccessToken: []
+      description: Structural assignment status only. Requires HUMAN trigger.read
+        on the actual assignment UID and target Device Groups. No trigger configuration/source
+        payload or private workflow result is exposed.
+      responses:
+        '200':
+          description: Permitted identity and status
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationTriggerStatus
+        '403':
+          description: Assignment/target read permission absent
+        '404':
+          description: Assignment unavailable
+  /api/control/v1/application-webhooks:
+    post:
+      operationId: createApplicationWebhook
+      security:
+      - userAccessToken: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      description: Create a caller-owned PENDING subscription with exact source permissions
+        and installation-approved public HTTPS destination. Expiry cannot exceed this
+        login token. Signing key is encrypted at rest; exact authenticated retries
+        recover the same registration. Configure recipient and verify ownership before
+        delivery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationWebhookCreate
+      responses:
+        '201':
+          description: Private receipt including signingSecret; do not share/log/export
+            it
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationWebhookRegistration
+        '403':
+          description: Current source grants absent
+        '409':
+          description: Conflicting idempotency key reuse
+        '503':
+          description: Egress, custody or capacity unavailable
+    get:
+      operationId: listApplicationWebhooks
+      security:
+      - userAccessToken: []
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Up to 50 caller-owned registrations without secrets; current tenant Super Admins see tenant registrations
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationWebhookPage
+  /api/control/v1/application-webhooks/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+    get:
+      operationId: getApplicationWebhook
+      security:
+      - userAccessToken: []
+      responses:
+        '200':
+          description: Owner metadata, state, attempts and last acknowledged cursor;
+            no secret
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/ApplicationWebhook
+        '403':
+          description: Not the authenticated owner or a current tenant Super Admin
+        '404':
+          description: Registration unavailable
+    delete:
+      operationId: revokeApplicationWebhook
+      security:
+      - userAccessToken: []
+      description: Stop future delivery and invalidate pending leases; never replays
+        or cancels workflow execution.
+      responses:
+        '204':
+          description: Registration revoked
+        '403':
+          description: Not the authenticated owner or a current tenant Super Admin
+  /api/control/v1/application-webhooks/{id}/verify:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+    post:
+      operationId: verifyApplicationWebhook
+      security:
+      - userAccessToken: []
+      description: 'Send a signed ApplicationWebhookChallenge to the destination.
+        Recipient returns ApplicationWebhookVerificationProof: HMAC-SHA256(secret,
+        verify.<subscriptionId>.<challenge>). The owner or a current tenant Super Admin may activate
+        only PENDING registrations whose original subscriber identity and source authority remain current. TLS certificates, names and DNS-pinned public
+        addresses are checked; redirects are refused.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '204':
+          description: Ownership verified; delivery ACTIVE
+        '403':
+          description: Owner/source authority absent
+        '409':
+          description: Proof failed or registration is not pending
+  /api/control/v1/mcp/native-files/begin:
+    post:
+      operationId: beginNativeFileEffect
+      summary: ADR 075 protected filesystem begin
+      security:
+      - deviceCertificate: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileEffectBegin
+      responses:
+        '200':
+          description: Recorded; SDK output alone is never target evidence
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileEffectGrant
+        '403':
+          description: Current qualified authority is absent
+        '409':
+          description: State or immutable intent conflicts
+  /api/control/v1/mcp/native-files/receipts:
+    post:
+      operationId: recordNativeFileReceipt
+      summary: ADR 075 protected filesystem receipts
+      security:
+      - deviceCertificate: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileEffectReceipt
+      responses:
+        '200':
+          description: Recorded; SDK output alone is never target evidence
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileAck
+        '403':
+          description: Current qualified authority is absent
+        '409':
+          description: State or immutable intent conflicts
+  /api/control/v1/mcp/native-files/close:
+    post:
+      operationId: closeNativeFileScope
+      summary: ADR 075 protected filesystem close
+      security:
+      - deviceCertificate: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileScopeClosed
+      responses:
+        '200':
+          description: Recorded; SDK output alone is never target evidence
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileAck
+        '403':
+          description: Current qualified authority is absent
+        '409':
+          description: State or immutable intent conflicts
+  /api/control/v1/mcp/native-files/qualifications:
+    post:
+      operationId: qualifyNativeFileOwner
+      summary: ADR 075 protected filesystem qualifications
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileQualification
+      responses:
+        '200':
+          description: Recorded; SDK output alone is never target evidence
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileAck
+        '403':
+          description: Current qualified authority is absent
+        '409':
+          description: State or immutable intent conflicts
+  /api/control/v1/mcp/native-files/candidates/{id}:
+    get:
+      operationId: nativeFileCandidates
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Installed metadata, never execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileCandidatePage
+  /api/control/v1/mcp/native-files/qualifications/{id}:
+    delete:
+      operationId: revokeNativeFileQualification
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Qualification revoked for further effects
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/native-files.schema.json#/$defs/NativeFileAck
+  /internal/v1/runtime/model:resolve:
+    post:
+      operationId: resolveWorkflowModelCandidate
+      security:
+      - gatewayServiceToken: []
+      summary: Resolve one pinned inference candidate under current run and agent authority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowModelResolveRequest'}
+      responses:
+        '200':
+          description: Private candidate and credential, for Gateway only
+          content:
+            application/json:
+              schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowModelResolveResponse'}
+        '400': {description: Invalid or obsolete candidate request}
+        '403': {description: Current run, step or candidate authority denied}
+  /internal/v1/runtime/workers:heartbeat:
+    post:
+      operationId: reportWorkflowWorkerPresence
+      security:
+      - runtimeServiceToken: []
+      summary: Renew bounded worker capability presence without claiming queued work
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowWorkerCapabilities
+      responses:
+        '204': {description: Server-expiring presence recorded for the verified tenant runtime identity}
+        '400': {description: Invalid capability declaration}
+        '401': {description: Direct TLS and verified tenant runtime identity required}
+        '403': {description: Worker instance is owned by a different authenticated principal}
+        '409': {description: Tenant worker-presence limit reached}
+  /internal/v1/runtime/claim:
+    post:
+      operationId: claimCompatibleWorkflowRun
+      security:
+      - runtimeServiceToken: []
+      summary: Lease an admitted run matching the worker compiler and verified installed graph inventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowWorkerCapabilities
+      responses:
+        '200':
+          description: Private immutable leased run snapshot; no provider credentials included
+        '204':
+          description: No compatible queued run; incompatible work remains queued
+        '400':
+          description: Invalid or obsolete worker capability declaration
+        '401':
+          description: Direct TLS and verified tenant runtime identity required
+  /internal/v1/runtime/graph-candidates/{profileId}/{digest}/{workflowId}:
+    parameters:
+    - {name: profileId, in: path, required: true, schema: {type: string}}
+    - {name: digest, in: path, required: true, schema: {type: string}}
+    - {name: workflowId, in: path, required: true, schema: {type: string}}
+    - {name: expectedGeneration, in: query, required: true, schema: {type: integer, minimum: 0, maximum: 9007199254740991}}
+    get:
+      operationId: getRuntimeGraphCandidate
+      security:
+      - runtimeServiceToken: []
+      description: Direct TLS and the verified toolgate-workflow-runtime service role are required. Returns only a reviewed immutable graph from the credential's tenant, with a current publication generation check. No model/provider secret or execution grant is returned.
+      responses:
+        '200':
+          description: Reviewed candidate for compilation
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowGraphCandidate
+        '401': {description: Verified runtime service credential and direct TLS required}
+        '403': {description: Incorrect service role}
+        '404': {description: Candidate or workflow unavailable in this tenant}
+        '409': {description: Candidate is unreviewed or publication generation changed}
+  /api/control/v1/workflow-profiles/{profileId}/workflows/{workflowId}/runs:
+    parameters:
+    - {name: profileId, in: path, required: true, schema: {type: string}}
+    - {name: workflowId, in: path, required: true, schema: {type: string}}
+    post:
+      security:
+      - userAccessToken: []
+      operationId: startWorkflowRun
+      description: An enabled tenant user runs a published bot using explicit HUMAN grants or Control-derived live tenant Super Admin authority. User authority is pinned and rechecked before idempotency replay and protected steps. Requires exact publication, configured entry agent, independent live service grants and Idempotency-Key. Does not create a trigger event or write device input files.
+      parameters:
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowRunStartRequest'}
+      responses:
+        '201':
+          description: Durable run accepted, or exact idempotent receipt replayed
+          content:
+            application/json:
+              schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowRunStartReceipt'}
+        '403': {description: Current management or service authority unavailable}
+        '409': {description: Publication changed, ambiguous mode or idempotency conflict}
+  /api/control/v1/workflow-runs/{runId}/progress:
+    parameters:
+    - {name: runId, in: path, required: true, schema: {type: string}}
+    - {name: after, in: query, schema: {type: integer, minimum: 0, default: 0}}
+    get:
+      security:
+      - userAccessToken: []
+      operationId: getWorkflowRunProgress
+      description: A current tenant Super Admin may inspect any tenant run. Other admitted users read their own manual-run progress under current resource/observation grants. Runtime observations are distinguished from Control decisions and do not prove effect finality.
+      responses:
+        '200':
+          description: Bounded ordered progress page
+          content:
+            application/json:
+              schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowRunProgressPage'}
+        '403': {description: Current run/source/resource authority required}
+        '404': {description: Run unavailable in this tenant}
+  /internal/v1/runtime/runs/{runId}/progress:
+    parameters:
+    - {name: runId, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: reportWorkflowRunProgress
+      security:
+      - runtimeServiceToken: []
+      description: Direct TLS runtime service reports bounded structural progress under its current run lease. Bodies and tokens are never copied into audit evidence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../schemas/v2/workflow.schema.json#/$defs/WorkflowRunProgressRequest'}
+      responses:
+        '204': {description: Structural observation recorded}
+        '403': {description: Run lease expired or belongs to another worker}
+  /api/control/v1/workflow-runs/{runId}:
+    parameters:
+    - {name: runId, in: path, required: true, schema: {type: string}}
+    get:
+      security:
+      - userAccessToken: []
+      operationId: getWorkflowRunResult
+      description: Private run metadata and terminal outcome. Current tenant Super Admins may inspect any tenant run; other manual-run readers must be the admitted user with current result/resource grants. Results remain encrypted at rest; unavailable custody fails closed.
+      responses:
+        '200':
+          description: Pinned workflow identity, run state and terminal outcome, or null outcome while unfinished
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [runId, workflowId, workflowVersionId, profileDigest, state, message, outcome]
+                properties:
+                  runId: {type: string}
+                  workflowId: {type: string}
+                  workflowVersionId: {type: string}
+                  profileDigest: {type: string}
+                  message: {type: string, description: Original admitted message, decrypted only for the currently authorized reader}
+                  state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, AWAITING_APPROVAL, CANCELLED, EXPIRED]}
+                  outcome:
+                    type: [object, 'null']
+                    properties:
+                      result: {}
+                      code: {type: [string, 'null']}
+                    additionalProperties: false
+                    required: [result, code]
+        '403': {description: Current run/source/resource authority required}
+        '404': {description: Run unavailable in this tenant}
+  /api/control/v1/workflow-profiles/published:
+    get:
+      security:
+      - userAccessToken: []
+      operationId: listPublishedWorkflows
+      description: Current published profile pointers for the authenticated tenant. Requires tenant-wide agent and agent-group read access.
+      parameters:
+      - name: afterProfileId
+        in: query
+        schema: {type: string}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 50, default: 50}
+      responses:
+        '200':
+          description: Published profile pointers ordered by profile ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [profileId, digest, generation]
+                  properties:
+                    profileId: {type: string}
+                    digest: {type: string}
+                    generation: {type: integer}
+        '403':
+          description: Tenant-wide read access required
+  /api/control/v1/workflow-profiles/published/{profileId}/{digest}:
+    parameters:
+    - {name: profileId, in: path, required: true, schema: {type: string}}
+    - {name: digest, in: path, required: true, schema: {type: string}}
+    get:
+      security:
+      - userAccessToken: []
+      operationId: getPublishedWorkflow
+      description: Read-only configuration of the current published revision. Private prompts, schemas, context arguments, provider origins and vault references are omitted.
+      responses:
+        '200':
+          description: Read-only workflow configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {type: array, items: {type: object}}
+        '403':
+          description: Tenant-wide read access required
+        '404':
+          description: Revision is not currently published in this tenant
+  /api/control/v1/workflow-profiles:
+    get:
+      operationId: listWorkflowProfiles
+      description: Current Super Admin only. Tenant-scoped immutable revision metadata ordered by profile identifier and digest. Continue after the last returned pair; a page shorter than limit is final. No profile documents or prompts are returned.
+      parameters:
+      - name: afterProfileId
+        in: query
+        description: Last profile identifier; must be supplied together with afterDigest.
+        schema:
+          type: string
+      - name: afterDigest
+        in: query
+        description: Last revision digest; must be supplied together with afterProfileId.
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 50
+      responses:
+        '200':
+          description: Revision metadata page with current lifecycle and dependency readiness
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items:
+                  $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileStatus
+        '400':
+          description: Invalid cursor pair or page limit
+        '403':
+          description: Current Super Admin required
+    post:
+      operationId: stageWorkflowProfile
+      description: Current Super Admin only. Stages an immutable current-format profile; grants no execution.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/profile.schema.json#/$defs/DeploymentProfile
+      responses:
+        '201':
+          description: Staged draft
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileStatus
+        '200':
+          description: Existing identical revision, unchanged
+        '403':
+          description: Current Super Admin required
+        '409':
+          description: Profile ownership or immutable version conflict
+  /api/control/v1/workflow-profiles/{profileId}/revisions/{digest}:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: digest
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getWorkflowProfileRevision
+      responses:
+        '200':
+          description: Lifecycle status with live dependency readiness, never execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileStatus
+        '403':
+          description: Current Super Admin required
+        '404':
+          description: Revision unavailable in this tenant
+  /api/control/v1/workflow-profiles/{profileId}/revisions/{digest}/diagnostics:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: digest
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getWorkflowProfileDiagnostics
+      responses:
+        '200':
+          description: Current publication blockers for this exact revision; no-store, Super Admin only
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileDiagnostics
+        '403':
+          description: Current Super Admin required
+        '404':
+          description: Revision unavailable in this tenant
+  /api/control/v1/workflow-profiles/{profileId}/revisions/{digest}/document:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: digest
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: getWorkflowProfileDocument
+      responses:
+        '200':
+          description: Private canonical document, no-store; contains no vault values
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/profile.schema.json#/$defs/DeploymentProfile
+        '403':
+          description: Current Super Admin required
+        '404':
+          description: Revision unavailable in this tenant
+  /api/control/v1/workflow-profiles/{profileId}/review:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: reviewWorkflowProfile
+      description: Current Super Admin explicit review; self-review allowed, no independent quorum claimed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileReviewRequest
+      responses:
+        '200':
+          description: Exact revision reviewed
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileStatus
+        '403':
+          description: Current Super Admin required
+  /api/control/v1/workflow-profiles/{profileId}/provision:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: provisionWorkflowProfile
+      description: Provision reviewed bytes through existing package verification; does not activate a workflow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileReviewRequest
+      responses:
+        '200':
+          description: Package provisioning outcome
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/profile.schema.json#/$defs/ProvisioningStatus
+        '403':
+          description: Current Super Admin required
+        '409':
+          description: Revision not reviewed
+  /api/control/v1/workflow-profiles/{profileId}/graphs:prepare:
+    post:
+      operationId: prepareWorkflowGraphs
+      summary: Compile every graph of an exact reviewed profile and record generation-bound receipts
+      parameters:
+      - name: profileId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfilePublishRequest
+      responses:
+        '200':
+          description: Complete preparation recorded; no publication or runtime authority granted
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 128
+                items:
+                  $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowGraphBuildResult
+        '403':
+          description: Current management authority required
+        '409':
+          description: Candidate not reviewed or publication generation changed
+        '503':
+          description: Runtime builder unavailable or receipt refused; previous preparation retained
+  /api/control/v1/workflow-profiles/{profileId}/publish:
+    parameters:
+    - name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: publishWorkflowProfile
+      description: Atomically activate an exact reviewed dependency-ready revision at the expected generation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfilePublishRequest
+      responses:
+        '200':
+          description: Published revision, never cached execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/workflow.schema.json#/$defs/WorkflowProfileStatus
+        '403':
+          description: Current Super Admin required
+        '409':
+          description: Unreviewed, stale generation or dependencies not ready
   /api/control/v1/admin-session:
     get:
       operationId: getAdminSession
@@ -32,7 +933,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builtins.schema.json#/$defs/ClientInstallerManifest
+                $ref: ../schemas/v1/local-tools.schema.json#/$defs/ClientInstallerManifest
         '503':
           description: Installers unavailable
   /api/public/v1/clients:
@@ -45,7 +946,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builtins.schema.json#/$defs/ClientDownloadManifest
+                $ref: ../schemas/v1/local-tools.schema.json#/$defs/ClientDownloadManifest
         '503':
           description: No published release bundle
   /api/public/v1/clients/{filename}:
@@ -182,8 +1083,8 @@ paths:
   /api/control/v1/endpoint/ping:
     post:
       operationId: pingEndpoint
-      description: Device presence continues before enrollment, during suspension and
-        after deletion or revocation. A signed CSR proves the announced key. Control
+      description: Device presence continues before enrollment, during suspension
+        and after deletion or revocation. A signed CSR proves the announced key. Control
         returns its current state and the next action; presence grants no access.
       security: []
       requestBody:
@@ -255,8 +1156,8 @@ paths:
     post:
       operationId: requestEndpointEnrollmentApproval
       description: Explicit signed-key request to reopen a revoked device for a fresh
-        administrator review. Old enrollment codes are invalidated. This request
-        never approves access and bypasses initial-enrollment automatic approval.
+        administrator review. Old enrollment codes are invalidated. This request never
+        approves access and bypasses initial-enrollment automatic approval.
       security: []
       requestBody:
         required: true
@@ -357,8 +1258,8 @@ paths:
         '403':
           description: Wrong tenant/user, inactive or revoked device
         '409':
-          description: State, replay or polling conflict; ONE_DEVICE_PER_ACCOUNT when an
-            ownDevices approver already owns a device in the rule's group
+          description: State, replay or polling conflict; ONE_DEVICE_PER_ACCOUNT when
+            an ownDevices approver already owns a device in the rule's group
           content:
             application/json:
               schema:
@@ -385,9 +1286,10 @@ paths:
     post:
       operationId: lookupEndpointEnrollment
       description: Returns the pending enrollment a client's code names, for comparison
-        before approval, when the signed-in user may approve it through a group rule or
-        an ownDevices rule. An unknown, expired, decided or unapprovable code is 404 without
-        detail. Five failed lookups or approvals per user in ten minutes return 429.
+        before approval, when the signed-in user may approve it through a group rule
+        or an ownDevices rule. An unknown, expired, decided or unapprovable code is
+        404 without detail. Five failed lookups or approvals per user in ten minutes
+        return 429.
       responses:
         '200':
           description: Success; no-store
@@ -415,6 +1317,56 @@ paths:
           application/json:
             schema:
               $ref: ../schemas/v1/endpoint.schema.json#/$defs/EndpointEnrollmentLookup
+  /api/control/v1/endpoint/console-device/challenge:
+    post:
+      operationId: challengeConsoleDevice
+      description: Issues a single-use two-minute challenge bound to the verified
+        console session and owned device key. Does not approve device access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/endpoint.schema.json#/$defs/ConsoleDeviceLookup
+      responses:
+        '200':
+          description: Bounded challenge; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/endpoint.schema.json#/$defs/ConsoleDeviceChallenge
+        '400':
+          description: Exactly one code or device identifier is required
+        '403':
+          description: Device context is not allowed for this session
+        '404':
+          description: No eligible device or enrollment
+        '429':
+          description: Too many failed attempts
+  /api/control/v1/endpoint/console-device/verify:
+    post:
+      operationId: verifyConsoleDevice
+      description: Verifies a device-key signature and records current-device context
+        for this console token session. Never issues a certificate or approves access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/endpoint.schema.json#/$defs/ConsoleDeviceProof
+      responses:
+        '200':
+          description: Current-device context; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/endpoint.schema.json#/$defs/ConsoleDeviceVerified
+        '403':
+          description: Invalid device proof or revoked authority
+        '409':
+          description: Expired, replayed or mismatched challenge
+        '429':
+          description: Too many failed attempts
   /api/control/v1/endpoint/socket:
     get:
       operationId: endpointJobSocket
@@ -443,14 +1395,6 @@ paths:
         substitute. Sequence and exact report replay are transactional; certificates
         renew before expiry.
       parameters:
-      - in: header
-        name: X-ToolGate-Poll-Interval-Unit
-        required: false
-        description: Opt in to nextIntervalMs; legacy clients continue receiving nextIntervalSeconds.
-        schema:
-          type: string
-          enum:
-          - milliseconds
       - in: header
         name: X-ToolGate-System-Name
         required: false
@@ -497,12 +1441,14 @@ paths:
       description: Administrator lists all directory devices and unexpired pending
         requests in their tenant, including internal Quickstart executors. Quickstart
         supports an explicit deployment=true view using EndpointManagedDeviceDeploymentPage,
-        which adds optional public deployment records without changing the default response.
+        which adds optional public deployment records without changing the default
+        response.
       parameters:
       - name: deployment
         in: query
         required: false
-        description: Opt in to public Docker display metadata on Quickstart. Standalone Control returns its normal device page.
+        description: Opt in to public Docker display metadata on Quickstart. Standalone
+          Control returns its normal device page.
         schema:
           type: boolean
           default: false
@@ -569,8 +1515,8 @@ paths:
     post:
       operationId: requestEndpointDeviceApproval
       description: Administrator reopens a revoked device for a fresh enrollment request.
-        Approval and access remain blocked until the live client submits its CSR
-        and an administrator approves it. Does not change directory enablement.
+        Approval and access remain blocked until the live client submits its CSR and
+        an administrator approves it. Does not change directory enablement.
       parameters:
       - name: id
         in: path
@@ -934,14 +1880,11 @@ paths:
   /api/control/v1/bundles/publish:
     post:
       operationId: publishPolicyBundle
-      description: "Admin only. Compile current directoryRevision and atomically publish\
-        \ expectedSequence+1 with audit and durable replay. rollbackOf must be absent.\
-        \ Lifetime is 1 second\xC3\u0192\xC6\u2019\xC3\u201A\xC2\xA2\xC3\u0192\xC2\
-        \xA2\xC3\xA2\xE2\u201A\xAC\xC5\xA1\xC3\u201A\xC2\xAC\xC3\u0192\xC2\xA2\xC3\
-        \xA2\xE2\u20AC\u0161\xC2\xAC\xC3\u2026\xE2\u20AC\u015324 hours; grace is 0\xC3\
-        \u0192\xC6\u2019\xC3\u201A\xC2\xA2\xC3\u0192\xC2\xA2\xC3\xA2\xE2\u201A\xAC\
-        \xC5\xA1\xC3\u201A\xC2\xAC\xC3\u0192\xC2\xA2\xC3\xA2\xE2\u20AC\u0161\xC2\xAC\
-        \xC3\u2026\xE2\u20AC\u01535 minutes. Publication does not execute tools."
+      description: Admin only. Compile current directoryRevision and atomically publish
+        expectedSequence+1 with audit and durable replay. rollbackOf must be absent.
+        Lifetime is 1 secondÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ24 hours; grace
+        is 0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5 minutes. Publication does not
+        execute tools.
       parameters:
       - name: Idempotency-Key
         in: header
@@ -2551,9 +3494,9 @@ paths:
     get:
       operationId: exportConfig
       description: Requires export on every group. Users, team userIds, identity bindings
-        and device evidence are left out; requiredIdentities lists, by ID, every user an
-        exported record references with the teams it belonged to. settings are included
-        for a Super Admin only.
+        and device evidence are left out; requiredIdentities lists, by ID, every user
+        an exported record references with the teams it belonged to. settings are
+        included for a Super Admin only.
       responses:
         '200':
           description: Success
@@ -2585,15 +3528,15 @@ paths:
   /api/control/v1/config/import:
     post:
       operationId: importConfig
-      description: Requires import on every group; a snapshot with settings requires Super
-        Admin. Every requiredIdentities ID must exist or be resolved in identityResolution
-        (EXISTING, MAP, PLACEHOLDER), otherwise 409 UNRESOLVED_IDENTITIES lists them, dry
-        runs included. Resolved users are added to their teamIds; other memberships stay
-        unless removeUnlistedMemberships. Replace deletes only exported kinds absent from
-        the file and refuses with 409 REPLACE_CONFLICTS when a preserved record would point
-        at a deleted one. A settings.configuration.requiredReviews change is refused with
-        409 REQUIRED_REVIEWS_CHANGE while reviews are required. With requiredReviews 0 the
-        import applies at once.
+      description: Requires import on every group; a snapshot with settings requires
+        Super Admin. Every requiredIdentities ID must exist or be resolved in identityResolution
+        (EXISTING, MAP, PLACEHOLDER), otherwise 409 UNRESOLVED_IDENTITIES lists them,
+        dry runs included. Resolved users are added to their teamIds; other memberships
+        stay unless removeUnlistedMemberships. Replace deletes only exported kinds
+        absent from the file and refuses with 409 REPLACE_CONFLICTS when a preserved
+        record would point at a deleted one. A settings.configuration.requiredReviews
+        change is refused with 409 REQUIRED_REVIEWS_CHANGE while reviews are required.
+        With requiredReviews 0 the import applies at once.
       responses:
         '200':
           description: Success
@@ -2641,12 +3584,22 @@ paths:
   /api/control/v1/settings:
     get:
       operationId: getServerSettings
-      description: Super Admin only. A write that changes configuration.requiredReviews
-        while it is above 0 returns 202 with a SETTINGS configuration change that needs the
-        current number of reviews, with no Super Admin bypass. Returns the tenant's control-plane settings
-        (formatVersion 2), grouped by Configuration page. clientCheckIn is read-only and
-        always shows the running deployment's values. The document is also the export
-        format.
+      description: Feature permissions control visibility and changes. A write that
+        changes configuration.requiredReviews while it is above 0 returns 202 with
+        a SETTINGS configuration change that needs the current number of reviews,
+        with no Super Admin bypass. Returns the tenant's control-plane settings (formatVersion
+        2), grouped by Configuration page. clientCheckIn is read-only and always shows
+        the running deployment's values. The document is also the export format.
+      parameters:
+      - in: query
+        name: section
+        required: false
+        schema:
+          type: string
+          enum:
+          - server
+          - device
+        description: Read one feature. Unreadable groups are omitted from the response.
       responses:
         '200':
           description: Success; no-store
@@ -2662,7 +3615,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlServerSettings
+                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlSettingsView
         '400': *id002
         '401': *id003
         '403': *id004
@@ -2674,12 +3627,12 @@ paths:
         '503': *id010
     put:
       operationId: updateServerSettings
-      description: Super Admin only. A write that changes configuration.requiredReviews
-        while it is above 0 returns 202 with a SETTINGS configuration change that needs the
-        current number of reviews, with no Super Admin bypass. Replaces the editable settings with a full
-        formatVersion 2 record; used to restore an exported settings document. The
-        revision and clientCheckIn in the body are ignored; If-Match carries the current
-        revision.
+      description: Feature permissions control visibility and changes. A write that
+        changes configuration.requiredReviews while it is above 0 returns 202 with
+        a SETTINGS configuration change that needs the current number of reviews,
+        with no Super Admin bypass. Replaces the editable settings with a full formatVersion
+        2 record; used to restore an exported settings document. The revision and
+        clientCheckIn in the body are ignored; If-Match carries the current revision.
       parameters:
       - *id011
       - *id012
@@ -2704,7 +3657,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlServerSettings
+                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlSettingsView
         '400': *id002
         '401': *id003
         '403': *id004
@@ -2716,9 +3669,10 @@ paths:
         '503': *id010
     patch:
       operationId: patchServerSettings
-      description: Super Admin only. A write that changes configuration.requiredReviews
-        while it is above 0 returns 202 with a SETTINGS configuration change that needs the
-        current number of reviews, with no Super Admin bypass. Merge patch (RFC 7396) of the editable settings
+      description: Feature permissions control visibility and changes. A write that
+        changes configuration.requiredReviews while it is above 0 returns 202 with
+        a SETTINGS configuration change that needs the current number of reviews,
+        with no Super Admin bypass. Merge patch (RFC 7396) of the editable settings
         groups; each Configuration page sends only its own fields. clientCheckIn is
         env-owned and cannot be patched. A stale If-Match returns 409.
       parameters:
@@ -2745,7 +3699,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlServerSettings
+                $ref: ../schemas/v2/settings.schema.json#/$defs/ControlSettingsView
         '400': *id002
         '401': *id003
         '403': *id004
@@ -2758,8 +3712,8 @@ paths:
   /api/control/v1/review-policy:
     get:
       operationId: getReviewPolicy
-      description: Any signed-in console user. The configuration review threshold in force
-        for new changes; 0 means changes apply immediately.
+      description: Any signed-in console user. The configuration review threshold
+        in force for new changes; 0 means changes apply immediately.
       responses:
         '200':
           description: Success; no-store
@@ -2780,11 +3734,11 @@ paths:
         $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
     post:
       operationId: rotateWorkloadCredential
-      description: Super Admin only. Installs a new static token hash, increments credentialEpoch,
-        rebinds a delegated binding to its user's current session epoch, clears needsReauthorization
-        and sets enabled. Returns the binding and the Gateway request context to install;
-        context.bindingId is the request's bindingId or the single execution binding the
-        agent groups' grants select.
+      description: Super Admin only. Installs a new static token hash, increments
+        credentialEpoch, rebinds a delegated binding to its user's current session
+        epoch, clears needsReauthorization and sets enabled. Returns the binding and
+        the Gateway request context to install; context.bindingId is the request's
+        bindingId or the single execution binding the agent groups' grants select.
       parameters:
       - name: Idempotency-Key
         in: header
@@ -2813,7 +3767,8 @@ paths:
         '404':
           description: Workload binding not found
         '409':
-          description: Hash already used, or no identity binding for the delegated user
+          description: Hash already used, or no identity binding for the delegated
+            user
   /api/control/v1/users/{id}/enable:
     parameters:
     - name: id
@@ -2823,8 +3778,8 @@ paths:
         $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
     post:
       operationId: enableControlUser
-      description: Super Admin only. Enables the user; its sessions and delegated workload
-        tokens end, so delegated bindings need a credential rotation afterwards.
+      description: Super Admin only. Enables the user; its sessions and delegated
+        workload tokens end, so delegated bindings need a credential rotation afterwards.
       parameters:
       - name: Idempotency-Key
         in: header
@@ -3172,6 +4127,31 @@ paths:
           application/json:
             schema:
               $ref: ../schemas/v1/fleet.schema.json#/$defs/FleetSignedDocument
+  /api/control/v1/builder/status:
+    get:
+      operationId: getSdkBuilderStatus
+      summary: getSdkBuilderStatus
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Authorized SDK build result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderStatus
+        '400':
+          description: Invalid SDK project or request
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Current role does not authorize this Tool Group
+        '404':
+          description: Project or build unavailable
+        '409':
+          description: Revision, immutable version or replay conflict
+        '503':
+          description: SDK build worker or artifact unavailable
   /api/control/v1/builder/drafts:
     get:
       operationId: listBuilderDrafts
@@ -3180,23 +4160,23 @@ paths:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: Authorized SDK build result
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderDraftPage
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderDraftPage
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Invalid SDK project or request
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: cursor
         in: query
@@ -3211,23 +4191,23 @@ paths:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: Authorized SDK build result
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderDraft
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderDraft
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Invalid SDK project or request
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: Idempotency-Key
         in: header
@@ -3240,32 +4220,61 @@ paths:
         content:
           application/json:
             schema:
-              $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderDraftRequest
-  /api/control/v1/builder/tests:
-    get:
-      operationId: listBuilderTests
-      summary: listBuilderTests
+              $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderSave
+  /api/control/v1/builder/sources:
+    post:
+      operationId: importBuilderSource
+      summary: importBuilderSource
+      description: Reads the JSON SDK project from a source ZIP, as Download source
+        exports it or rezipped after editing, and returns it canonical and validated.
+        Nothing is stored; save it as a draft to keep it. Requires tool_builder.build.
       security:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: The project in the ZIP
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestPage
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderSource
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Not a source ZIP of one valid JSON SDK project
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize building
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+  /api/control/v1/builder/builds:
+    get:
+      operationId: listBuilderBuilds
+      summary: listBuilderBuilds
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Authorized SDK build result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderBuildPage
+        '400':
+          description: Invalid SDK project or request
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: cursor
         in: query
@@ -3274,29 +4283,29 @@ paths:
           type: string
           maxLength: 128
     post:
-      operationId: createBuilderTest
-      summary: createBuilderTest
+      operationId: createBuilderBuild
+      summary: createBuilderBuild
       security:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: Authorized SDK build result
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestRecord
+                $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderBuild
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Invalid SDK project or request
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: Idempotency-Key
         in: header
@@ -3309,88 +4318,33 @@ paths:
         content:
           application/json:
             schema:
-              $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestRequest
-  /api/control/v1/builder/tests/poll:
+              $ref: ../schemas/v1/sdk-builder.schema.json#/$defs/SdkBuilderBuildRequest
+  /api/control/v1/builder/builds/{id}/package:
     get:
-      operationId: pollBuilderTest
-      summary: pollBuilderTest
-      security:
-      - deviceCertificate: []
-      responses:
-        '200':
-          description: Authoritative bounded authoring result
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestPoll
-        '400':
-          description: Invalid schema, source, secret or unsupported capability
-        '401':
-          description: Verified direct TLS identity required
-        '403':
-          description: Wrong role, tenant, client or lease
-        '404':
-          description: Draft unavailable
-        '409':
-          description: Revision, immutable version, test or replay conflict
-        '503':
-          description: Dependency unavailable
-  /api/control/v1/builder/tests/results:
-    post:
-      operationId: completeBuilderTest
-      summary: completeBuilderTest
-      security:
-      - deviceCertificate: []
-      responses:
-        '200':
-          description: Authoritative bounded authoring result
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestRecord
-        '400':
-          description: Invalid schema, source, secret or unsupported capability
-        '401':
-          description: Verified direct TLS identity required
-        '403':
-          description: Wrong role, tenant, client or lease
-        '404':
-          description: Draft unavailable
-        '409':
-          description: Revision, immutable version, test or replay conflict
-        '503':
-          description: Dependency unavailable
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderTestResult
-  /api/control/v1/builder/drafts/{id}/seal:
-    post:
-      operationId: sealBuilderDraft
-      summary: sealBuilderDraft
+      operationId: downloadBuilderPackage
+      summary: downloadBuilderPackage
       security:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: Authorized SDK build result
           content:
-            application/json:
+            application/vnd.ololabs.toolgate.package+zip:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderDraft
+                type: string
+                format: binary
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Invalid SDK project or request
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: id
         in: path
@@ -3398,43 +4352,32 @@ paths:
         schema:
           type: string
           maxLength: 128
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderRevisionRequest
-  /api/control/v1/builder/drafts/{id}/publication:
-    post:
-      operationId: prepareBuilderPublication
-      summary: prepareBuilderPublication
+  /api/control/v1/builder/builds/{id}/source:
+    get:
+      operationId: downloadBuilderSource
+      summary: downloadBuilderSource
       security:
       - adminAccessToken: []
       responses:
         '200':
-          description: Authoritative bounded authoring result
+          description: Authorized SDK build result
           content:
-            application/json:
+            application/zip:
               schema:
-                $ref: ../schemas/v1/builder.schema.json#/$defs/BuilderDefinition
+                type: string
+                format: binary
         '400':
-          description: Invalid schema, source, secret or unsupported capability
+          description: Invalid SDK project or request
         '401':
-          description: Verified direct TLS identity required
+          description: Verified TLS login required
         '403':
-          description: Wrong role, tenant, client or lease
+          description: Current role does not authorize this Tool Group
         '404':
-          description: Draft unavailable
+          description: Project or build unavailable
         '409':
-          description: Revision, immutable version, test or replay conflict
+          description: Revision, immutable version or replay conflict
         '503':
-          description: Dependency unavailable
+          description: SDK build worker or artifact unavailable
       parameters:
       - name: id
         in: path
@@ -3442,94 +4385,6 @@ paths:
         schema:
           type: string
           maxLength: 128
-  /api/control/v1/builder/drafts/{id}/release:
-    post:
-      operationId: publishBuilderRelease
-      summary: publishBuilderRelease
-      security:
-      - adminAccessToken: []
-      responses:
-        '200':
-          description: Authoritative bounded authoring result
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/v1/fleet.schema.json#/$defs/FleetPackageRelease
-        '400':
-          description: Invalid schema, source, secret or unsupported capability
-        '401':
-          description: Verified direct TLS identity required
-        '403':
-          description: Wrong role, tenant, client or lease
-        '404':
-          description: Draft unavailable
-        '409':
-          description: Revision, immutable version, test or replay conflict
-        '503':
-          description: Dependency unavailable
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          maxLength: 128
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: ../schemas/v1/fleet.schema.json#/$defs/FleetPackageRelease
-  /api/control/v1/builder/drafts/{id}/deploy:
-    post:
-      operationId: deployBuilderDraft
-      summary: deployBuilderDraft
-      security:
-      - adminAccessToken: []
-      responses:
-        '200':
-          description: Authoritative bounded authoring result
-          content:
-            application/json:
-              schema:
-                $ref: ../schemas/v1/fleet.schema.json#/$defs/FleetRolloutRecord
-        '400':
-          description: Invalid schema, source, secret or unsupported capability
-        '401':
-          description: Verified direct TLS identity required
-        '403':
-          description: Wrong role, tenant, client or lease
-        '404':
-          description: Draft unavailable
-        '409':
-          description: Revision, immutable version, test or replay conflict
-        '503':
-          description: Dependency unavailable
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          maxLength: 128
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: ../schemas/v1/fleet.schema.json#/$defs/FleetRolloutRequest
   /api/control/v1/mcp/catalog:
     post:
       operationId: queryLocalMcpCatalog
@@ -3542,6 +4397,15 @@ paths:
             application/json:
               schema:
                 $ref: ../schemas/v1/endpoint.schema.json#/$defs/LocalToolCatalog
+          headers:
+            Toolgate-Authorization-Epoch:
+              required: true
+              description: Current catalog authorization epoch to acknowledge only
+                after validating the catalog.
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
         '400': *id013
         '401': *id014
         '403': *id015
@@ -7316,6 +8180,56 @@ paths:
                 $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseDecision
         '403':
           description: Simulation privilege required
+  /api/control/v1/access/insights/spans:
+    post:
+      operationId: submitInsightsSpans
+      description: DETAILED Operator Insights spans from the Gateway for its tenant's
+        invocations (ADR 031). Best-effort; spans of unknown invocations or with names
+        outside the Gateway's set are refused.
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Spans buffered or refused
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsSpanAck
+        '400':
+          description: Invalid batch
+        '403':
+          description: Access denied
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsSpanBatch
+  /api/control/v1/access/insights/admissions:
+    post:
+      operationId: submitInsightsAdmissions
+      description: Gateway admission counters for Operator Insights (ADR 031). Best-effort;
+        a repeated (gatewayId, epoch, sequence) is acknowledged as a duplicate and
+        counted once.
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Batch acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsAdmissionAck
+        '400':
+          description: Invalid batch
+        '403':
+          description: Access denied
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsAdmissionBatch
   /api/control/v1/access/invocations:
     get:
       operationId: listEnterpriseInvocations
@@ -7407,6 +8321,208 @@ paths:
         required: true
         schema:
           $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+  /api/control/v1/access/invocations/{id}/effect-consent:
+    get:
+      operationId: getEffectConsent
+      description: Read the scoped immutable exact-effect preview.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      responses:
+        '200':
+          description: Current immutable preview and review state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectConsentView
+        '403':
+          description: Current authority or original consent validity refused
+        '404':
+          description: Unknown operation or no exact consent preview
+        '409':
+          description: Stale revision or changed preview digest
+  /api/control/v1/access/invocations/{id}/effect-consent/approve:
+    post:
+      operationId: approveEffectConsent
+      description: Approve the exact preview digest and revision using authenticated
+        human authority. Policy ASK obligations remain separate.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectConsentApprovalRequest
+      responses:
+        '200':
+          description: Current immutable preview and review state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectConsentView
+        '403':
+          description: Current authority or original consent validity refused
+        '404':
+          description: Unknown operation or no exact consent preview
+        '409':
+          description: Stale revision or changed preview digest
+  /api/control/v1/access/invocations/{id}/effect-consent/revoke:
+    post:
+      operationId: revokeEffectConsent
+      description: Revoke exact consent without freeing consumed slots or extending
+        validity.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectConsentApprovalRequest
+      responses:
+        '200':
+          description: Current immutable preview and review state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectConsentView
+        '403':
+          description: Current authority or original consent validity refused
+        '404':
+          description: Unknown operation or no exact consent preview
+        '409':
+          description: Stale revision or changed preview digest
+  /api/control/v1/access/invocations/{id}/status:
+    post:
+      operationId: readCallerOperation
+      description: Gateway service only. Recheck the authenticated current caller
+        context against the original owner and current grants. Metadata only; no reservation,
+        resend or deadline extension.
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/common.schema.json#/$defs/RequestContext
+      responses:
+        '200':
+          description: Retained executor state and separate current derived business
+            outcome
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseInvocation
+        '403':
+          description: Current credential or grant denied
+        '404':
+          description: Unknown or unowned operation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+  /api/control/v1/access/invocations/{id}/history:
+    get:
+      operationId: getEnterpriseOperationHistory
+      description: Authorized bounded attempt and effect metadata, pinned to one derived
+        evidence revision. Never supplies execution authority.
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Current derived outcome and bounded history
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/operation.schema.json#/$defs/EnterpriseOperationHistoryPage
+        '400':
+          description: Invalid cursor or limit
+        '403':
+          description: Current access denied
+        '409':
+          description: Evidence changed; start again without a cursor
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+    post:
+      operationId: readCallerOperationHistory
+      description: Gateway service only. Bounded metadata with current caller ownership
+        and grant checks; never execution authority.
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/common.schema.json#/$defs/RequestContext
+      responses:
+        '200':
+          description: Current derived outcome and bounded attempt/effect history
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/operation.schema.json#/$defs/EnterpriseOperationHistoryPage
+        '403':
+          description: Current credential or grant denied
+        '404':
+          description: Unknown or unowned operation
+        '409':
+          description: Evidence changed; restart pagination
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
   /api/control/v1/access/invocations/{id}/cancel:
     post:
       operationId: cancelEnterpriseInvocation
@@ -7437,7 +8553,7 @@ paths:
           pattern: ^"[1-9][0-9]{0,15}"$
   /api/control/v1/access/permits/consume:
     post:
-      operationId: consumeEnterprisePermit
+      operationId: consumeToolHostExecutionPermit
       security:
       - deviceCertificate: []
       responses:
@@ -7446,7 +8562,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseInvocation
+                $ref: ../schemas/v2/permit.schema.json#/$defs/PermitConsumed
         '403':
           description: Access denied
         '409':
@@ -7456,13 +8572,16 @@ paths:
         content:
           application/json:
             schema:
-              $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterprisePermitConsumption
+              $ref: ../schemas/v2/permit.schema.json#/$defs/PermitConsumption
+      description: Tool Host v2 consumption only. Obsolete or native request shapes
+        are refused.
   /api/control/v1/access/dispatches:
     post:
       operationId: relayToolHostDispatch
-      description: Relay Gateway only. Queues a signed Dispatch for a Tool Host that fetches its calls from Control, for
-        example one on a laptop the Gateway cannot reach. The permit's audience must be the invocation's target Tool Host.
-        Relaying the same dispatch again answers its current status.
+      description: Relay Gateway only. Queues a signed Dispatch for a Tool Host that
+        fetches its calls from Control, for example one on a laptop the Gateway cannot
+        reach. The permit's audience must be the invocation's target Tool Host. Relaying
+        the same dispatch again answers its current status.
       security:
       - adminAccessToken: []
       requestBody:
@@ -7483,11 +8602,13 @@ paths:
         '403':
           description: Access denied
         '409':
-          description: Another dispatch for this invocation, or the target is not a Tool Host
+          description: Another dispatch for this invocation, or the target is not
+            a Tool Host
   /api/control/v1/access/dispatches/{id}:
     get:
       operationId: getToolHostDispatchStatus
-      description: Relay Gateway only. Where a relayed dispatch stands, with the host's admission and result once posted.
+      description: Relay Gateway only. Where a relayed dispatch stands, with the host's
+        admission and result once posted.
       security:
       - adminAccessToken: []
       parameters:
@@ -7510,7 +8631,8 @@ paths:
   /api/control/v1/access/invocations/{id}/device-outcome:
     get:
       operationId: getDeviceEnterpriseOutcome
-      description: Own-device outcome metadata for journal recovery; never creates an execution permit.
+      description: Own-device outcome metadata for journal recovery; never creates
+        an execution permit.
       security:
       - deviceCertificate: []
       parameters:
@@ -7529,6 +8651,87 @@ paths:
                 $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseInvocation
         '403':
           description: Another target device or inactive certificate
+  /api/control/v1/access/invocations/{id}/heartbeat:
+    post:
+      operationId: renewExecutionLease
+      description: Renew a running Tool Host lease against current authority. Expired
+        leases cannot be resurrected. Progress and input requests are currently refused.
+      security:
+      - deviceCertificate: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/permit.schema.json#/$defs/LeaseHeartbeat
+      responses:
+        '200':
+          description: Renewed lease or cancellation; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/permit.schema.json#/$defs/LeaseRenewal
+        '400':
+          description: Invalid heartbeat or unsupported progress/input fields
+        '403':
+          description: Wrong device or fencing token
+        '503':
+          description: Authority unavailable; existing expiry remains binding
+  /api/control/v1/access/effects/authorize:
+    post:
+      operationId: issueEffectGrant
+      description: Fresh current authority, reviewed intent reconstructed from signed
+        admission arguments, durable intent and unique owner. No implicit resend.
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Explicit authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectGrant
+        '403':
+          description: Authentication, review, scope or current authority refused
+        '409':
+          description: Existing or already dispatched effect; no replay authority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectGrantIssue
+  /api/control/v1/access/effects/sending:
+    post:
+      operationId: beginEffectGrantDispatch
+      description: One owner-bound AUTHORIZED-to-SENDING CAS. Lost replies never authorize
+        a retry.
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Explicit authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectGrantDispatchAllowed
+        '403':
+          description: Authentication, review, scope or current authority refused
+        '409':
+          description: Existing or already dispatched effect; no replay authority
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/EffectGrantDispatch
   /api/control/v1/access/effects/report:
     post:
       operationId: reportEnterpriseEffect
@@ -7694,6 +8897,101 @@ paths:
                 $ref: ../schemas/v1/endpoint.schema.json#/$defs/RemoteToolResponse
         '403':
           description: Current group grant or target trust denied
+  /api/control/v1/access/invocations/{id}/insights/spans:
+    post:
+      operationId: submitInvocationInsightsSpans
+      description: DETAILED Operator Insights spans from the executor the invocation
+        was placed on, authenticated by its device certificate (ADR 031).
+      responses:
+        '200':
+          description: Spans buffered or refused
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsSpanAck
+        '400':
+          description: Invalid batch
+        '401':
+          description: Direct device certificate required
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/insights.schema.json#/$defs/InsightsSpanBatch
+  /api/control/v1/access/invocations/{id}/events:
+    get:
+      operationId: invocationRunEvents
+      summary: Authorized cursor replay of an invocation's retained run-response events
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: Retained events after the cursor, with explicit gaps, truncation
+            and expiry
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/protocol.schema.json#/$defs/RunEventPage
+        '403':
+          description: The invocation's owner no longer holds current access, or the
+            reader lacks operation.read
+        '404':
+          description: Invocation not found
+    post:
+      operationId: submitInvocationRunEvents
+      summary: Executor frames of the admitted attempt, bound by device certificate
+        and fencing token
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/protocol.schema.json#/$defs/RunEventBatch
+      responses:
+        '200':
+          description: Highest contiguous sequence retained, duplicates and refusals
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/protocol.schema.json#/$defs/RunEventAck
+        '400':
+          description: Invalid frame or invocation binding
+        '401':
+          description: Direct device certificate required
+        '403':
+          description: Not the admitting executor or a stale fencing token
   /api/control/v1/vault:
     get:
       operationId: listVaultReferences
@@ -7813,6 +9111,111 @@ paths:
             application/json:
               schema:
                 $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseAuthorityStatus
+  /api/control/v1/recovery-eligibility:
+    get:
+      operationId: listRecoveryEligibility
+      description: Return current configured recovery readiness. Operation-specific
+        proof and current authority remain required before any resend.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 2048
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: Current readiness without credentials, target keys or business
+            receipts.
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/RecoveryPreflightPage
+        '403':
+          description: Current scoped authority required.
+        '409':
+          description: Directory changed; restart pagination.
+        '503':
+          description: Current readiness could not be determined.
+  /insights/v1/recovery-eligibility:
+    get:
+      operationId: listOperatorRecoveryEligibility
+      description: Return current configured recovery readiness. Operation-specific
+        proof and current authority remain required before any resend.
+      security:
+      - operatorCertificate: []
+      parameters:
+      - name: tenant
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 2048
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: Current readiness without credentials, target keys or business
+            receipts.
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/RecoveryPreflightPage
+        '403':
+          description: Current scoped authority required.
+        '409':
+          description: Directory changed; restart pagination.
+        '503':
+          description: Current readiness could not be determined.
+  /api/control/v1/access/invocations/{id}/effects/{effect}/lookup:
+    post:
+      operationId: lookupTargetEffectStatus
+      description: Run the pinned read-only target adapter under current scoped operation
+        read and approval authority. No business resend is authorized.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      - name: effect
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Observed effect status; whole-operation completion remains
+            independently derived.
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/TargetEffectLookupResult
+        '403':
+          description: Current scoped authority or independent target review denied.
+        '409':
+          description: No supported current adapter, changed generation/profile/credential,
+            or incompatible evidence.
+        '503':
+          description: Target lookup unavailable or refused; no execution authority
+            granted.
   /api/control/v1/access/invocations/{id}/reconciliation:
     post:
       operationId: proposeOutcomeReconciliation
@@ -7908,6 +9311,18 @@ paths:
   /api/control/v1/access/secrets/deliver:
     post:
       operationId: deliverRuntimeSecret
+      description: Delivers a declared secret only to the current executing device
+        and consumed permit nonce.
+      parameters:
+      - name: Toolgate-Fencing-Token
+        in: header
+        required: true
+        description: The consumed permit nonce for the current invocation attempt.
+          Missing or stale tokens are denied.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
       responses:
         '200':
           description: Current scoped enterprise authority
@@ -7937,12 +9352,45 @@ paths:
             application/json:
               schema:
                 $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseOperationalStatus
+  /api/control/v1/access/operations/evidence:
+    get:
+      operationId: exportOperationEvidence
+      description: Bounded export of operations the caller may currently read,
+        ordered by operation id and re-derived when exported, each with its outcome
+        grade, execution coverage and fenced/unfenced effect counts. Grades present
+        recorded evidence; never execution authority.
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/operation.schema.json#/$defs/EnterpriseOperationEvidenceExportPage
+        '400':
+          description: Invalid cursor or limit
+        '403':
+          description: Current access denied
+      parameters:
+      - name: after
+        in: query
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
   /api/control/v1/packages/uploads:
     post:
       operationId: uploadServerPackage
-      description: Super Admin only. Uploads a .tgpkg built by `toolgate pack`. Control applies the packager's archive
-        rules, CHECKSUMS, artifact and descriptor digests, stores the exact bytes and answers the verified version.
-        Uploading the same bytes again answers 200 with the stored version.
+      description: Super Admin only. Uploads a .olotool built by `toolgate pack`. Control
+        applies the packager's archive rules, CHECKSUMS, artifact and descriptor digests,
+        stores the exact bytes and answers the verified version. Uploading the same
+        bytes again answers 200 with the stored version.
       requestBody:
         required: true
         content:
@@ -7975,10 +9423,38 @@ paths:
           description: Not a package
         '503':
           description: Dependency unavailable
+  /api/control/v1/packages/artifacts/{digest}:
+    get:
+      operationId: exportServerPackage
+      description: Exact verified package archive in the authenticated tenant, requiring current package.read authority. No deployment or execution permission is conferred.
+      parameters:
+      - name: digest
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+      responses:
+        '200':
+          description: Verified package bytes; no-store
+          content:
+            application/vnd.ololabs.toolgate.package+zip:
+              schema:
+                type: string
+                contentMediaType: application/vnd.ololabs.toolgate.package+zip
+        '400':
+          description: Invalid digest
+        '401':
+          description: Authentication required
+        '403':
+          description: Current package.read authority required
+        '404':
+          description: Package not in this tenant
   /api/control/v1/packages:
     get:
       operationId: listServerPackageVersions
-      description: Administrators with read access to every tool. The newest uploaded package versions.
+      description: Administrators with read access to every tool. The newest uploaded
+        package versions.
       responses:
         '200':
           description: Success; no-store
@@ -7995,7 +9471,8 @@ paths:
   /api/control/v1/packages/deployments:
     get:
       operationId: listServerPackageDeployments
-      description: Administrators with read access to every tool. The version each package id runs on Tool Hosts.
+      description: Administrators with read access to every tool. The version each
+        package id runs on Tool Hosts.
       responses:
         '200':
           description: Success; no-store
@@ -8011,12 +9488,14 @@ paths:
           description: Dependency unavailable
     post:
       operationId: deployServerPackage
-      description: Super Admin only. Makes a stored version the one Tool Hosts run for its package id, with the values of
-        its declared globals and destination host settings. Control writes the service profile, the globals document, a
-        disabled directory entry per new tool in the default Tool Group (an existing tool keeps its state and group) and the
-        tool's resource extractor. hostIds names the Tool Hosts that run it (none means every Tool Host); deploying the
-        same version with other hostIds moves its tools. Each tool still needs a reviewed enable, a binding that allows the package digest and a
-        grant.
+      description: Super Admin only. Makes a stored version the one Tool Hosts run
+        for its package id, with the values of its declared globals and destination
+        host settings. Control writes the service profile, the globals document, a
+        disabled directory entry per new tool in the default Tool Group (an existing
+        tool keeps its state and group) and the tool's resource extractor. hostIds
+        names the Tool Hosts that run it (none means every Tool Host); deploying the
+        same version with other hostIds moves its tools. Each tool still needs a reviewed
+        enable, a binding that allows the package digest and a grant.
       requestBody:
         required: true
         content:
@@ -8040,11 +9519,57 @@ paths:
           description: Not found, or not deployed
         '503':
           description: Dependency unavailable
+  /api/control/v1/packages/provisioning:
+    get:
+      operationId: listProvisioningStatuses
+      description: Administrators with package.read. The latest recorded ProvisioningStatus
+        of every applied deployment profile, by profile id, with the package changes
+        from the profile applied before it.
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/profile.schema.json#/$defs/ProvisioningStatusPage
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not permitted
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/packages/provisioning/{profileId}:
+    get:
+      operationId: getProvisioningStatus
+      description: Administrators with package.read. The latest recorded ProvisioningStatus
+        of one deployment profile.
+      parameters:
+      - name: profileId
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/identifiers.schema.json#/$defs/Identifier
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/profile.schema.json#/$defs/ProvisioningStatus
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not permitted
+        '404':
+          description: Profile not applied
+        '503':
+          description: Dependency unavailable
   /api/control/v1/marketplace:
     get:
       operationId: getMarketplaceStatus
-      description: Administrators with read access to every tool. Whether this ToolGate reads an OLO Orgs Marketplace, its
-        id and origin, and the fingerprints of the pinned release signing keys. All are environment-owned settings.
+      description: Administrators with read access to every tool. Whether this ToolGate
+        reads an OLO Orgs Marketplace, its id and origin, and the fingerprints of
+        the pinned release signing keys. All are environment-owned settings.
       responses:
         '200':
           description: Success; no-store
@@ -8061,8 +9586,9 @@ paths:
   /api/control/v1/marketplace/catalog:
     get:
       operationId: listMarketplaceCatalog
-      description: Administrators with read access to every tool. One page of the Marketplace catalog, as the Marketplace
-        answers it, with each item's latest version marked compatible or not with this ToolGate in `control`.
+      description: Administrators with read access to every tool. One page of the
+        Marketplace catalog, as the Marketplace answers it, with each item's latest
+        version marked compatible or not with this ToolGate in `control`.
       parameters:
       - name: page
         in: query
@@ -8103,8 +9629,8 @@ paths:
             application/json:
               schema:
                 type: object
-                description: The Marketplace catalog page, as the Marketplace API defines it, each item annotated with
-                  control.compatible and control.reasons.
+                description: The Marketplace catalog page, as the Marketplace API
+                  defines it, each item annotated with control.compatible and control.reasons.
         '400':
           description: Invalid bounded input
         '401':
@@ -8114,12 +9640,14 @@ paths:
         '404':
           description: The Marketplace is not enabled
         '503':
-          description: Marketplace unavailable or answered something Control does not accept
+          description: Marketplace unavailable or answered something Control does
+            not accept
   /api/control/v1/marketplace/packages/{packageId}:
     get:
       operationId: listMarketplacePackageVersions
-      description: Administrators with read access to every tool. The versions of one Marketplace package, each marked
-        compatible or not, and installVersion, the newest listed version this ToolGate can run.
+      description: Administrators with read access to every tool. The versions of
+        one Marketplace package, each marked compatible or not, and installVersion,
+        the newest listed version this ToolGate can run.
       parameters:
       - name: packageId
         in: path
@@ -8133,7 +9661,8 @@ paths:
             application/json:
               schema:
                 type: object
-                description: The Marketplace version list, as the Marketplace API defines it, with control annotations and installVersion.
+                description: The Marketplace version list, as the Marketplace API
+                  defines it, with control annotations and installVersion.
         '400':
           description: Invalid bounded input
         '401':
@@ -8143,12 +9672,13 @@ paths:
         '404':
           description: Not found, or the Marketplace is not enabled
         '503':
-          description: Marketplace unavailable or answered something Control does not accept
+          description: Marketplace unavailable or answered something Control does
+            not accept
   /api/control/v1/marketplace/packages/{packageId}/{version}:
     get:
       operationId: getMarketplacePackageVersion
-      description: Administrators with read access to every tool. One Marketplace version's detail record, marked
-        compatible or not with this ToolGate.
+      description: Administrators with read access to every tool. One Marketplace
+        version's detail record, marked compatible or not with this ToolGate.
       parameters:
       - name: packageId
         in: path
@@ -8167,7 +9697,8 @@ paths:
             application/json:
               schema:
                 type: object
-                description: The Marketplace detail record, as the Marketplace API defines it, with control annotations.
+                description: The Marketplace detail record, as the Marketplace API
+                  defines it, with control annotations.
         '400':
           description: Invalid bounded input
         '401':
@@ -8177,11 +9708,13 @@ paths:
         '404':
           description: Not found, or the Marketplace is not enabled
         '503':
-          description: Marketplace unavailable or answered something Control does not accept
+          description: Marketplace unavailable or answered something Control does
+            not accept
   /api/control/v1/marketplace/publishers/{slug}:
     get:
       operationId: getMarketplacePublisher
-      description: Administrators with read access to every tool. A Marketplace publisher's public profile.
+      description: Administrators with read access to every tool. A Marketplace publisher's
+        public profile.
       parameters:
       - name: slug
         in: path
@@ -8196,7 +9729,8 @@ paths:
             application/json:
               schema:
                 type: object
-                description: The Marketplace publisher record, as the Marketplace API defines it.
+                description: The Marketplace publisher record, as the Marketplace
+                  API defines it.
         '400':
           description: Invalid bounded input
         '401':
@@ -8206,16 +9740,19 @@ paths:
         '404':
           description: Not found, or the Marketplace is not enabled
         '503':
-          description: Marketplace unavailable or answered something Control does not accept
+          description: Marketplace unavailable or answered something Control does
+            not accept
   /api/control/v1/marketplace/imports:
     post:
       operationId: importMarketplacePackage
-      description: Super Admin only. Fetches one Marketplace version from the configured origin and stores it as an
-        uploaded server package after the checks of the Marketplace design §8.3 (not delisted, a known release schema, a
-        signature by a pinned key, this Marketplace id, the same ids and publisher, the archive SHA-256 and the package
-        rules) and this ToolGate's compatibility rules. Redirects are never followed. The audit log records the
-        Marketplace, version, publisher and key. Nothing is deployed, enabled or granted; the package then follows the
-        same review, deploy, enable and grant steps as an upload.
+      description: Super Admin only. Fetches one Marketplace version from the configured
+        origin and stores it as an uploaded server package after the checks of the
+        Marketplace design §8.3 (not delisted, a known release schema, a signature
+        by a pinned key, this Marketplace id, the same ids and publisher, the archive
+        SHA-256 and the package rules) and this ToolGate's compatibility rules. Redirects
+        are never followed. The audit log records the Marketplace, version, publisher
+        and key. Nothing is deployed, enabled or granted; the package then follows
+        the same review, deploy, enable and grant steps as an upload.
       requestBody:
         required: true
         content:
@@ -8248,13 +9785,15 @@ paths:
         '422':
           description: Refused by an import check or not compatible with this ToolGate
         '503':
-          description: Marketplace unavailable or answered something Control does not accept
+          description: Marketplace unavailable or answered something Control does
+            not accept
   /api/control/v1/marketplace/media/{mediaId}:
     get:
       operationId: getMarketplaceMedia
       security: []
-      description: A Marketplace screenshot or logo from the configured origin, so the console keeps img-src 'self'. Public
-        Marketplace content; only PNG and JPEG up to 1 MiB are passed through.
+      description: A Marketplace screenshot or logo from the configured origin, so
+        the console keeps img-src 'self'. Public Marketplace content; only PNG and
+        JPEG up to 1 MiB are passed through.
       parameters:
       - name: mediaId
         in: path
@@ -8285,7 +9824,8 @@ paths:
       operationId: registerToolHost
       security:
       - deviceCertificate: []
-      description: An enrolled device registers as a Tool Host; hostId must equal its device id.
+      description: An enrolled device registers as a Tool Host; hostId must equal
+        its device id.
       requestBody:
         required: true
         content:
@@ -8312,7 +9852,8 @@ paths:
       operationId: getToolHostAssignments
       security:
       - deviceCertificate: []
-      description: The tools a registered Tool Host runs and the deployments whose content it fetches by digest.
+      description: The tools a registered Tool Host runs and the deployments whose
+        content it fetches by digest.
       responses:
         '200':
           description: Success; no-store
@@ -8362,7 +9903,8 @@ paths:
       operationId: getToolHostDocument
       security:
       - deviceCertificate: []
-      description: A service profile or globals document a deployment pins, whose canonical digest is the path digest.
+      description: A service profile or globals document a deployment pins, whose
+        canonical digest is the path digest.
       parameters:
       - name: digest
         in: path
@@ -8392,7 +9934,8 @@ paths:
       operationId: nextToolHostDispatch
       security:
       - deviceCertificate: []
-      description: The oldest queued call relayed for this Tool Host, which Control marks claimed. 204 when none is queued.
+      description: The oldest queued call relayed for this Tool Host, which Control
+        marks claimed. 204 when none is queued.
       responses:
         '200':
           description: The claimed dispatch
@@ -8478,14 +10021,2299 @@ paths:
           description: Not found
         '409':
           description: Not admitted by this host
+  /api/control/v1/mcp-servers:
+    get:
+      operationId: listMcpServers
+      security:
+      - adminAccessToken: []
+      description: mcp_server.read. The upstream MCP servers registered in the routed
+        tenant.
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerRegistrationPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+    post:
+      operationId: registerMcpServer
+      security:
+      - adminAccessToken: []
+      description: mcp_server.register plus scoped authority over the binding's Tool
+        Group and Device Group. Registers an upstream MCP server in the routed tenant;
+        the secret must belong to exactly the binding's groups. Contacts nothing.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerRegistrationRequest
+      responses:
+        '200':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerRegistration
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/mcp-servers/{slug}:
+    get:
+      operationId: getMcpServer
+      security:
+      - adminAccessToken: []
+      description: mcp_server.read. One registration with its state, verification
+        and quarantine.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerRegistration
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+    delete:
+      operationId: deleteMcpServer
+      security:
+      - adminAccessToken: []
+      description: mcp_server.register with scoped authority. Undeploys the generated
+        package and disables its tools; history is kept.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '204':
+          description: Unregistered
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/mcp-servers/{slug}/scans:
+    post:
+      operationId: scanMcpServer
+      security:
+      - adminAccessToken: []
+      description: mcp_server.register with scoped authority. Queues a DISCOVER scan
+        on a Tool Host of the binding Device Group; the host contacts the upstream,
+        never Control.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanJob
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/mcp-servers/{slug}/snapshots/{revision}:
+    get:
+      operationId: getMcpSnapshot
+      security:
+      - adminAccessToken: []
+      description: mcp_server.read. One immutable snapshot with recomputed definition
+        digests.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      - name: revision
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpSnapshot
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/mcp-servers/{slug}/approvals:
+    get:
+      operationId: listMcpApprovals
+      security:
+      - adminAccessToken: []
+      description: mcp_server.read. Approvals of one registration, newest first.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      responses:
+        '200':
+          description: Success; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpApprovalPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+    post:
+      operationId: approveMcpServer
+      security:
+      - adminAccessToken: []
+      description: mcp_server.register with scoped authority. Approves at most 64
+        tools of one snapshot as the next approval sequence, generates and deploys
+        the tenant's MCP_PROXY package, and retires omitted tools. A retry with the
+        same key and request returns the original approval.
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerSlug
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpApprovalRequest
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpApproval
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Verified TLS login required
+        '403':
+          description: Not permitted for this tenant, binding, secret or Device Group
+        '404':
+          description: Not found in this tenant
+        '409':
+          description: Revision, state, approval or capacity conflict
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-scans/next:
+    post:
+      operationId: nextMcpScan
+      security:
+      - deviceCertificate: []
+      description: The oldest queued scan for this Tool Host, which must be an administered
+        member of the registration's binding Device Group. Control marks it claimed
+        and returns its scan permit. 204 when none is queued.
+      responses:
+        '200':
+          description: The claimed scan
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanDispatch
+        '204':
+          description: Nothing queued
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the lease holder, not a member host, or not a registered
+            Tool Host
+        '409':
+          description: Expired, already reported or stale
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-scans/{id}/consume:
+    post:
+      operationId: consumeMcpScan
+      security:
+      - deviceCertificate: []
+      description: The lease holder consumes the scan permit before the signed deadline;
+        only then may it redeem the secret.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanClaims
+      responses:
+        '200':
+          description: Admitted
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanJob
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the lease holder, not a member host, or not a registered
+            Tool Host
+        '409':
+          description: Expired, already reported or stale
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-scans/{id}/secret:
+    post:
+      operationId: deliverMcpScanSecret
+      security:
+      - deviceCertificate: []
+      description: The registration's upstream secret, for the admitted lease holder
+        of a current scan with its fencing token, before the signed deadline, and
+        only a secret of exactly the binding's Tool Group and Device Group.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      - name: Toolgate-Fencing-Token
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: The secret; no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseSecretDelivery
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the admitted lease holder, past the deadline, or the secret
+            is not the binding's
+        '404':
+          description: No such scan in this tenant
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-scans/{id}/result:
+    post:
+      operationId: postMcpScanResult
+      security:
+      - deviceCertificate: []
+      description: The lease holder reports what it observed, once and before the
+        deadline. Control recomputes every digest.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanResult
+      responses:
+        '200':
+          description: Finished
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanJob
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the lease holder, not a member host, or not a registered
+            Tool Host
+        '409':
+          description: Expired, already reported or stale
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-scans/{id}/failure:
+    post:
+      operationId: postMcpScanFailure
+      security:
+      - deviceCertificate: []
+      description: The lease holder reports a failed scan, once and before the deadline.
+        A failed refresh makes verification UNVERIFIED.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanFailureReport
+      responses:
+        '200':
+          description: Failed
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpScanJob
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the lease holder, not a member host, or not a registered
+            Tool Host
+        '409':
+          description: Expired, already reported or stale
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-refreshes:
+    post:
+      operationId: requestMcpRefresh
+      security:
+      - deviceCertificate: []
+      description: The holder of one MCP_PROXY invocation saw notifications/tools/list_changed
+        and asks for an immediate refresh of that call's server. Control queues one
+        unless a scan of it is already open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpRefreshRequest
+      responses:
+        '202':
+          description: Accepted; a refresh is queued or already open
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the invocation's lease holder, or not an MCP_PROXY call
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/tool-hosts/mcp-quarantines:
+    post:
+      operationId: reportMcpQuarantine
+      security:
+      - deviceCertificate: []
+      description: The lease holder of one invocation or scan reports a quarantine.
+        Control derives the targets from that evidence and applies it only to the
+        current approval; a stale report is audited and changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpQuarantineReport
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/mcp-proxy.schema.json#/$defs/McpServerRegistration
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Authentication or direct TLS required
+        '403':
+          description: Not the lease holder, not a member host, or not a registered
+            Tool Host
+        '409':
+          description: Expired, already reported or stale
+        '503':
+          description: Dependency unavailable
+  /api/control/v1/access/invocations/cancel:
+    post:
+      operationId: cancelCallerOperation
+      description: Gateway role only. Persists cancellation even before first submission.
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/CancellationAccepted
+        '403':
+          description: Authentication, scope, expiry or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/common.schema.json#/$defs/RequestContext
+  /api/control/v1/access/service-permits/issue:
+    post:
+      operationId: issueServicePermit
+      description: Direct admitted executor device certificate and fencing token required.
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermit
+        '403':
+          description: Authentication, scope, expiry or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitIssue
+  /api/control/v1/access/service-permits/sending:
+    post:
+      operationId: beginServicePermitDispatch
+      description: Direct device mTLS, signed service grant, current authority and
+        recorded owner required; exactly one send CAS succeeds.
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitDispatchAllowed
+        '409':
+          description: The dispatch was already started, expired or fenced; no replay
+            authority
+        '403':
+          description: Authentication, scope, expiry or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitDispatch
+  /api/control/v1/access/service-permits/{audience}/consume:
+    post:
+      operationId: consumeServicePermit
+      description: Dedicated toolgate-service-{audience} role; exact request facts
+        and current authority checked.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitConsumed
+        '403':
+          description: Authentication, scope, expiry or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitConsumption
+  /api/control/v1/access/service-permits/{audience}/claims/consume:
+    post:
+      operationId: consumeServicePermitClaim
+      description: Dedicated audience service role; first consumption checks current
+        authority. Replays return status only; local target claim ownership controls
+        execution.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimConsumption
+  /api/control/v1/access/service-permits/{audience}/claims/status:
+    post:
+      operationId: servicePermitClaimStatus
+      description: Dedicated audience service role; recorded claim status after expiry
+        or termination. Never renews execution authority.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimReference
+  /api/control/v1/access/service-permits/{audience}/claims/outcome:
+    post:
+      operationId: reportServicePermitTargetOutcome
+      description: Dedicated audience service role; append late target outcome evidence
+        for the recorded claim. Never renews execution authority.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitTargetOutcome
+  /api/control/v1/access/service-permits/{audience}/epoch:
+    get:
+      operationId: serviceAuthorizationEpoch
+      description: Dedicated service role; coalesced tenant revocation feed snapshot.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServiceAuthorizationEpoch
+        '403':
+          description: Authentication, scope, expiry or current authority refused
+  /api/control/v1/access/service-permits/{audience}/jwks:
+    get:
+      operationId: servicePermitKeys
+      description: Dedicated service role; current purpose-separated Control effect
+        verification key.
+      parameters:
+      - in: path
+        name: audience
+        required: true
+        schema:
+          type: string
+          enum:
+          - olo-memory
+          - olo-rag
+      responses:
+        '200':
+          description: Authenticated key-discovery result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - keys
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - kty
+                      - alg
+                      - use
+                      - kid
+                      - n
+                      - e
+        '403':
+          description: Dedicated service role for this audience and tenant required
+  /api/control/v1/access/target-permits/{target}/claims/consume:
+    post:
+      operationId: target_claims_consume
+      description: Dedicated audience service role; first consumption checks current
+        authority. Replays return status only; local target claim ownership controls
+        execution.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: target
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/effect-authorization.schema.json#/$defs/TargetClaimConsumption
+      summary: Dedicated target claims consume; requires toolgate-target-{target}
+        machine role
+  /api/control/v1/access/target-permits/{target}/claims/status:
+    post:
+      operationId: target_claims_status
+      description: Dedicated audience service role; recorded claim status after expiry
+        or termination. Never renews execution authority.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: target
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimReference
+      summary: Dedicated target claims status; requires toolgate-target-{target} machine
+        role
+  /api/control/v1/access/target-permits/{target}/claims/outcome:
+    post:
+      operationId: target_claims_outcome
+      description: Dedicated audience service role; append late target outcome evidence
+        for the recorded claim. Never renews execution authority.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - in: path
+        name: target
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+      responses:
+        '200':
+          description: Claim status only; no execution authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitClaimResult
+        '403':
+          description: Authentication, scope, claim binding or current authority refused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/ServicePermitTargetOutcome
+      summary: Dedicated target claims outcome; requires toolgate-target-{target}
+        machine role
+  /api/control/v1/access/target-permits/{target}/jwks:
+    get:
+      operationId: target_jwks
+      description: Dedicated service role; current purpose-separated Control effect
+        verification key.
+      parameters:
+      - in: path
+        name: target
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+      responses:
+        '200':
+          description: Authenticated key-discovery result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - keys
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - kty
+                      - alg
+                      - use
+                      - kid
+                      - n
+                      - e
+        '403':
+          description: Dedicated service role for this audience and tenant required
+      summary: Dedicated target jwks; requires toolgate-target-{target} machine role
+  /api/control/v1/triggers/definitions:
+    get:
+      operationId: listTriggerDefinitions
+      summary: listTriggerDefinitions
+      description: Trigger exports of this tenant's uploaded package versions, each with its security delta against the
+        version uploaded before (ADR 058, plan 10.2). Needs trigger.read. Off unless toolgate.triggers.control-core.enabled.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: deviceId
+        in: query
+        description: Limit definitions to client trigger exports of packages assigned to this authorized device.
+        schema:
+          type: string
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: Definitions
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerDefinitionPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/assignments:
+    get:
+      operationId: listTriggerAssignments
+      summary: listTriggerAssignments
+      description: Assignments the actor may read (trigger.read on every target), with status (plan 9.1).
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: labelSelector
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Assignments
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    post:
+      operationId: createTriggerAssignment
+      summary: createTriggerAssignment
+      description: Creates a client assignment. Needs trigger.manage on every target device and Device Group. The config is
+        validated against the definition's signed configSchema; dryRun returns the would-be result and instance changes.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: dryRun
+        in: query
+        schema:
+          type: boolean
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentCreate
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentResult
+        '200':
+          description: Dry run
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentResult
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '409':
+          description: Name, capacity or concurrent change conflict
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/assignments/{name}:
+    get:
+      operationId: getTriggerAssignment
+      summary: getTriggerAssignment
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+      responses:
+        '200':
+          description: Assignment
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignment
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    patch:
+      operationId: patchTriggerAssignment
+      summary: patchTriggerAssignment
+      description: JSON Merge Patch (RFC 7386) of labels and spec. A spec change is a new generation; a change of trigger,
+        packageVersion, config or globals is also a new config revision.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 20
+      - name: dryRun
+        in: query
+        schema:
+          type: boolean
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated or dry run
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentResult
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '409':
+          description: Name, capacity or concurrent change conflict
+        '412':
+          description: If-Match does not match the current ETag
+        '428':
+          description: If-Match is required
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    delete:
+      operationId: deleteTriggerAssignment
+      summary: deleteTriggerAssignment
+      description: Removes the assignment everywhere; its instances are removed and their leases revoked.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 20
+      - name: dryRun
+        in: query
+        schema:
+          type: boolean
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Removed or dry run
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentResult
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '409':
+          description: Name, capacity or concurrent change conflict
+        '412':
+          description: If-Match does not match the current ETag
+        '428':
+          description: If-Match is required
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers:action:
+    post:
+      operationId: actOnTriggerAssignments
+      summary: Apply a lifecycle action across matching trigger assignments
+      description: Applies the action atomically to the intersection of authorized Device Groups and matching trigger exports.
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, selector, reason]
+              properties:
+                action:
+                  type: string
+                  enum: [Run, Pause, Stop, Clear]
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                selector:
+                  type: object
+                  additionalProperties: false
+                  required: [deviceGroups, triggers]
+                  properties:
+                    deviceGroups:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      uniqueItems: true
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 257
+                    triggers:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      uniqueItems: true
+                      items:
+                        type: string
+                        maxLength: 257
+                        pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]*/(?:[a-zA-Z0-9][a-zA-Z0-9._-]*|[*])$'
+      responses:
+        '200':
+          description: Assignment revisions and affected instances
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [assignments]
+                properties:
+                  assignments:
+                    type: array
+                    maxItems: 256
+                    items:
+                      type: object
+                      required: [name, resourceVersion, changes]
+                      properties:
+                        name:
+                          type: string
+                        resourceVersion:
+                          type: string
+                        changes:
+                          type: array
+                          maxItems: 4096
+                          items:
+                            $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerInstanceChange
+        '400':
+          description: Invalid action, selector or Device Group
+        '401':
+          description: Direct TLS and an authenticated actor required
+        '403':
+          description: The actor lacks trigger.manage on a selected Device Group
+        '404':
+          description: Unknown tenant
+        '409':
+          description: Concurrent change conflict
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/assignments/{name}:action:
+    post:
+      operationId: actOnTriggerAssignment
+      summary: Apply a scoped trigger lifecycle action
+      description: Validates the entire scope before updating one assignment. Remove revokes the affected leases.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 20
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, scope, reason]
+              if:
+                properties:
+                  action:
+                    const: Deploy
+              then:
+                required: [desiredState]
+                properties:
+                  scope:
+                    not:
+                      required: [instances]
+              else:
+                not:
+                  required: [desiredState]
+              properties:
+                action:
+                  type: string
+                  enum: [Deploy, Run, Pause, Stop, Clear, Remove]
+                desiredState:
+                  $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerDesiredState
+                scope:
+                  type: object
+                  minProperties: 1
+                  maxProperties: 1
+                  oneOf:
+                  - required: [deviceGroups]
+                    properties:
+                      deviceGroups:
+                        type: array
+                        minItems: 1
+                        maxItems: 4096
+                        uniqueItems: true
+                        items:
+                          type: string
+                          minLength: 1
+                  - required: [devices]
+                    properties:
+                      devices:
+                        type: array
+                        minItems: 1
+                        maxItems: 4096
+                        uniqueItems: true
+                        items:
+                          type: string
+                          minLength: 1
+                  - required: [instances]
+                    properties:
+                      instances:
+                        type: array
+                        minItems: 1
+                        maxItems: 4096
+                        uniqueItems: true
+                        items:
+                          type: string
+                          minLength: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+      responses:
+        '200':
+          description: Updated resource version and affected instances
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resourceVersion, changes]
+                properties:
+                  resourceVersion:
+                    type: string
+                  changes:
+                    type: array
+                    maxItems: 4096
+                    items:
+                      $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerInstanceChange
+        '400':
+          description: Invalid action or scope
+        '401':
+          description: Direct TLS and an authenticated actor required
+        '403':
+          description: The actor lacks trigger.manage on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '409':
+          description: Capacity or concurrent change conflict
+        '412':
+          description: If-Match does not match the current ETag
+        '428':
+          description: If-Match is required
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/assignments/{name}:rollback:
+    post:
+      operationId: rollbackTriggerAssignment
+      summary: Restore the previous configuration of a trigger assignment
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 20
+      responses:
+        '200':
+          description: Restored assignment and affected instances
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerAssignmentResult
+        '401':
+          description: Direct TLS and an authenticated actor required
+        '403':
+          description: The actor lacks trigger.manage on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '409':
+          description: No previous configuration revision or concurrent change conflict
+        '412':
+          description: If-Match does not match the current ETag
+        '428':
+          description: If-Match is required
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/instances:
+    get:
+      operationId: listTriggerInstances
+      summary: listTriggerInstances
+      description: Instances with their resolved desired state and status (plan 9.2).
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: assignment
+        in: query
+        schema:
+          type: string
+          maxLength: 63
+      - name: executorId
+        in: query
+        schema:
+          type: string
+          maxLength: 128
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: Instances
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerInstancePage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/endpoint/triggers/desired:
+    get:
+      operationId: getTriggerDesiredDocument
+      summary: getTriggerDesiredDocument
+      description: Signed desired trigger state for the calling device (ADR 058, plan 8.1), a compact JWS by the organization
+        deployment key with typ toolgate-trigger-desired+jws.
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Compact JWS over TriggerDesiredDocument
+          headers:
+            ETag:
+              description: Weak resource version, W/"<revision>"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/SignedTriggerDesiredDocument
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks trigger.read or trigger.manage on a target, or the device is inactive
+        '409':
+          description: Name, capacity or concurrent change conflict
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/events:
+    get:
+      operationId: listTriggerEvents
+      summary: listTriggerEvents
+      description: "Stored records of one instance in (leaseEpoch, outboxSeq) order, with dispositions (module 5)."
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: assignment
+        in: query
+        schema:
+          type: string
+          maxLength: 63
+      - name: instanceId
+        in: query
+        schema:
+          type: string
+          maxLength: 35
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: listTriggerEvents
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerEventPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/settings:
+    get:
+      operationId: getTriggerSettings
+      summary: getTriggerSettings
+      description: "Tenant trigger settings: event retention and fail-closed default classifications (plan 12.1, 12.3)."
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: getTriggerSettings
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSettings
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    put:
+      operationId: updateTriggerSettings
+      summary: updateTriggerSettings
+      description: "Replaces the settings. Retention is at most the operator ceiling; defaults may be raised, never lowered. Audited."
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSettings
+      responses:
+        '200':
+          description: updateTriggerSettings
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSettings
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/deliveries:
+    get:
+      operationId: listTriggerDeliveries
+      summary: listTriggerDeliveries
+      description: "Deliveries of one consumer (a subscription uid or a test consumer), optionally of one state, including dead letters (plan 12)."
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: consumer
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: state
+        in: query
+        schema:
+          type: string
+          maxLength: 16
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: listTriggerDeliveries
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerDeliveryPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/deliveries:redrive:
+    post:
+      operationId: redriveTriggerDelivery
+      summary: redriveTriggerDelivery
+      description: "Re-drives a dead-lettered or skipped delivery. Needs trigger.manage on its assignment's targets; audited."
+      security:
+      - adminAccessToken: []
+      responses:
+        '200':
+          description: redriveTriggerDelivery
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerDelivery
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/subscriptions:
+    post:
+      operationId: createTriggerSubscription
+      summary: createTriggerSubscription
+      description: "Creates a durable subscription owned by the caller. Needs trigger.subscribe on every source; the filter is compiled against the owner's readable view (plan 13.1)."
+      security:
+      - adminAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSubscriptionCreate
+      responses:
+        '201':
+          description: createTriggerSubscription
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSubscription
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    get:
+      operationId: listTriggerSubscriptions
+      summary: listTriggerSubscriptions
+      description: "The caller's subscriptions."
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: pageToken
+        in: query
+        schema:
+          type: string
+          maxLength: 256
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: listTriggerSubscriptions
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSubscriptionPage
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/subscriptions/{name}:
+    get:
+      operationId: getTriggerSubscription
+      summary: getTriggerSubscription
+      description: "One of the caller's subscriptions."
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 71
+      responses:
+        '200':
+          description: getTriggerSubscription
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerSubscription
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+    delete:
+      operationId: deleteTriggerSubscription
+      summary: deleteTriggerSubscription
+      description: "Deletes the subscription and its cursor; needs If-Match."
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 71
+      responses:
+        '204':
+          description: deleteTriggerSubscription
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/triggers/stream/tickets:
+    post:
+      operationId: createTriggerStreamTicket
+      summary: createTriggerStreamTicket
+      description: "A single-use ticket for wss://<tenant host>/api/control/v1/triggers/stream, valid for 30 s (plan 13.2; see asyncapi/triggers-v1.yaml). The body is a credential and is never logged."
+      security:
+      - adminAccessToken: []
+      responses:
+        '201':
+          description: createTriggerStreamTicket
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/trigger.schema.json#/$defs/TriggerStreamTicket
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/endpoint/triggers/descriptors/{digest}:
+    get:
+      operationId: getTriggerDescriptor
+      summary: getTriggerDescriptor
+      description: "The canonical descriptor of a trigger the calling device is assigned, by its sha256 digest (module 5)."
+      security:
+      - deviceCertificate: []
+      parameters:
+      - name: digest
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 71
+      responses:
+        '200':
+          description: getTriggerDescriptor
+        '400':
+          description: Invalid bounded input
+        '401':
+          description: Direct TLS and an authenticated actor or device certificate required
+        '403':
+          description: The actor lacks the trigger permission on a target
+        '404':
+          description: Unknown, removed or another tenant's resource (identical)
+        '503':
+          description: Triggers are off or a dependency is unavailable
+  /api/control/v1/kill-events:
+    get:
+      operationId: getKillState
+      description: Signed current state; requires global kill.read authority.
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillPush
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+    post:
+      operationId: proposeKill
+      description: Retain exact kill intent for two independent human reviews. No
+        kill commits on proposal.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/KillRequest
+      responses:
+        '202':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposal
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/kill-events/recoveries:
+    post:
+      operationId: proposeKillRecovery
+      description: Propose lifting currently effective kills; requester cannot review.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/RecoveryRequest
+      responses:
+        '202':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposal
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/kill-events/proposals:
+    get:
+      operationId: listKillProposals
+      parameters:
+      - name: after
+        in: query
+        schema:
+          type: string
+          maxLength: 128
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Bounded keyset page; last id is the next cursor.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items:
+                  $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposal
+  /api/control/v1/kill-events/proposals/{id}:
+    get:
+      operationId: getKillProposal
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposal
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/kill-events/proposals/{id}/decisions:
+    post:
+      operationId: reviewKillProposal
+      description: Second independent current approval applies event, epoch, stored
+        cancellation and closure in one transaction. No administrator self-review
+        exception.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposalDecision
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillProposal
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/tool-hosts/kills:
+    get:
+      operationId: getToolHostKillState
+      security:
+      - deviceCertificate: []
+      description: Direct mTLS full fetch. Bearer credentials and identity headers
+        cannot substitute for the accepted device certificate.
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillPush
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/tool-hosts/kills/poll:
+    get:
+      operationId: pollToolHostKills
+      security:
+      - deviceCertificate: []
+      description: Bounded long-poll; at most one per verified host per Control process.
+        Holds no database transaction while waiting.
+      parameters:
+      - name: afterEpoch
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      - name: waitMs
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 20000
+          default: 20000
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillPush
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/tool-hosts/kills/acknowledgements:
+    post:
+      operationId: acknowledgeToolHostKills
+      security:
+      - deviceCertificate: []
+      description: Monotonic acknowledgement for the socket-authenticated registered
+        host; no caller-supplied component identity.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/tool-hosts/kills/keys:
+    get:
+      operationId: getToolHostKillKeys
+      security:
+      - deviceCertificate: []
+      description: Fleet public-key bootstrap only through the fixed authenticated
+        HTTPS Control origin. Never accepted from a worker or a relayed event.
+      responses:
+        '200':
+          description: Tenant-bound current fleet public keys
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillTrustDocument
+        '403':
+          description: Accepted registered-host certificate required
+  /api/control/v1/access/native-permits/consume:
+    post:
+      operationId: consumeNativeExecutionPermit
+      security:
+      - deviceCertificate: []
+      responses:
+        '200':
+          description: Current authoritative state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/NativePermitConsumed
+        '403':
+          description: Access denied
+        '409':
+          description: Revision or invocation binding conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterprisePermitConsumption
+      description: Native endpoint executor only. Accepts current native permits and
+        returns frozen scope/current epoch with a live lease.
+  /api/control/v1/endpoints/kills/keys:
+    get:
+      operationId: nativeKillTrustKeys
+      security:
+      - deviceCertificate: []
+      description: Native endpoint executor, authenticated by its accepted device
+        certificate. Distinct from Tool Host registration. Acknowledgements use CHECK_IN
+        after durable signed-state persistence.
+      responses:
+        '200':
+          description: Tenant-bound current fleet public keys
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillTrustDocument
+        '403':
+          description: Accepted registered-host certificate required
+  /api/control/v1/endpoints/kills:
+    get:
+      operationId: nativeKillState
+      security:
+      - deviceCertificate: []
+      description: Native endpoint executor, authenticated by its accepted device
+        certificate. Distinct from Tool Host registration. Acknowledgements use CHECK_IN
+        after durable signed-state persistence.
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillPush
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/endpoints/kills/acknowledgements:
+    post:
+      operationId: acknowledgeNativeKillState
+      security:
+      - deviceCertificate: []
+      description: Native endpoint executor, authenticated by its accepted device
+        certificate. Distinct from Tool Host registration. Acknowledgements use CHECK_IN
+        after durable signed-state persistence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+      responses:
+        '200':
+          description: Current authenticated revocation state
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+        '403':
+          description: Current scoped authority or device identity refused
+        '503':
+          description: Revocation signing or storage unavailable
+  /api/control/v1/kill-events/status:
+    get:
+      operationId: killDeliveryOverview
+      responses:
+        '200':
+          description: Current signed state, registered delivery acknowledgements
+            and retained archive counts
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillOverview
+  /api/control/v1/gateways/kills/keys:
+    get:
+      operationId: getGatewayKillKeys
+      security:
+      - adminAccessToken: []
+      description: Dedicated toolgate-relay-gateway service role, fixed authenticated
+        Control origin and verified principal tenant. Registers the signed-state reader.
+      responses:
+        '200':
+          description: Current signed tenant revocation authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillTrustDocument
+        '403':
+          description: Dedicated Gateway service principal required
+  /api/control/v1/gateways/kills:
+    get:
+      operationId: getGatewayKillState
+      security:
+      - adminAccessToken: []
+      description: Dedicated toolgate-relay-gateway service role, fixed authenticated
+        Control origin and verified principal tenant. Registers the signed-state reader.
+      responses:
+        '200':
+          description: Current signed tenant revocation authority
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillPush
+        '403':
+          description: Dedicated Gateway service principal required
+  /api/control/v1/gateways/kills/acknowledgements:
+    post:
+      operationId: acknowledgeGatewayKillCatalog
+      security:
+      - adminAccessToken: []
+      description: Dedicated toolgate-relay-gateway service role. Principal ID is
+        derived from the verified issuer/subject. Only registered catalog readers
+        may acknowledge POLL delivery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+      responses:
+        '200':
+          description: Monotonic acknowledgement retained
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
 components:
   securitySchemes:
+    userAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Verified short-lived OLO user JWT with tenant_id. Enabled identity, current roles and explicit resource grants authorize each application operation; an administrative portal role is not required.
+    gatewayServiceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Verified tenant service JWT with toolgate-relay-gateway role, accepted only over direct TLS.
+    runtimeServiceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Verified tenant service JWT with toolgate-workflow-runtime role, accepted only over direct TLS.
     adminAccessToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
       description: RS256 token with verified issuer/audience/expiry and signed tenant_id/groups.
         Not a Gateway runtime credential.
+    operatorCertificate:
+      type: mutualTLS
+      description: Direct operator identity verified by the dedicated operator CA
+        on the Insights listener.
     deviceCertificate:
       type: mutualTLS
       description: Direct verified device TLS identity; forwarded identity headers

@@ -1,92 +1,36 @@
-# OLO ToolGate Documentation
+# OLO documentation
 
-The current Clients table combines registered devices and pending requests, with device names, registered users and detail tooltips. Enable/Disable and Approve/Deapprove are independent; approval may be timed or explicitly unlimited. Quickstart separately registers the fixed executor, HotFolder and REST forwarding.
+OLO Orchestration runs configured bots; OLO ToolGate governs their tools,
+devices and runtime access. Start with the guide for the task you are doing.
 
-See [Device registry and tool-call controls](control-plane/device-registry.md).
+| Audience | Start here |
+|---|---|
+| New users | [Beginner bot walkthroughs](../bot/README.md#first-time-users-choose-a-bot), [Published-image Quickstart](../deploy/docker/quickstart/dev/README.md), [first login](getting-started/first-login.md) |
+| Bot authors | [Community help](help/README.md), [examples](../bot/README.md) |
+| Domain users adapting a bot | [Tune prompts/configuration with monitoring](help/tune-bots.md) |
+| Tool authors | [Tool SDK guide](../TOOL-SDK-GUIDE.md), [SDK specifications](../tool-sdk/README.md) |
+| Contributors | [First contribution walkthrough and starter tasks](contributors/good-first-contributions.md), [contribution rules](../CONTRIBUTING.md), [verification](testing/README.md) |
+| Operators | [Deployment](deployment/README.md), [operations](operations/README.md), [recovery](enterprise-access-control/operations.md) |
+| Security reviewers | [Security model](security/README.md), [enterprise evaluation](enterprise-access-control/README.md) |
 
-**Repository:** `https://github.com/olo-labs/olo-toolgate`
+## Current architecture and APIs
 
-OLO ToolGate is a self-hosted platform to **build, distribute, authorize, and govern AI tools across users, agents, devices, and resources**.
+- [Component ownership and repository layout](architecture/component-map.md)
+- [Architecture overview](architecture/overview.md), [data flows](architecture/data-flows.md) and [trust boundaries](architecture/trust-boundaries.md)
+- [Workflow execution](architecture/workflows.md) and [triggers](architecture/triggers.md)
+- [Current contracts and fresh stores](architecture/compatibility.md)
+- [HTTP/MCP API](api/api-reference.md) and [canonical contracts](../packages/contracts/README.md)
+- [Gateway](gateway/README.md), [Control Plane](control-plane/README.md), [devices](client/README.md) and [Tool Host](../apps/tool-host/README.md)
+- [Glossary](GLOSSARY.md)
 
-This documentation is designed for two goals:
+## Performance, monitoring and demonstrations
 
-1. **A new user can run ToolGate in about one minute.**
-2. **A new contributor can understand where to work in about one minute.**
+- [Performance and capacity](operations/performance.md): configuration, measurements and their limits
+- [Monitoring](help/observability.md): workflow collectors and ToolGate metrics/traces
+- [Images, slideshows and videos](media/README.md): demonstration media and capture scope
+- [Illustrated capabilities](../README.md#what-olo-supports): direct links to the
+  screenshot-rich bot, device, access, audit, administration and monitoring guides
 
-## Start Here
-
-- [Run and configure the implemented system](operations/execution-guide.md)
-- [Debug local and production execution](operations/debugging.md)
-
-### I just want to run it
-
-Read:
-
-- [`getting-started/one-minute-quickstart.md`](getting-started/one-minute-quickstart.md)
-- [`getting-started/first-login.md`](getting-started/first-login.md)
-- [`getting-started/first-tool.md`](getting-started/first-tool.md)
-
-### I want to contribute
-
-Read:
-
-- [`getting-started/contributor-60-seconds.md`](getting-started/contributor-60-seconds.md)
-- [`development/local-development.md`](development/local-development.md)
-- [`architecture/component-map.md`](architecture/component-map.md)
-
-### I want to understand the architecture
-
-Read:
-
-- [`architecture/overview.md`](architecture/overview.md)
-- [`architecture/trust-boundaries.md`](architecture/trust-boundaries.md)
-- [`architecture/data-flows.md`](architecture/data-flows.md)
-
-### I want to build one component
-
-- Gateway: [`gateway/README.md`](gateway/README.md)
-- Control Plane: [`control-plane/README.md`](control-plane/README.md)
-- Endpoint Client: [`client/README.md`](client/README.md)
-- Marketplace: [`marketplace/README.md`](marketplace/README.md)
-
-### I want the full original specifications
-
-- [`reference/architecture-master.md`](reference/architecture-master.md)
-- [`reference/marketplace-api-master.md`](reference/marketplace-api-master.md)
-
-## Product Artifacts
-
-Customer/runtime releases:
-
-```text
-olo-toolgate-quickstart
-olo-toolgate-gateway
-olo-toolgate-control
-olo-toolgate-client
-```
-
-Public Marketplace infrastructure:
-
-```text
-marketplace-drupal
-marketplace-api
-marketplace-worker
-```
-
-## Core Authorization Model
-
-```text
-User + Team + Agent + Device + Tool + Action + Arguments + Resource + Context
-                                      |
-                                      v
-                              ALLOW / ASK / BLOCK
-```
-
-## Documentation Rule
-
-Keep files short and focused. If a document grows beyond what a contributor can scan quickly, split it and link the parts from the section README.
-
-## Shared Contracts
-
-- [`architecture/shared-contracts.md`](architecture/shared-contracts.md)
-- [`development/contracts-release.md`](development/contracts-release.md)
+Use [unfinished plans](plans/README.md) for remaining work. Current instructions
+and supported behavior belong in component guides, not delivery logs.
+See the [documentation policy](contributors/documentation-guide.md).

@@ -27,6 +27,7 @@ public class ControlResource {
     @Inject MeterRegistry metrics;
     @Inject VerifiedActors actors;
     @Inject PostgresStore store;@Inject ContractCodec codec;
+    @Inject io.ololabs.toolgate.control.application.ServerPackages packages;@Inject TenantRegistry registry;
     private DirectoryService.Actor actor() { return actors.management(); }
     private Response response(Store.Reply reply, String operation, String kind) {
         metrics.counter("toolgate_control_operations_total", "operation", operation, "kind", kind).increment();
@@ -39,9 +40,15 @@ public class ControlResource {
         catch (NumberFormatException e) { throw Failure.validation(); }
     }
     @Inject io.ololabs.toolgate.control.application.ServerSettingsService settings;
+    @GET @Path("recovery-eligibility")
+    public Response recoveryEligibility(@QueryParam("cursor")String cursor,@QueryParam("limit")@DefaultValue("50")int limit){
+        var page=new io.ololabs.toolgate.control.application.RecoveryPreflight(store,codec,packages,registry::activeAfter)
+            .page(actors.human(),cursor,limit,System.currentTimeMillis());
+        return Response.ok(codec.json(page)).header("Cache-Control","no-store").build();
+    }
     @GET @Path("settings")
-    public Response settings() {
-        return Response.fromResponse(response(settings.get(actor()), "READ", "settings")).header("Cache-Control", "no-store").build();
+    public Response settings(@QueryParam("section") String section) {
+        return Response.fromResponse(response(settings.get(actor(),section), "READ", "settings")).header("Cache-Control", "no-store").build();
     }
     @PUT @Path("settings") @Consumes("application/json")
     public Response updateSettings(@HeaderParam("Idempotency-Key") String key, @HeaderParam("If-Match") String revision, String document) {
@@ -69,7 +76,18 @@ public class ControlResource {
     @GET @Path("admin-session") @io.quarkus.security.Authenticated
     public String adminSession() {
         var identity=actor();
-        return codec.json(store.transaction(identity.tenant(),false,tx->new io.ololabs.toolgate.contracts.AdminSession(identity.superAdmin()?io.ololabs.toolgate.contracts.UserRole.SUPER_ADMIN:io.ololabs.toolgate.contracts.UserRole.ADMINISTRATOR,tx.bootstrapAdminUserId(),identity.tenant().value())));
+        return codec.json(store.transaction(identity.tenant(), false, tx -> {
+            var access = new io.ololabs.toolgate.control.application.ManagementAccess(codec);
+            var directory = tx.load();
+            var profile = tx.runtimeProfile();
+            long now = System.currentTimeMillis();
+            var device = io.ololabs.toolgate.control.application.ConsoleDeviceSessions.current(tx, codec, identity.sessionId(), identity.userId(), now);
+            return new io.ololabs.toolgate.contracts.AdminSession(
+                access.capabilities(directory, identity.userId(), now, device).stream().sorted().toList(),
+                access.access(directory, identity.userId()).portalRole(), tx.bootstrapAdminUserId(),
+                identity.tenant().value(), profile == null ? null : profile.organization(),
+                access.canReadPublishedWorkflows(directory, identity.userId(), now));
+        }));
     }
     @GET @Path("bundles/current") @io.quarkus.security.Authenticated
     public Response currentBundle() {

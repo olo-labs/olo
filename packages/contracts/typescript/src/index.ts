@@ -4,9 +4,12 @@
 import type * as V2 from "./v2/index.js";
 /** Server-verified administrator portal session. */
 export interface AdminSession {
+  readonly permissions?: ReadonlyArray<string>;
   readonly role: UserRole;
   readonly bootstrapAdminUserId?: string;
   readonly tenantId?: string;
+  readonly tenantName?: string;
+  readonly canReadPublishedWorkflows?: boolean;
 }
 /** Immutable artifact identity; digest must be verified by consumers. */
 export interface ArtifactDescriptor {
@@ -19,130 +22,6 @@ export interface AuthorizationRequest {
   readonly toolId: string;
   readonly action: string;
   readonly arguments: Record<string, unknown>;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderDefinition {
-  readonly packageId: string;
-  readonly version: string;
-  readonly name: string;
-  readonly description: string;
-  readonly useWhen: string;
-  readonly doNotUseWhen: string;
-  readonly runtime: ManagedRuntime;
-  readonly tool: LocalToolRegistration;
-  readonly platforms: ReadonlyArray<ClientPlatform>;
-  readonly architectures: ReadonlyArray<FleetArchitecture>;
-  readonly examples: ReadonlyArray<FleetSelfTest>;
-  readonly permissions: ReadonlyArray<BuilderPermission>;
-  readonly resource: ResourceDescriptor;
-  readonly credentialRequirements: ReadonlyArray<string>;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderDraft {
-  readonly id: string;
-  readonly revision: number;
-  readonly definition: BuilderDefinition;
-  readonly definitionDigest: string;
-  readonly sealed: boolean;
-  readonly packageDocument: FleetPackageDocument;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderDraftPage {
-  readonly items: ReadonlyArray<BuilderDraft>;
-  readonly nextCursor?: string;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderDraftRequest {
-  readonly id: string;
-  readonly expectedRevision: number;
-  readonly definition: BuilderDefinition;
-}
-export type BuilderPermission = "COMPUTE" | "FILE_READ" | "FILE_WRITE" | "NETWORK" | "CREDENTIALS";
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderRevisionRequest {
-  readonly expectedRevision: number;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestPage {
-  readonly items: ReadonlyArray<BuilderTestRecord>;
-  readonly nextCursor?: string;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestPoll {
-  readonly task?: FleetSignedDocument;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestRecord {
-  readonly id: string;
-  readonly draftId: string;
-  readonly definitionDigest: string;
-  readonly deviceId: string;
-  readonly state: BuilderTestState;
-  readonly revision: number;
-  readonly createdAtUnixMs: number;
-  readonly expiresAtUnixMs: number;
-  readonly attempt: number;
-  readonly leaseId: string;
-  readonly exampleIndex: number;
-  readonly error?: ErrorCode;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestRequest {
-  readonly id: string;
-  readonly draftId: string;
-  readonly expectedRevision: number;
-  readonly deviceId: string;
-  readonly exampleIndex: number;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestResult {
-  readonly jobId: string;
-  readonly leaseId: string;
-  readonly definitionDigest: string;
-  readonly success: boolean;
-  readonly error?: ErrorCode;
-}
-export type BuilderTestState = "QUEUED" | "RUNNING" | "PASSED" | "FAILED" | "EXPIRED";
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface BuilderTestTask {
-  readonly formatVersion: number;
-  readonly tenantId: string;
-  readonly serverId: string;
-  readonly deviceId: string;
-  readonly job: BuilderTestRecord;
-  readonly definition: BuilderDefinition;
-  readonly expiresAtUnixMs: number;
-}
-/** Fixed service tool boundary; validate schema before use. */
-export interface BuiltinInvocation {
-  readonly toolId: string;
-  readonly arguments: Record<string, unknown>;
-}
-/** Fixed service tool boundary; validate schema before use. */
-export interface BuiltinIpcRequest {
-  readonly protocolVersion: number;
-  readonly requestId: string;
-  readonly operation: BuiltinOperation;
-  readonly invocation?: BuiltinInvocation;
-  readonly agentId?: string;
-}
-/** Fixed service tool boundary; validate schema before use. */
-export interface BuiltinIpcResponse {
-  readonly requestId: string;
-  readonly tools?: ReadonlyArray<BuiltinToolInfo>;
-  readonly output?: Record<string, unknown>;
-  readonly error?: ErrorCode;
-}
-export type BuiltinOperation = "CATALOG" | "CALL";
-/** Fixed service tool boundary; validate schema before use. */
-export interface BuiltinToolInfo {
-  readonly toolId: string;
-  readonly action: string;
-  readonly description: string;
-  readonly enabled: boolean;
-  readonly inputSchema: Record<string, unknown>;
-  readonly toolDigest: string;
-  readonly packageDigest: string;
 }
 /** Strict JWS protected header; no remote or embedded keys and no algorithm negotiation. */
 export interface BundleHeader {
@@ -158,6 +37,20 @@ export interface BundlePublishRequest {
   readonly graceMs: number;
   readonly gracePolicyIds?: ReadonlyArray<string>;
   readonly rollbackOf?: number;
+}
+export type BusinessKeyNamespace = "AGENT" | "DELEGATED_USER" | "TENANT";
+/** Reviewed admission key policy. Missing policy retains conservative legacy explicit-key behavior. */
+export interface BusinessKeyPolicy {
+  readonly required: boolean;
+  readonly namespace: BusinessKeyNamespace;
+  readonly argument?: string;
+  readonly dedupeWindowMs?: number;
+  readonly retentionMs?: number;
+  readonly upstreamIdempotencyWindowMs?: number;
+}
+/** Durable caller-scoped cancellation acknowledgement. */
+export interface CancellationAccepted {
+  readonly cancelled: boolean;
 }
 /** Bounded redacted device activity for OS-authenticated local status inspection. */
 export interface ClientActivity {
@@ -196,7 +89,7 @@ export interface ClientDiscovery {
   readonly expiresAtUnixMs: number;
   readonly issuerCertificatePem: string;
 }
-/** Fixed service tool boundary; validate schema before use. */
+/** Local tool boundary for signed managed registrations; validate schema before use. */
 export interface ClientDownloadArtifact {
   readonly platform: ClientPlatform;
   readonly target: string;
@@ -204,7 +97,7 @@ export interface ClientDownloadArtifact {
   readonly sha256: string;
   readonly bytes: number;
 }
-/** Fixed service tool boundary; validate schema before use. */
+/** Local tool boundary for signed managed registrations; validate schema before use. */
 export interface ClientDownloadManifest {
   readonly version: string;
   readonly artifacts: ReadonlyArray<ClientDownloadArtifact>;
@@ -241,7 +134,7 @@ export interface ClientInstallerArtifact {
   readonly sha256: string;
   readonly bytes: number;
 }
-/** Fixed service tool boundary; validate schema before use. */
+/** Local tool boundary for signed managed registrations; validate schema before use. */
 export interface ClientInstallerManifest {
   readonly version: string;
   readonly artifacts: ReadonlyArray<ClientInstallerArtifact>;
@@ -272,7 +165,7 @@ export interface ClientReport {
   readonly packages: ReadonlyArray<ReportedPackage>;
   readonly power?: DevicePower;
 }
-export type ClientSocketOperation = "CHECK_IN" | "AUTHORIZE" | "RESULT" | "BUILDER_POLL" | "BUILDER_RESULT";
+export type ClientSocketOperation = "CHECK_IN" | "AUTHORIZE" | "RESULT";
 /** Correlated status and response; body is validated again as the expected response contract. */
 export interface ClientSocketReply {
   readonly requestId: string;
@@ -284,6 +177,36 @@ export interface ClientSocketRequest {
   readonly requestId: string;
   readonly operation: ClientSocketOperation;
   readonly body?: Record<string, unknown>;
+}
+/** A short-lived server challenge bound to a verified console session and device key. */
+export interface ConsoleDeviceChallenge {
+  readonly nonce: string;
+  readonly deviceId: string;
+  readonly keyFingerprint: string;
+  readonly expiresAtUnixMs: number;
+}
+/** Exactly one enrollment code or existing device identifier for establishing console device context. */
+export interface ConsoleDeviceLookup {
+  readonly userCode?: string;
+  readonly deviceId?: string;
+}
+/** Device-key signature over the domain-separated console challenge nonce. */
+export interface ConsoleDeviceProof {
+  readonly nonce: string;
+  readonly deviceId: string;
+  readonly keyFingerprint: string;
+  readonly signature: string;
+}
+/** Bounded local native-client proof request for the selected console origin. */
+export interface ConsoleDeviceProofRequest {
+  readonly kind: string;
+  readonly consoleUrl: string;
+  readonly nonce: string;
+}
+/** Current-device context accepted for the authenticated console session. */
+export interface ConsoleDeviceVerified {
+  readonly deviceId: string;
+  readonly expiresAtUnixMs: number;
 }
 /** Identifies the shared contract set, independently of product versions. */
 export interface ContractSet {
@@ -340,6 +263,7 @@ export interface ControlAgentGroup {
   readonly revision: number;
   readonly agentIds: ReadonlyArray<string>;
   readonly roleIds: ReadonlyArray<string>;
+  readonly dataClearance?: ControlDataClearance;
 }
 /** Bounded canonical directory cursor page. */
 export interface ControlAgentGroupPage {
@@ -362,6 +286,27 @@ export interface ControlAudit {
   readonly requestId: string;
   readonly occurredAt: string;
   readonly requestDigest: string;
+  readonly evidence?: ControlAuditEvidence;
+  readonly triggerLifecycleEvidence?: ControlTriggerLifecycleEvidence;
+}
+/** Authorization facts of an invocation event as separate fields (OLO M4.4). Never arguments, payloads or credentials. */
+export interface ControlAuditEvidence {
+  readonly invocationId: string;
+  readonly mode: string;
+  readonly subjectUserId?: string;
+  readonly actorAgentId?: string;
+  readonly delegationChain?: ReadonlyArray<string>;
+  readonly workloadBindingId?: string;
+  readonly credentialKind?: string;
+  readonly toolId: string;
+  readonly operation: string;
+  readonly resources?: ReadonlyArray<string>;
+  readonly resourceCount: number;
+  readonly resourcesDigest: string;
+  readonly decision?: Decision;
+  readonly state: string;
+  readonly authorizationEpoch: number;
+  readonly policyRevision: number;
 }
 /** Cursor page of audit mutation metadata. */
 export interface ControlAuditPage {
@@ -375,6 +320,7 @@ export interface ControlChange {
   readonly operation: ControlChangeKind;
 }
 export type ControlChangeKind = "CREATE" | "UPDATE" | "DELETE";
+export type ControlDataClearance = "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED";
 /** Delegated human operation requires grant and delegation through this same Team and capability through this same Agent Group. */
 export interface ControlDelegation {
   readonly id: string;
@@ -441,7 +387,7 @@ export interface ControlErrorDetail {
   readonly ids?: ReadonlyArray<string>;
   readonly requestId?: string;
 }
-export type ControlErrorDetailCode = "UNRESOLVED_IDENTITIES" | "REPLACE_CONFLICTS" | "ONE_DEVICE_PER_ACCOUNT" | "REQUIRED_REVIEWS_CHANGE" | "RATE_LIMITED";
+export type ControlErrorDetailCode = "UNRESOLVED_IDENTITIES" | "REPLACE_CONFLICTS" | "ONE_DEVICE_PER_ACCOUNT" | "REQUIRED_REVIEWS_CHANGE" | "RATE_LIMITED" | "BOUND_SERVICE_EFFECT_REQUIRED" | "EFFECT_CONSENT_REQUIRED" | "EFFECT_CONSENT_MISMATCH" | "EFFECT_CONSENT_EXHAUSTED";
 /** Explicit Tool Group to Device Group binding; one binding is selected per invocation. */
 export interface ControlExecutionBinding {
   readonly id: string;
@@ -538,6 +484,7 @@ export interface ControlResourceExtractor {
   readonly maxResources: number;
   readonly amountPointer?: string;
   readonly operationPointer?: string;
+  readonly locatorTemplates?: ReadonlyArray<string>;
 }
 /** Bounded canonical directory cursor page. */
 export interface ControlResourceExtractorPage {
@@ -599,6 +546,7 @@ export interface ControlTeam {
   readonly revision: number;
   readonly userIds: ReadonlyArray<string>;
   readonly roleIds: ReadonlyArray<string>;
+  readonly dataClearance?: ControlDataClearance;
 }
 /** Cursor page; nextCursor is absent after the last item. */
 export interface ControlTeamPage {
@@ -633,6 +581,14 @@ export interface ControlToolGroupPage {
 export interface ControlToolPage {
   readonly items: ReadonlyArray<ControlTool>;
   readonly nextCursor?: string;
+}
+/** Scope, reason and resolved state changes for a trigger assignment lifecycle action. */
+export interface ControlTriggerLifecycleEvidence {
+  readonly action: V2.TriggerLifecycleAction;
+  readonly scopeKind: string;
+  readonly scopeIds: ReadonlyArray<string>;
+  readonly reason: string;
+  readonly changes: ReadonlyArray<V2.TriggerInstanceChange>;
 }
 /** Tenant-scoped users configuration record. Not a runtime credential or policy grant. */
 export interface ControlUser {
@@ -725,7 +681,7 @@ export interface DeviceDeploymentRecord {
   readonly deviceId: string;
   readonly deployment: DeviceDeploymentMetadata;
 }
-export type DeviceExecutionKind = "QUICKSTART_CLIENT" | "ENDPOINT_CLIENT" | "TOOL_HOST_DIRECT" | "TOOL_HOST_PULL";
+export type DeviceExecutionKind = "ENDPOINT_CLIENT" | "TOOL_HOST_DIRECT" | "TOOL_HOST_PULL";
 /** Endpoint identity foundation wire model. */
 export interface DeviceIdentity {
   readonly deviceId: string;
@@ -757,19 +713,20 @@ export interface EndpointCheckIn {
   readonly sequence: number;
   readonly report: ClientReport;
   readonly adoptionDigest?: string;
-  readonly localTools?: ReadonlyArray<BuiltinToolInfo>;
+  readonly localTools?: ReadonlyArray<LocalToolInfo>;
+  readonly triggers?: V2.TriggerSync;
 }
 /** Endpoint identity foundation wire model. */
 export interface EndpointCheckInAck {
   readonly deviceId: string;
   readonly sequence: number;
   readonly serverTimeUnixMs: number;
-  readonly nextIntervalSeconds: number;
-  readonly nextIntervalMs?: number;
+  readonly nextIntervalMs: number;
   readonly identity?: DeviceIdentity;
   readonly adoption?: EndpointAdoption;
   readonly task?: RemoteToolTask;
   readonly serverName?: string;
+  readonly triggers?: V2.TriggerSyncAck;
 }
 export type EndpointConnectionAction = "ENROLL" | "CHECK_IN" | "WAIT";
 /** Server-authoritative response to a device presence ping; presence never grants tool access. */
@@ -875,18 +832,16 @@ export interface EndpointEnrollmentStart {
   readonly csrPem: string;
   readonly capabilities: ReadonlyArray<string>;
 }
-/** Directory identity, enrolled approval and pending request combined for administrative management. */
+/** Directory identity, enrolled approval and pending request with server-resolved target permissions. */
 export interface EndpointManagedDevice {
   readonly deviceId: string;
-  readonly systemExecutor: boolean;
   readonly directoryDevice?: ControlDevice;
   readonly endpointDevice?: EndpointDeviceRecord;
   readonly enrollment?: EndpointEnrollmentReview;
   readonly registeredUser?: ControlUser;
-  readonly systemExecutorKind?: SystemExecutorKind;
-  readonly systemAvailable?: boolean;
   readonly systemName?: string;
   readonly ipAddress?: string;
+  readonly permissions?: ReadonlyArray<string>;
 }
 /** Opt-in administrative deployment view. Default device responses retain their existing closed schema. */
 export interface EndpointManagedDeviceDeploymentPage {
@@ -951,6 +906,29 @@ export interface EnterpriseApprovalReview {
 }
 export type EnterpriseApprovalState = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED" | "EXPIRED" | "REVOKED";
 export type EnterpriseApprovalType = "OPERATION" | "CONFIGURATION";
+export type EnterpriseAttemptEffectScope = "ADMISSION_ONLY" | "QUALIFIED_BROKER_ONLY" | "REVIEWER_WITNESSED" | "LEGACY_UNKNOWN";
+/** Bounded attempt metadata; no bearer capabilities, raw input or target claim tokens. */
+export interface EnterpriseAttemptHistory {
+  readonly attemptId: string;
+  readonly ordinal: number;
+  readonly state: EnterpriseInvocationState;
+  readonly consumed: boolean;
+  readonly issuedAtUnixMs: number;
+  readonly expiresAtUnixMs: number;
+  readonly evidenceCount: number;
+  readonly scope: EnterpriseAttemptEffectScope;
+  readonly manifestSealed: boolean;
+  readonly manifestEffectCount: number;
+  readonly manifestDigest?: string;
+  readonly settled: boolean;
+  readonly grade: EnterpriseOutcomeGrade;
+}
+/** Exact closed-attempt scope attestation for independent maker/checker review; never execution authority. */
+export interface EnterpriseAttemptSettlementReview {
+  readonly expectedOutcomeRevision: number;
+  readonly attemptIds: ReadonlyArray<string>;
+  readonly noFurtherEffects: boolean;
+}
 /** Saved authority, explicitly published signed snapshot and independently acknowledged device adoption are distinct states. */
 export interface EnterpriseAuthorityStatus {
   readonly directoryRevision: number;
@@ -1056,6 +1034,22 @@ export interface EnterpriseDecision {
   readonly diagnosticId: string;
 }
 export type EnterpriseDecisionReason = "MATCHED" | "NO_GRANT" | "IDENTITY_DISABLED" | "INVALID_CONTEXT" | "GROUP_UNAVAILABLE" | "NO_BINDING" | "DEVICE_UNTRUSTED" | "RESOURCE_REJECTED" | "BLOCKED" | "APPROVAL_REQUIRED" | "EVIDENCE_MISSING" | "EXPIRED" | "STALE_AUTHORITY" | "QUOTA_EXCEEDED" | "VERSION_MISMATCH" | "MANAGEMENT_DENIED";
+export type EnterpriseEffectFencing = "FENCED" | "UNFENCED";
+export type EnterpriseEffectGenerationState = "AUTHORIZED" | "RELEASED" | "SENDING" | "CONSUMED" | "AMBIGUOUS" | "COMPLETED" | "FAILED" | "CONFLICT";
+/** One immutable authorization-generation identity and its current evidence-derived state; response digests do not prove business-receipt equivalence. */
+export interface EnterpriseEffectHistory {
+  readonly effectId: string;
+  readonly generation: number;
+  readonly attemptId: string;
+  readonly routeId: string;
+  readonly requestDigest: string;
+  readonly state: EnterpriseEffectGenerationState;
+  readonly grade: EnterpriseOutcomeGrade;
+  readonly fencing: EnterpriseEffectFencing;
+  readonly observations: ReadonlyArray<EnterpriseEvidenceObservation>;
+  readonly evidenceCount: number;
+  readonly receiptDigest?: string;
+}
 /** Device-bound durable effect outcome and completed resource subset. */
 export interface EnterpriseEffectReport {
   readonly invocationId: string;
@@ -1074,7 +1068,7 @@ export interface EnterpriseEffectiveAccess {
   readonly bindings: ReadonlyArray<ControlExecutionBinding>;
   readonly managementRoles: ReadonlyArray<ControlRole>;
 }
-/** Current group membership provenance with intact grants; candidate grants still require the complete request evaluation. */
+/** Current group membership provenance with intact persisted grants and Control-derived super-admin- entitlements for live tenant Super Admins. Derived entitlements are not stored directory grants. Candidate grants still require the complete request evaluation. */
 export interface EnterpriseEffectiveMembership {
   readonly groupType: EnterpriseGroupType;
   readonly groupId: string;
@@ -1097,6 +1091,8 @@ export interface EnterpriseEvaluation {
   readonly amountMinorUnits?: number;
   readonly operation?: string;
 }
+export type EnterpriseEvidenceObservation = "AUTHORIZATION_CONSUMED" | "BROKER_RESPONSE" | "TARGET_OUTCOME" | "RECONCILER_LOOKUP";
+export type EnterpriseExecutionCoverage = "NO_AUTHORITY_CONSUMED" | "MEDIATED_ONLY" | "UNMEDIATED_POSSIBLE";
 export type EnterpriseExtractorKind = "FIXED" | "FIELDS" | "FILESYSTEM" | "NETWORK" | "SQL" | "SHELL";
 export type EnterpriseGrantPurpose = "HUMAN" | "CAPABILITY" | "SERVICE" | "SECRET";
 export type EnterpriseGroupType = "TEAM" | "AGENT_GROUP" | "TOOL_GROUP" | "DEVICE_GROUP";
@@ -1122,7 +1118,7 @@ export interface EnterpriseHumanTarget {
   readonly bindingId: string;
   readonly deviceId: string;
 }
-/** Durable exact binding and outcome state. OUTCOME_UNKNOWN never authorizes a blind retry. */
+/** Durable exact binding and executor-reported state. operationOutcome, when present, is Control's independently derived business outcome; reported success alone never proves effects. */
 export interface EnterpriseInvocation {
   readonly id: string;
   readonly requestDigest: string;
@@ -1136,6 +1132,8 @@ export interface EnterpriseInvocation {
   readonly downstreamIdempotencyKey?: string;
   readonly resultDigest?: string;
   readonly diagnosticId: string;
+  readonly reconciliation?: ReconciliationMethod;
+  readonly operationOutcome?: EnterpriseOperationOutcome;
 }
 /** Scoped durable effect states. A cursor does not disclose hidden rows. */
 export interface EnterpriseInvocationPage {
@@ -1149,18 +1147,54 @@ export interface EnterpriseInvocationRequest {
   readonly toolDigest: string;
   readonly packageDigest: string;
   readonly downstreamIdempotencyKey?: string;
+  readonly executionContext?: V2.ExecutionContext;
+  readonly businessKeyHash?: string;
 }
 export type EnterpriseInvocationState = "PENDING_APPROVAL" | "QUEUED" | "RESERVED" | "DISPATCHED" | "EXECUTING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "EXPIRED" | "PARTIAL" | "OUTCOME_UNKNOWN";
-/** Management grants belong to group-assigned Management Roles only. */
+/** Feature/action management grants belong to group-assigned Management Roles only. Generic legacy action names are rejected. */
 export interface EnterpriseManagementRule {
   readonly actions: ReadonlyArray<string>;
   readonly groupType: EnterpriseGroupType;
   readonly groups: GroupSelection;
   readonly grantableScopes: ReadonlyArray<EnterpriseScope>;
   readonly conditions: EnterpriseConditions;
-  readonly ownDevices?: boolean;
+  readonly deviceScope?: string;
 }
 export type EnterpriseMemberType = "USER" | "AGENT" | "TOOL" | "DEVICE";
+/** Bounded tenant export of current derived operation outcomes with grade, coverage and fencing counts. Ordered by operation id; never execution authority. */
+export interface EnterpriseOperationEvidenceExportPage {
+  readonly items: ReadonlyArray<EnterpriseOperationOutcome>;
+  readonly next?: string;
+  readonly exportedAtUnixMs: number;
+}
+/** Authorized operation snapshot and bounded generation history; a changed source revision invalidates the cursor rather than silently mixing snapshots. */
+export interface EnterpriseOperationHistoryPage {
+  readonly operation: EnterpriseOperationOutcome;
+  readonly attempts: ReadonlyArray<EnterpriseAttemptHistory>;
+  readonly effects: ReadonlyArray<EnterpriseEffectHistory>;
+  readonly next?: string;
+  readonly truncated: boolean;
+}
+/** Control-derived business outcome; metadata never grants execution authority or automatic retry. */
+export interface EnterpriseOperationOutcome {
+  readonly operationId: string;
+  readonly state: EnterpriseOperationState;
+  readonly revision: number;
+  readonly grade: EnterpriseOutcomeGrade;
+  readonly coverage: EnterpriseExecutionCoverage;
+  readonly journalComplete: boolean;
+  readonly attemptCount: number;
+  readonly effectCount: number;
+  readonly fencedEffectCount: number;
+  readonly unfencedEffectCount: number;
+  readonly unresolvedEffectCount: number;
+  readonly unsettledAttemptCount: number;
+  readonly finalized: boolean;
+  readonly retryable: boolean;
+  readonly deduplicationAssumed: boolean;
+  readonly updatedAtUnixMs: number;
+}
+export type EnterpriseOperationState = "RUNNING" | "OUTCOME_UNKNOWN" | "RECONCILIATION_REQUIRED" | "SUCCEEDED" | "PARTIAL" | "FAILED";
 /** Scoped operational health and configured hard bounds. Snapshot lag never authorizes a cached effect. */
 export interface EnterpriseOperationalStatus {
   readonly pendingSnapshotEvents: number;
@@ -1172,6 +1206,7 @@ export interface EnterpriseOperationalStatus {
   readonly authorityCacheGraceMs: number;
   readonly readyProbeFreshnessMs: number;
 }
+export type EnterpriseOutcomeGrade = "TARGET_CONFIRMED" | "BROKER_OBSERVED" | "HUMAN_RECONCILED" | "CONTROL_PROVEN" | "EXECUTOR_REPORTED" | "UNKNOWN";
 /** Short-lived audience-bound permit for one exact invocation and target. */
 export interface EnterprisePermitClaims {
   readonly issuer: string;
@@ -1229,6 +1264,7 @@ export interface EnterpriseReconciliationRequest {
   readonly completedResources: ReadonlyArray<ResourceDescriptor>;
   readonly evidenceDigest: string;
   readonly resultDigest?: string;
+  readonly attemptSettlement?: EnterpriseAttemptSettlementReview;
 }
 export type EnterpriseReconciliationState = "PENDING" | "APPLIED" | "DENIED";
 /** Protected operator review for group-only bootstrap or bounded recovery. */
@@ -1345,7 +1381,7 @@ export interface EnterpriseVaultWrite {
   readonly toolGroupId: string;
   readonly deviceGroupId: string;
 }
-/** One complete path; Team and Agent Group identifiers cannot be mixed between witnesses. */
+/** One complete tenant-scoped path; Team and Agent Group identifiers cannot be mixed between witnesses. A super-admin- prefixed grant identifier can denote a Control-derived live Super Admin entitlement rather than a persisted grant; its Team and current directory revision remain authoritative. */
 export interface EnterpriseWitness {
   readonly teamId?: string;
   readonly grantId?: string;
@@ -1356,7 +1392,7 @@ export interface EnterpriseWitness {
   readonly bindingId: string;
   readonly provenance: ReadonlyArray<string>;
 }
-export type ErrorCode = "VALIDATION" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "DEPENDENCY_UNAVAILABLE" | "TIMEOUT" | "INTERNAL" | "UNSUPPORTED";
+export type ErrorCode = "VALIDATION" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "DEPENDENCY_UNAVAILABLE" | "TIMEOUT" | "INTERNAL" | "UNSUPPORTED" | "TENANT_MISMATCH" | "TENANT_UNAVAILABLE" | "MISDIRECTED_REQUEST" | "INVALID_TENANT_ID";
 /** Machine-readable error without exception text or caller-controlled detail. */
 export interface ErrorEnvelope {
   readonly code: ErrorCode;
@@ -1416,7 +1452,7 @@ export interface FleetDesiredSnapshot {
   readonly generation: number;
   readonly assignments: ReadonlyArray<FleetAssignment>;
 }
-/** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. */
+/** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. A package carries at least one tool or trigger. */
 export interface FleetPackageDocument {
   readonly formatVersion: number;
   readonly packageId: string;
@@ -1427,6 +1463,7 @@ export interface FleetPackageDocument {
   readonly runtimes: ReadonlyArray<ManagedRuntime>;
   readonly tools: ReadonlyArray<LocalToolRegistration>;
   readonly selfTests: ReadonlyArray<FleetSelfTest>;
+  readonly triggers?: ReadonlyArray<FleetTriggerRegistration>;
 }
 /** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. */
 export interface FleetPackageRelease {
@@ -1492,7 +1529,7 @@ export interface FleetSelfTest {
   readonly arguments: Record<string, unknown>;
   readonly expectedOutput: Record<string, unknown>;
 }
-/** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. */
+/** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. trigger-desired is the desired trigger document (ADR 058), signed by the same organization key. */
 export interface FleetSignatureHeader {
   readonly alg: string;
   readonly typ: string;
@@ -1501,6 +1538,15 @@ export interface FleetSignatureHeader {
 /** Signed fleet lifecycle contract; organization deployment trust never grants runtime permission. */
 export interface FleetSignedDocument {
   readonly jws: string;
+}
+/** A trigger export of a released package (ADR 058): how a device runs it. The device fetches the full descriptor by digest and checks it against this signed digest and the signed desired document. */
+export interface FleetTriggerRegistration {
+  readonly triggerId: string;
+  readonly packageDigest: string;
+  readonly triggerDescriptorDigest: string;
+  readonly runtimeId: string;
+  readonly entryPoint: string;
+  readonly fileAccess: LocalFileAccess;
 }
 /** Explicit RSA public trust key; no private material or implicit domain sharing. */
 export interface FleetTrustKey {
@@ -1527,6 +1573,7 @@ export interface InstalledAuthorizationProfile {
   readonly tool: ControlTool;
   readonly extractor: ControlResourceExtractor;
 }
+export type LocalFileAccess = "NONE" | "READ" | "WRITE";
 /** Bounded per-service execution counters and sandbox state. */
 export interface LocalRuntimeHealth {
   readonly ready: boolean;
@@ -1548,7 +1595,7 @@ export interface LocalRuntimeIpcResponse {
   readonly result?: LocalToolOutput;
   readonly error?: ErrorCode;
 }
-export type LocalRuntimeKind = "NATIVE" | "PYTHON" | "NODE" | "POWERSHELL" | "BATCH" | "SHELL" | "JAVA_JAR" | "DOTNET" | "WASM";
+export type LocalRuntimeKind = "JAVA_SDK" | "PYTHON_SDK";
 /** Bounded local sandbox budget; limits never grant host access. */
 export interface LocalRuntimeLimits {
   readonly timeoutMs: number;
@@ -1565,9 +1612,25 @@ export interface LocalRuntimeStatus {
   readonly state: LocalRuntimeState;
   readonly version: string;
 }
+/** Local tool boundary for signed managed registrations; validate schema before use. */
+export interface LocalToolCall {
+  readonly toolId: string;
+  readonly arguments: Record<string, unknown>;
+}
 /** Only enabled local definitions applicable to this verified agent and device. */
 export interface LocalToolCatalog {
-  readonly tools: ReadonlyArray<BuiltinToolInfo>;
+  readonly tools: ReadonlyArray<LocalToolInfo>;
+}
+/** Local tool boundary for signed managed registrations; validate schema before use. */
+export interface LocalToolInfo {
+  readonly toolId: string;
+  readonly action: string;
+  readonly description: string;
+  readonly enabled: boolean;
+  readonly inputSchema: Record<string, unknown>;
+  readonly toolDigest: string;
+  readonly packageDigest: string;
+  readonly businessKeyPolicy?: BusinessKeyPolicy;
 }
 /** One JSON stdin document; arguments never become process command strings. */
 export interface LocalToolInput {
@@ -1576,6 +1639,22 @@ export interface LocalToolInput {
   readonly toolId: string;
   readonly arguments: Record<string, unknown>;
 }
+/** Local tool boundary for signed managed registrations; validate schema before use. */
+export interface LocalToolIpcRequest {
+  readonly protocolVersion: number;
+  readonly requestId: string;
+  readonly operation: LocalToolOperation;
+  readonly invocation?: LocalToolCall;
+  readonly agentId?: string;
+}
+/** Local tool boundary for signed managed registrations; validate schema before use. */
+export interface LocalToolIpcResponse {
+  readonly requestId: string;
+  readonly tools?: ReadonlyArray<LocalToolInfo>;
+  readonly output?: Record<string, unknown>;
+  readonly error?: ErrorCode;
+}
+export type LocalToolOperation = "CATALOG" | "CALL";
 /** One bounded JSON stdout document; request binding and output schema are verified. */
 export interface LocalToolOutput {
   readonly protocolVersion: number;
@@ -1591,13 +1670,8 @@ export interface LocalToolRegistration {
   readonly inputSchema: Record<string, unknown>;
   readonly outputSchema: Record<string, unknown>;
   readonly limits: LocalRuntimeLimits;
-  readonly source?: LocalToolSource;
   readonly authorizationProfile: InstalledAuthorizationProfile;
-}
-/** Canonical bounded authoring protocol; declarations never grant execution privileges. */
-export interface LocalToolSource {
-  readonly code: string;
-  readonly sha256: string;
+  readonly fileAccess?: LocalFileAccess;
 }
 /** Administrator-selected immutable tool/runtime image; runtime provisioning is not execution authorization. */
 export interface ManagedRuntime {
@@ -1630,6 +1704,25 @@ export interface PackageManifest {
   readonly compatibility: PackageCompatibility;
 }
 export type PackageState = "ABSENT" | "STAGING" | "READY" | "FAILED" | "REVOKED";
+/** Credential-free toolgate-http-request-v1 manifest of the exact prepared wire request. Never conveys authority on its own. */
+export interface PreparedHttpRequestManifest {
+  readonly version: string;
+  readonly profileId: string;
+  readonly profileDigest: string;
+  readonly routeId: string;
+  readonly scheme: string;
+  readonly host: string;
+  readonly port: number;
+  readonly method: string;
+  readonly path: string;
+  readonly query: string;
+  readonly contentType: string;
+  readonly bodyDigest: string;
+  readonly headers: Record<string, unknown>;
+  readonly authDeclarationId: unknown;
+  readonly credentialHeaders: ReadonlyArray<string>;
+}
+export type ReconciliationMethod = "DOWNSTREAM_IDEMPOTENCY" | "STATUS_LOOKUP" | "MANUAL";
 /** A leased client rechecks the exact pending operation online before execution. */
 export interface RemoteToolAuthorization {
   readonly requestId: string;
@@ -1663,10 +1756,11 @@ export interface RemoteToolRecord {
   readonly completedAtUnixMs?: number;
   readonly error?: ErrorCode;
 }
-/** Gateway-private queued request/result response. */
+/** Authorized queued executor report/result. operationOutcome separately records the Control-derived business outcome; reported DONE alone does not prove completion. */
 export interface RemoteToolResponse {
   readonly record: RemoteToolRecord;
   readonly result?: RemoteToolResult;
+  readonly operationOutcome?: EnterpriseOperationOutcome;
 }
 /** Exact leased execution response. Failed execution carries a sanitized error code. */
 export interface RemoteToolResult {
@@ -1682,6 +1776,8 @@ export interface RemoteToolSubmission {
   readonly expiresAtUnixMs: number;
   readonly context: V2.RequestContext;
   readonly invocationId: string;
+  readonly traceparent?: string;
+  readonly executionContext?: V2.ExecutionContext;
 }
 /** Bounded lease delivered only over device-authenticated polling; executable definitions are never accepted from an agent. */
 export interface RemoteToolTask {
@@ -1691,6 +1787,9 @@ export interface RemoteToolTask {
   readonly expiresAtUnixMs: number;
   readonly invocation: EnterpriseInvocation;
   readonly permit: EnterpriseSignedPermit;
+  readonly traceparent?: string;
+  readonly executionContext?: V2.ExecutionContext;
+  readonly collectSpans?: boolean;
 }
 /** Observed package state, distinct from assigned desired state. */
 export interface ReportedPackage {
@@ -1704,8 +1803,170 @@ export interface ResourceDescriptor {
   readonly locator: string;
 }
 export type ResourceKind = "FILE" | "URL" | "DATABASE" | "DEVICE" | "CUSTOM";
+/** Pinned package build and fenced worker lease; artifacts confer no runtime authority. */
+export interface SdkBuilderBuild {
+  readonly id: string;
+  readonly draftId: string;
+  readonly draftRevision: number;
+  readonly toolGroupId: string;
+  readonly source: string;
+  readonly sourceDigest: string;
+  readonly creatorUserId: string;
+  readonly state: SdkBuilderState;
+  readonly revision: number;
+  readonly createdAtUnixMs: number;
+  readonly expiresAtUnixMs: number;
+  readonly leaseId: string;
+  readonly artifactDigest?: string;
+  readonly sourceArchiveDigest?: string;
+  readonly packageDigest?: string;
+  readonly error?: SdkBuilderError;
+}
+/** Authorized immutable SDK package builds. */
+export interface SdkBuilderBuildPage {
+  readonly items: ReadonlyArray<SdkBuilderBuild>;
+  readonly nextCursor?: string;
+}
+/** Queue an immutable project revision for the shared SDK worker. */
+export interface SdkBuilderBuildRequest {
+  readonly id: string;
+  readonly draftId: string;
+  readonly expectedRevision: number;
+}
+/** Canonical JSON SDK source project at an optimistic revision; no executable registration. */
+export interface SdkBuilderDraft {
+  readonly id: string;
+  readonly revision: number;
+  readonly toolGroupId: string;
+  readonly source: string;
+  readonly sourceDigest: string;
+}
+/** Authorized SDK source projects. */
+export interface SdkBuilderDraftPage {
+  readonly items: ReadonlyArray<SdkBuilderDraft>;
+  readonly nextCursor?: string;
+}
+export type SdkBuilderError = "BUILD_FAILED" | "AUTHORITY_REVOKED" | "EXPIRED" | "VERSION_CONFLICT";
+/** Minimal authoring context filtered by current Builder permissions, without Tool Group membership data. */
+export interface SdkBuilderGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly canBuild: boolean;
+}
+/** Save a canonical SDK source revision in an authorized Tool Group. */
+export interface SdkBuilderSave {
+  readonly id: string;
+  readonly expectedRevision: number;
+  readonly toolGroupId: string;
+  readonly source: string;
+}
+/** The canonical JSON SDK project read from an uploaded source ZIP; nothing is saved until the project is saved as a draft. */
+export interface SdkBuilderSource {
+  readonly source: string;
+  readonly sourceDigest: string;
+}
+export type SdkBuilderState = "QUEUED" | "RUNNING" | "READY" | "FAILED";
+/** Configured SDK and current authorized authoring contexts; availability grants no authority. */
+export interface SdkBuilderStatus {
+  readonly sdkVersion: string;
+  readonly configured: boolean;
+  readonly maxSourceCharacters: number;
+  readonly groups: ReadonlyArray<SdkBuilderGroup>;
+}
 export type SecretReference = string;
 export type SemanticVersion = string;
+export type ServiceAudience = "olo-memory" | "olo-rag";
+/** Coalesced tenant revocation feed snapshot. Services fail closed if polling becomes stale. */
+export interface ServiceAuthorizationEpoch {
+  readonly tenantId: string;
+  readonly authorizationEpoch: number;
+  readonly observedAtUnixMs: number;
+}
+/** Purpose-specific signed downstream authorization. */
+export interface ServicePermit {
+  readonly jws: string;
+}
+/** Target-owned claim consumption. Replies are status only; local ownership controls execution. */
+export interface ServicePermitClaimConsumption {
+  readonly request: ServicePermitConsumption;
+  readonly claimToken: string;
+}
+/** Recorded target claim reference; not an execution capability. */
+export interface ServicePermitClaimReference {
+  readonly authNonce: string;
+  readonly claimToken: string;
+}
+/** Status only. Never grants execution authority; the target must own its shared local claim. */
+export interface ServicePermitClaimResult {
+  readonly effectId: string;
+  readonly authorizationGeneration: number;
+  readonly status: ServicePermitClaimState;
+}
+export type ServicePermitClaimState = "CONSUMED" | "CONSUMED_BY_OTHER_CLAIM" | "COMPLETED" | "FAILED" | "AMBIGUOUS" | "CONFLICT";
+/** Control-issued exact-request authorization for a downstream service; times are Unix milliseconds. */
+export interface ServicePermitClaims {
+  readonly iss: string;
+  readonly aud: ServiceAudience;
+  readonly tenantId: string;
+  readonly sub: string;
+  readonly act?: string;
+  readonly mode: V2.RequestMode;
+  readonly operation: string;
+  readonly resources: ReadonlyArray<ResourceDescriptor>;
+  readonly requestFingerprint: string;
+  readonly executorKeySha256: string;
+  readonly invocationId: string;
+  readonly nonce: string;
+  readonly authorizationEpoch: number;
+  readonly iat: number;
+  readonly exp: number;
+  readonly executionNonce: string;
+  readonly httpRequestDigest: string;
+  readonly effectId?: string;
+  readonly authorizationGeneration?: number;
+}
+/** Single-use downstream write permit was consumed under current authority. */
+export interface ServicePermitConsumed {
+  readonly authorized: boolean;
+}
+/** Service compares these request facts before its write, then consumes the nonce online. */
+export interface ServicePermitConsumption {
+  readonly permit: ServicePermit;
+  readonly operation: string;
+  readonly resources: ReadonlyArray<ResourceDescriptor>;
+  readonly requestFingerprint: string;
+  readonly executorKeySha256: string;
+  readonly httpRequestDigest: string;
+}
+/** Direct-mTLS owner request for the single AUTHORIZED to SENDING transition before a bound OLO write. A repeated request never permits another send. */
+export interface ServicePermitDispatch {
+  readonly permit: ServicePermit;
+  readonly brokerInstanceId: string;
+  readonly handlerId: string;
+}
+/** This owner won the single send transition; a lost response cannot be replayed into new authority. */
+export interface ServicePermitDispatchAllowed {
+  readonly authorized: boolean;
+}
+/** Executor request for downstream authorization; scope comes exclusively from the admitted invocation. */
+export interface ServicePermitIssue {
+  readonly invocationId: string;
+  readonly fencingToken: string;
+  readonly audience: ServiceAudience;
+  readonly httpRequestDigest: string;
+  readonly httpRequestManifest: PreparedHttpRequestManifest;
+  readonly invocationPermit: V2.SignedInvocationPermit;
+  readonly brokerInstanceId: string;
+  readonly handlerId: string;
+  readonly effectKey?: string;
+}
+/** Authenticated target evidence, accepted after grant expiry without renewing authority. */
+export interface ServicePermitTargetOutcome {
+  readonly claim: ServicePermitClaimReference;
+  readonly outcome: ServicePermitTargetOutcomeKind;
+  readonly resultDigest: string;
+}
+export type ServicePermitTargetOutcomeKind = "COMPLETED" | "FAILED";
 export type Sha256 = string;
 /** Endpoint identity foundation wire model. */
 export interface SignedClientDiscovery {
@@ -1716,7 +1977,6 @@ export interface SignedClientDiscovery {
 export interface SignedPolicyBundle {
   readonly jws: string;
 }
-export type SystemExecutorKind = "BUILTINS" | "HOTFOLDER" | "REST_FORWARDING";
 /** Named operation and declared resource kinds. */
 export interface ToolAction {
   readonly name: string;
@@ -1730,7 +1990,10 @@ export interface ToolDefinition {
   readonly actions: ReadonlyArray<ToolAction>;
   readonly inputSchema: Record<string, unknown>;
   readonly outputSchema: Record<string, unknown>;
+  readonly reconciliation?: ReconciliationMethod;
+  readonly businessKeyPolicy?: BusinessKeyPolicy;
+  readonly targetDedupeGuarantees?: ReadonlyArray<V2.RouteDedupeConfiguration>;
 }
 export type UserRole = "BASIC" | "ADMINISTRATOR" | "SUPER_ADMIN";
-export const CONTRACT_SET_VERSION = "1.0.0" as const;
+export const CONTRACT_SET_VERSION = "1.0.0-dev.1" as const;
 export const CONTRACT_SET_NAME = "olo-toolgate-contracts" as const;

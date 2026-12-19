@@ -8,10 +8,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+olo-toolgate-tenant-identity.workspace = true
 olo-toolgate-contracts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["query"] }
 tokio.workspace = true
 jsonschema.workspace = true
 sha2.workspace = true
@@ -24,9 +25,15 @@ hyper-util.workspace = true
 ring.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
+x509-parser.workspace = true
 
 [dev-dependencies]
+rcgen.workspace = true
+olo-toolgate-tool-host = { path = "../tool-host" }
 tower.workspace = true
+tokio-rustls.workspace = true
+rsa.workspace = true
+rand = "0.10.0"
 
 [[bench]]
 name = "authorization"

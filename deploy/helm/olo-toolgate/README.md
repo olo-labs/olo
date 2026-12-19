@@ -1,62 +1,46 @@
-# OLO ToolGate chart
+# ToolGate Helm chart
 
-Module 03 embeds the administration console in the existing Control image at
-`/console/`. The Control root-path TLS ingress also routes `/api/control/v1/` on
-the same origin. Private management ports remain separate. No UI workload,
-additional service, secret or chart values are needed. See
-[console deployment and upgrade guidance](../../../docs/control-plane/admin-ui.md).
+The chart deploys separate Gateway and Control workloads. Both are disabled by
+default. The console is served from Control; no separate UI workload is required.
+Use [values.yaml](values.yaml) and [values.schema.json](values.schema.json) for the
+current supported fields. Unknown settings and embedded secret values are rejected.
 
-Gateway is disabled by default, so default/upgrade renders remain empty. Module 01
-adds the real Gateway Deployment, separate runtime/management Services, SA,
-ConfigMap, NetworkPolicy, PDB, configurable HPA, Ingress and ServiceMonitor.
+## Configure
 
-`global.imageRegistry` defaults to `ghcr.io/olo-labs`. `global.imagePullSecrets`
-accepts a list of objects containing only existing Secret names. Secret values
-and unknown settings are rejected by `values.schema.json`. Enabling Gateway
-requires an existing credential Secret; default policy grants no authorization.
+- Select tested image versions/digests and existing image-pull Secrets.
+- Configure Gateway credentials and `gateway.control` with the current Control
+  HTTPS origin and protected service-token Secret. Gateway has no static policy,
+  offline bundle evaluator or effect signer.
+- Configure Control's external PostgreSQL runtime/migration credentials, identity
+  verification and separate purpose-specific custody using existing Secret references.
+- Set explicit ingress TLS and NetworkPolicy peers for runtime, management, Control,
+  database and DNS traffic. Keep management endpoints restricted.
+- Configure replica/resources, PDB and optional HPA/ServiceMonitor for your cluster.
+- Optional `gateway.models` configures exact HTTPS model-router origins, a trusted
+  CA Secret (`ca.pem`) and allowed destination ports. Add explicit
+  `gateway.networkPolicy.modelTo` peers. Model deployments, vault credentials and
+  candidate priority remain in [ToolGate Admin configuration](../../../docs/help/models.md).
+  This chart does not deploy a model router or store provider keys in values.
+- Optionally configure `control.cache` for an existing Redis/Valkey endpoint, mounted
+  credentials and `control.networkPolicy.cacheTo`/`dnsTo`. See
+  [shared cache configuration](../../../docs/deployment/shared-cache.md).
+
+The chart does not provision a database, identity provider or customer key custody.
+Read [production prerequisites](../../../docs/deployment/production.md),
+[Control configuration](../../../docs/control-plane/configuration.md),
+[Gateway configuration](../../../docs/gateway/configuration.md) and
+[fleet deployment](../../../docs/client/package-deployment.md).
+
+## Validate
 
 ```sh
 helm lint --strict deploy/helm/olo-toolgate
-helm template foundation deploy/helm/olo-toolgate
-helm template foundation deploy/helm/olo-toolgate --is-upgrade
-helm package deploy/helm/olo-toolgate --destination build/release
+helm template toolgate deploy/helm/olo-toolgate
+helm template toolgate deploy/helm/olo-toolgate --is-upgrade
+python tools/enterprise/helm.py
 ```
 
-Disabled renders must be empty. Enabled install/upgrade variants undergo
-Kubernetes schema validation, and Kind smoke tests install, auth, upgrade/rollback.
-Chart version and appVersion follow the product VERSION. The OCI package path
-is `oci://ghcr.io/olo-labs/charts/olo-toolgate`; protected CI publishes the chart.
-See [foundation workflow](../../../docs/development/foundation.md).
-See [gateway deployment](../../../docs/gateway/deployment.md) for TLS, allowed
-network peers, credentials, probes, resources, security, metrics and scaling.
-
-## Module 02 Control Plane
-
-`control.enabled` adds a real Java administration workload with external PostgreSQL,
-JWT verification key and credential Secret references. Defaults render no service.
-See [configuration](../../../docs/control-plane/configuration.md) and
-[deployment/HA/upgrades](../../../docs/control-plane/upgrades.md). Control is independent
-of Gateway enabling and does not publish Gateway policies in Module 02.
-
-## Module 04 signed bundles
-
-Enable `control.bundle.enabled` with an external dedicated signing Secret.
-Enable `gateway.bundle.enabled` with separate public-keyring and refreshed
-fetch-token Secrets, an HTTPS Control endpoint, explicit `controlTo`/`dnsTo`
-egress peers and TLS `controlPort`. Signed mode removes static policy from
-the rendered Gateway config. `keyRevision`/`trustRevision` trigger rollouts
-after external key changes. Secret material is never accepted in values or
-rendered resources. Full fields, rotation and expiry behavior are documented in
-[the bundle runbook](../../../docs/control-plane/policy-bundles.md).
-
-Approval mode is opt-in through `control.approval.enabled` and
-`gateway.approval.enabled`; both require signed bundle mode. Control adds bounded
-pending TTL/active request/lease limits. Gateway adds a fixed HTTPS Control origin,
-external `tokenSecret`/`signingSecret` references, `keyRevision`, bounded timeout
-and permit lifetime (maximum 10000 ms). Permit/private policy keys must be different
-and are mounted into their owning service only. Read-only 0440 Secret mounts use
-fsGroup 65532. Approval timeout must leave time within ingress deadline. The existing
-intentional Control/DNS egress includes the approval `controlPort`. No additional
-infrastructure is deployed. See [approval operations](../../../docs/control-plane/approvals.md).
-
-Module 09 signed fleet lifecycle: [production usage, configuration and debugging](../../../docs/client/package-deployment.md).
+Also render your actual values file before applying. The repository gate validates
+enabled/disabled and negative configurations; it does not certify your cluster's
+availability, network trust or capacity. Follow [upgrade and recovery](../../../docs/architecture/compatibility.md)
+before rollback: application manifests do not reverse database or authority history.

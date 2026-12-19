@@ -13,6 +13,7 @@ test('real group administration, inherited provenance and review impact are acce
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.name));
   const origin=process.env.TOOLGATE_ENTERPRISE_ORIGIN!;
   await page.goto(origin+'/console/');
+  await page.getByLabel('Username',{exact:true}).fill(process.env.TOOLGATE_ENTERPRISE_USERNAME||'admin');
   await page.getByLabel('Password',{exact:true}).fill(process.env.TOOLGATE_ENTERPRISE_PASSWORD!);
   async function connect(workspace:typeof page){
     // Password verification and the subsequent Control session are separate requests.
@@ -32,11 +33,12 @@ test('real group administration, inherited provenance and review impact are acce
     await expect(page.getByRole('status').filter({hasText:'Loading'})).toHaveCount(0);
     expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
   }
-  // The smoke setup downgrades the maker to Administrator. Settings stay owner-only.
-  for(const route of ['config-server','config-device','config-backup']){
+  // The maker is an Administrator with explicit full-scope management rules, including settings reads.
+  for(const [route,title] of [['config-server','Server'],['config-device','Device'],['config-backup','Backup/Restore']] as const){
     await page.goto(origin+'/console/#'+route);
-    await expect(page.getByRole('heading',{name:'Administration',exact:true})).toBeVisible();
-    await expect(page.getByRole('status')).toHaveText('Administration is available to Super Admin accounts only.');
+    await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText:'Loading'})).toHaveCount(0);
+    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
   }
   await page.goto(origin+'/console/#config-reviews');
   await expect(page.getByRole('heading',{name:'Configuration reviews',exact:true})).toBeVisible();
@@ -53,7 +55,7 @@ test('real group administration, inherited provenance and review impact are acce
     for(const [index,reviewer] of reviewers.entries()){
       reviewer.setDefaultTimeout(15000);
       await reviewer.goto(origin+'/console/');
-      await reviewer.getByLabel('Username',{exact:true}).fill('reviewer-'+(index+1));
+      await reviewer.getByLabel('Username',{exact:true}).fill(process.env['TOOLGATE_ENTERPRISE_REVIEWER_'+(index+1)+'_USER']||'reviewer-'+(index+1));
       await reviewer.getByLabel('Password',{exact:true}).fill(process.env['TOOLGATE_ENTERPRISE_REVIEWER_'+(index+1)]!);
       await connect(reviewer);
     }
@@ -69,6 +71,7 @@ test('real group administration, inherited provenance and review impact are acce
     async function applyDraft(){
       const link=page.getByRole('link',{name:'Review configuration draft'});
       const href=(await link.getAttribute('href'))!;
+      const detailPath='/api/control/v1/configuration-changes/'+new URLSearchParams(href.split('?')[1]).get('id');
       await link.click();
       const confirmation='I reviewed the affected groups, inherited access, complete configuration and digests.';
       await page.getByLabel(confirmation).check();
@@ -91,19 +94,28 @@ test('real group administration, inherited provenance and review impact are acce
       await page.getByRole('button',{name:'Approve exact configuration'}).click();
       await expect(page.getByRole('alert')).toBeVisible();
       for(const reviewer of reviewers.slice(0,requiredReviews!)){
-        await reviewer.goto(origin+'/console/'+href);
+        const [detail]=await Promise.all([
+          reviewer.waitForResponse(response=>new URL(response.url()).pathname===detailPath&&response.request().method()==='GET'),
+          reviewer.goto(origin+'/console/'+href)
+        ]);
+        expect(detail.status(),'Independent reviewer can read the exact submitted change').toBe(200);
         await reviewer.getByLabel(confirmation).check();
-        await reviewer.getByRole('button',{name:'Approve exact configuration'}).click();
+        const [approved]=await Promise.all([
+          reviewer.waitForResponse(response=>new URL(response.url()).pathname===detailPath+'/transition'
+            &&response.request().method()==='POST'&&response.request().postDataJSON().action==='APPROVE'),
+          reviewer.getByRole('button',{name:'Approve exact configuration'}).click()
+        ]);
+        expect(approved.status(),'Independent approval committed before the next reviewer reads the change').toBe(200);
         await expect(reviewer.getByLabel(confirmation)).not.toBeChecked();
       }
-      const changeId=new URLSearchParams(href.split('?')[1]).get('id');
-      expect(changeId).toBeTruthy();
+      // Navigating to the same hash does not reload this mounted screen. Use
+      // its refresh action to read the reviews committed in the other sessions.
       const [refreshed]=await Promise.all([
-        page.waitForResponse(response=>new URL(response.url()).pathname==='/api/control/v1/configuration-changes/'+changeId
-          &&response.request().method()==='GET',{timeout:30000}),
-        page.getByRole('button',{name:'Refresh changes'}).click()
+        page.waitForResponse(response=>new URL(response.url()).pathname===detailPath&&response.request().method()==='GET'),
+        page.getByRole('button',{name:'Refresh changes',exact:true}).click()
       ]);
-      expect(refreshed.status()).toBe(200);
+      expect(refreshed.status(),'Maker reloads the current independent reviews').toBe(200);
+      await expect(page.getByRole('region',{name:'Configuration impact'}).getByText('APPROVED',{exact:true})).toBeVisible();
       await expect(page.getByRole('button',{name:'Apply reviewed change'})).toBeVisible();
       await page.getByLabel(confirmation).check();
       await page.getByRole('button',{name:'Apply reviewed change'}).click();

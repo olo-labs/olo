@@ -3,7 +3,7 @@
   "$id": "https://schemas.ololabs.io/toolgate/v2/permit.schema.json",
   "$comment": "Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0",
   "title": "Invocation permit v2",
-  "description": "Control-issued, single-use, audience-bound permit for one attempt on one Tool Host or device (plan.md §11.2).",
+  "description": "Control-issued, single-use, audience-bound permit for one attempt on one Tool Host or device (platform-requirements.md \u00a711.2).",
   "$ref": "#/$defs/InvocationPermitClaims",
   "$defs": {
     "PermitHeader": {
@@ -236,6 +236,12 @@
         },
         "deadlineUnixMs": {
           "$ref": "identifiers.schema.json#/$defs/UnixMs"
+        },
+        "mcpVerification": {
+          "$ref": "mcp-proxy.schema.json#/$defs/McpPermitVerification"
+        },
+        "effectConsent": {
+          "$ref": "effect-authorization.schema.json#/$defs/EffectConsentBinding"
         }
       },
       "required": [
@@ -323,7 +329,7 @@
     },
     "PermitConsumed": {
       "type": "object",
-      "description": "Successful consumption.",
+      "description": "Successful consumption with current authorization epoch and immutable per-attempt revocation scope.",
       "additionalProperties": false,
       "properties": {
         "invocationId": {
@@ -334,12 +340,22 @@
         },
         "leaseExpiresAtUnixMs": {
           "$ref": "identifiers.schema.json#/$defs/UnixMs"
+        },
+        "authorizationEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "killScope": {
+          "$ref": "kill.schema.json#/$defs/KillExecutionScope"
         }
       },
       "required": [
         "invocationId",
         "fencingToken",
-        "leaseExpiresAtUnixMs"
+        "leaseExpiresAtUnixMs",
+        "authorizationEpoch",
+        "killScope"
       ]
     },
     "LeaseHeartbeat": {
@@ -367,7 +383,7 @@
     },
     "LeaseRenewal": {
       "type": "object",
-      "description": "Heartbeat response: the renewed lease, whether cancellation was requested, and any task input waiting for the tool (invocation-state-v2.md T6–T8).",
+      "description": "Heartbeat response: the renewed lease, whether cancellation was requested, and any task input waiting for the tool (invocation-state-v2.md T6\u2013T8).",
       "additionalProperties": false,
       "properties": {
         "invocationId": {

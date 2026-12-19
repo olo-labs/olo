@@ -1,6 +1,6 @@
 # Unsigned client installers
 
-The current Clients table combines registered devices and pending requests, with device names, registered users and detail tooltips. Enable/Disable and Approve/Deapprove are independent; approval may be timed or explicitly unlimited. Quickstart separately registers the fixed executor, HotFolder and REST forwarding. Download or installation is not enrollment approval; the current protected client retains identity during temporary suspension and recovers a certificate only for the same still-approved key.
+The current Clients table combines registered devices and pending requests, with device names, registered users and detail tooltips. Enable/Disable and Approve/Deapprove are independent; approval may be timed or explicitly unlimited. Download or installation is not enrollment approval; the current protected client retains identity during temporary suspension and recovers a certificate only for the same still-approved key.
 
 See [Device registry and tool-call controls](../control-plane/device-registry.md).
 
@@ -25,9 +25,9 @@ Installer downloads use stable names, such as
 download API resolves that name to the current validated installer and sends
 `Cache-Control: no-store`. Versioned prerelease files also use `no-store`, because
 development builds can reuse the same filenames. Versioned final-release files
-use `public, max-age=31536000, immutable`. Manifest endpoints use `no-store`;
-every artifact is verified against its manifest checksum. GitHub releases also
-include these stable installer names.
+use `public, max-age=31536000, immutable` on successful downloads. Manifests and
+failed download responses use `no-store`. Every artifact is verified against its
+manifest checksum. GitHub releases also include these stable installer names.
 In Connect, **Install Chrome extension and client** downloads the same Windows setup EXE, which
 contains the client, native bridge and unpacked Chrome extension. There is no
 separate ZIP download. Open chrome://extensions, enable Developer mode and choose
@@ -63,13 +63,14 @@ permission step depends on the desktop; universal unattended browser-to-install
 behavior is not supported. Linux requires systemd; this is not a .deb/.rpm package.
 
 Windows setup detects an existing client and offers repair/reinstall or uninstall.
-Repair retains configuration and enrollment for the same gateway. Connect from another
-ToolGate page switches gateways and starts a new enrollment. Linux/macOS installs
-remain initial-install only. Enrollment keys are retained on uninstall by default. Do not use `--purge` unless you intend to remove enrollment state.
-If a fresh debug data volume replaces the local gateway CA, Windows setup or Retry Connect
-verifies the new gateway and clears the old enrollment and gateway-specific settings,
-even if the public config already contains the new CA. It preserves the device key and
-starts a new enrollment. Removing a container while retaining its data volume preserves
+Repair retains configuration and enrollment for the same organization. Connect from another
+ToolGate site returns `TENANT_MISMATCH`. Linux/macOS installs remain initial-install only.
+Uninstall retains tenant state by default; explicit `--purge` removes enrollment, local
+data and the device key before another organization can be installed. Unsupported
+pre-release journals and orphan keys are rejected without conversion.
+If a fresh debug data volume replaces the local gateway CA, use explicit uninstall
+and purge before installing that recreated organization. Setup never silently clears
+the tenant UUID anchor or accepts the replacement CA. Removing a container while retaining its data volume preserves
 the gateway CA and enrollment. The Clients list refreshes automatically after enrollment.
 Use the installed client `uninstall` command as administrator on Linux/macOS;
 Windows Installed Apps invokes this command. Installation does not authorize tools
@@ -112,25 +113,4 @@ branding and license information. The interactive Windows installer displays the
 bundled Apache-2.0 license and requires acceptance before installation. Native
 installer silent mode retains the existing administrator automation behavior.
 
-## Windows status, activity and licensing
-
-The tray **Show status** opens a live OLO-branded window. While a tool call, runtime
-preparation or builder test executes, it shows its tool/command name and elapsed
-time. A measured percentage is shown when supplied; commands without measured
-progress use an animated bar. When idle, it shows the last completed, failed or
-interrupted command. Health/catalog polling does not replace that command.
-
-The **Activity log** tab shows the latest 100 device events. The service persists
-these bounded records and last-command state in `activity.json` inside its
-protected state directory (`C:\ProgramData\OLO\ToolGate` on Windows). Events cover
-command start/completion/interruption, service lifecycle, connection transitions
-and check-in failures. Arguments, results, credentials and secrets are excluded.
-The tray reads activity through authenticated local IPC even while execution is
-busy; it does not read the protected file or acquire credentials. A service
-restart marks unfinished commands interrupted, never successful. This local
-rolling diagnostic history supplements the server authorization audit.
-
-**About OLO ToolGate** displays the version returned by the installed client,
-branding and license information. The interactive Windows installer displays the
-bundled Apache-2.0 license and requires acceptance before installation. Native
-installer silent mode retains the existing administrator automation behavior.
+Setup verifies discovery v2 over HTTPS before saving the canonical tenant UUID (`tenantId`) and Control origin. A separate signed tenant device CA authenticates enrollment; it is independent of the local TLS bootstrap root. Existing development journal formats are unsupported and are never converted or silently rebound.

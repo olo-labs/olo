@@ -28,12 +28,18 @@ impl Contracts {
             .map_err(|_| "invalid embedded registry")?;
         for (name, file) in [
             ("AuthorizationRequest", "v1/runtime"),
+            ("KillAcknowledgement", "v2/kill"),
+            ("KillTrustDocument", "v2/kill"),
+            ("KillPush", "v2/kill"),
+            ("BusinessKeyPolicy", "v1/tool"),
             ("RequestContext", "v2/common"),
             ("EnterpriseInvocationRequest", "v1/enterprise"),
             ("EnterpriseInvocation", "v1/enterprise"),
+            ("EnterpriseOperationHistoryPage", "v1/operation"),
             ("EnterpriseReservationRequest", "v1/enterprise"),
             ("EnterpriseReservation", "v1/enterprise"),
             ("EnterpriseAuthorizationOutcome", "v1/enterprise"),
+            ("CancellationAccepted", "v1/enterprise"),
             ("LocalToolCatalog", "v1/endpoint"),
             ("RemoteToolSubmission", "v1/endpoint"),
             ("RemoteToolResponse", "v1/endpoint"),
@@ -52,6 +58,16 @@ impl Contracts {
                     .map_err(|_| "invalid contract references")?,
             );
         }
+        validators.insert(
+            "WorkflowModelDecision",
+            jsonschema::options()
+                .with_registry(&registry)
+                .build(
+                    &json!({"$schema":"https://json-schema.org/draft/2020-12/schema",
+                "$ref":"https://schemas.ololabs.io/toolgate/v2/workflow-decision.schema.json"}),
+                )
+                .map_err(|_| "invalid workflow decision schema")?,
+        );
         Ok(Self { validators })
     }
 
@@ -125,4 +141,54 @@ pub fn strict_json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
         }
     }
     serde_json::from_slice::<Strict>(bytes).map(|v| v.0)
+}
+
+#[cfg(test)]
+mod revocation_tests {
+    #[test]
+    fn workflow_decisions_are_closed_and_context_sources_are_exclusive() {
+        let contracts = super::Contracts::new().unwrap();
+        for decision in [
+            serde_json::json!({"kind":"finish","result":null}),
+            serde_json::json!({"kind":"finish_context"}),
+            serde_json::json!({"kind":"delegate","agentId":"summary","input":"text"}),
+            serde_json::json!({"kind":"delegate","agentId":"summary","inputFromAgent":"reader"}),
+            serde_json::json!({"kind":"tool","toolId":"read","arguments":{"path":"inbox/a.txt"}}),
+        ] {
+            assert!(
+                contracts.valid("WorkflowModelDecision", &decision),
+                "{decision}"
+            );
+            let mut extra = decision;
+            extra["untrustedExtra"] = true.into();
+            assert!(!contracts.valid("WorkflowModelDecision", &extra));
+        }
+        for decision in [
+            serde_json::json!({"kind":"delegate","agentId":"summary","input":"text","inputFromAgent":"reader"}),
+            serde_json::json!({"kind":"delegate","agentId":"summary"}),
+            serde_json::json!({"kind":"finish"}),
+            serde_json::json!({"kind":"unknown"}),
+            serde_json::json!({"kind":"tool","toolId":"read","arguments":[]}),
+        ] {
+            assert!(
+                !contracts.valid("WorkflowModelDecision", &decision),
+                "{decision}"
+            );
+        }
+    }
+
+    #[test]
+    fn current_signed_delivery_models_have_closed_offline_validators() {
+        let contracts = super::Contracts::new().unwrap();
+        let corpus: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/contracts/v2/valid.json"
+        ))
+        .unwrap();
+        for model in ["KillTrustDocument", "KillPush"] {
+            assert!(contracts.valid(model, &corpus[model]), "{model}");
+            let mut altered = corpus[model].clone();
+            altered["untrustedExtra"] = true.into();
+            assert!(!contracts.valid(model, &altered));
+        }
+    }
 }

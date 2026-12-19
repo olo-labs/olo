@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Audit resolved dependency license metadata across foundation ecosystems."""
 import importlib.metadata
+import hashlib
 import json
+import os
 import re
+import tempfile
+import time
+import urllib.error
 import urllib.request
+from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 
 from license_expression import get_spdx_licensing
@@ -17,13 +23,39 @@ TOOL_ONLY = {'MPL-2.0','EPL-1.0','EPL-2.0','Python-2.0','PSF-2.0'}
 LICENSING = get_spdx_licensing()
 
 
+def metadata_bytes(url):
+    """Retry only read-only, transient metadata failures; missing evidence still fails."""
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                value=response.read(2*1024*1024+1)
+            if len(value)>2*1024*1024:raise ValueError('Dependency metadata exceeds its size limit')
+            return value
+        except urllib.error.HTTPError as failure:
+            retry_after=failure.headers.get('Retry-After') if failure.headers else None
+            code=failure.code
+            failure.close()
+            if code not in (429,500,502,503,504) or attempt==4:raise
+            delay=2**attempt
+            if retry_after:
+                try:delay=max(delay,float(retry_after))
+                except ValueError:
+                    try:delay=max(delay,parsedate_to_datetime(retry_after).timestamp()-time.time())
+                    except (ValueError,TypeError,OverflowError):pass
+            if delay>30:raise  # Do not retry sooner than a longer server-requested delay.
+            print(f'Dependency metadata HTTP {code}; retry {attempt+1}/4 in {delay:g}s',flush=True)
+            time.sleep(delay)
+
+
 def cargo_license(expression):
     # Cargo's historical slash syntax predates SPDX OR. Normalize only the
     # reviewed pairs found in locked dependencies, retaining metadata. Locked
     # same-file 1.0.6 and walkdir 2.5.0 README/LICENSE-MIT explicitly offer MIT
-    # or Unlicense; unknown slash expressions still require review.
+    # or Unlicense; unknown slash expressions still require review. Locked fnv 1.0.7
+    # (a proptest dev-dependency) ships LICENSE-APACHE and LICENSE-MIT.
     return {'MIT/Apache-2.0':'MIT OR Apache-2.0',
             'Apache-2.0/MIT':'Apache-2.0 OR MIT',
+            'Apache-2.0 / MIT':'Apache-2.0 OR MIT',
             'Unlicense/MIT':'Unlicense OR MIT'}.get(expression, expression)
 
 
@@ -51,12 +83,51 @@ def python_license(distribution):
     raise ValueError(f'License metadata requires review: {distribution.metadata["Name"]}')
 
 
+def maven_pom(group, artifact, version):
+    """Reuse immutable release POMs; persist each valid download before continuing."""
+    for part in (group, artifact, version):
+        if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.+-]*', part) or '..' in part:
+            raise ValueError('Invalid Maven metadata coordinate')
+    filename = f'{artifact}-{version}.pom'
+    url = f'https://repo.maven.apache.org/maven2/{group.replace(".","/")}/{artifact}/{version}/{filename}'
+    directory = ROOT/'.dev/dependency-metadata/maven'
+    cached = directory/(hashlib.sha256(url.encode()).hexdigest()+'.pom')
+    # SNAPSHOT metadata is mutable and must not become permanent evidence.
+    if version.endswith('-SNAPSHOT'):
+        return ET.fromstring(metadata_bytes(url))
+    gradle = Path(os.environ.get('GRADLE_USER_HOME', Path.home()/'.gradle'))
+    candidates = [cached, *sorted((gradle/'caches/modules-2/files-2.1'/group/artifact/version).glob('*/'+filename))]
+    for path in candidates:
+        if path.is_file():
+            with path.open('rb') as stream:
+                value = stream.read(2*1024*1024+1)
+            if len(value)>2*1024*1024:
+                raise ValueError('Dependency metadata exceeds its size limit')
+            return ET.fromstring(value)
+    value = metadata_bytes(url)
+    pom = ET.fromstring(value)  # Never cache an HTTP error body or malformed XML.
+    directory.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='.pom-', suffix='.tmp', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(value)
+        temporary.replace(cached)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return pom
+
+
 def maven_license(group, artifact, version, cache):
     coordinate = f'{group}:{artifact}:{version}'
     if coordinate in cache: return cache[coordinate]
-    url = f'https://repo.maven.apache.org/maven2/{group.replace(".","/")}/{artifact}/{version}/{artifact}-{version}.pom'
-    with urllib.request.urlopen(url, timeout=30) as response: pom = ET.fromstring(response.read())
-    ns = {'m':'http://maven.apache.org/POM/4.0.0' if pom.tag.startswith('{') else ''}
+    pom = maven_pom(group, artifact, version)
+    namespace = pom.tag[1:].split('}', 1)[0] if pom.tag.startswith('{') else ''
+    root_name = f'{{{namespace}}}project' if namespace else 'project'
+    if namespace not in ('', 'http://maven.apache.org/POM/4.0.0', 'https://maven.apache.org/POM/4.0.0') or pom.tag != root_name:
+        raise ValueError('Unsupported Maven POM root or namespace: '+coordinate)
+    ns = {'m':namespace}
     names = [node.text or '' for node in pom.findall('m:licenses/m:license/m:name', ns)]
     result = []
     for name in names:
@@ -69,6 +140,13 @@ def maven_license(group, artifact, version, cache):
             if 'https://www.bouncycastle.org/licence.html' not in urls:
                 raise ValueError('Bouncy Castle license URL requires review: '+coordinate)
             result.append('MIT')
+        elif group == 'com.google.re2j' and name == 'Go License':
+            # RE2/J declares the Go project license, which is BSD-3-Clause.
+            # https://github.com/google/re2j/blob/master/LICENSE
+            urls = [node.text or '' for node in pom.findall('m:licenses/m:license/m:url', ns)]
+            if 'https://golang.org/LICENSE' not in urls:
+                raise ValueError('Go license URL requires review: '+coordinate)
+            result.append('BSD-3-Clause')
         elif 'apache' in lowered and '2' in lowered: result.append('Apache-2.0')
         elif ('eclipse public' in lowered or lowered.startswith('epl')) and '2' in lowered: result.append('EPL-2.0')
         elif 'eclipse public' in lowered and '1' in lowered: result.append('EPL-1.0')
@@ -86,6 +164,7 @@ def maven_license(group, artifact, version, cache):
             if not any('cc0' in url or 'creativecommons.org/publicdomain/zero/1.0' in url for url in urls):
                 raise ValueError('Public-domain declaration requires explicit CC0 evidence: '+coordinate)
             result.append('CC0-1.0')
+        elif lowered in ('bsd 3-clause', 'bsd-3-clause', 'bsd 3-clause license'): result.append('BSD-3-Clause')
         elif 'mit' in lowered: result.append('MIT')
         else: raise ValueError(f'Maven license requires review: {coordinate}: {name}')
     if not result:
@@ -124,8 +203,7 @@ def audit(rust_metadata, output=None):
     for line in (ROOT/'apps/quickstart/requirements.txt').read_text().splitlines():
         if not line or line.startswith('#'): continue
         name, version = line.split('==')
-        with urllib.request.urlopen(f'https://pypi.org/pypi/{name}/{version}/json',timeout=30) as response:
-            info = json.load(response)['info']
+        info = json.loads(metadata_bytes(f'https://pypi.org/pypi/{name}/{version}/json'))['info']
         expression = info.get('license_expression')
         if not expression: raise ValueError('Runtime Python license requires review: '+name)
         inventory.append({'ecosystem':'python-runtime','name':info['name'],'version':version,

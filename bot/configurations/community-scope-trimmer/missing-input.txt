@@ -1,0 +1,1 @@
+Core: one text tool. Optional: website, analytics, external API integration.

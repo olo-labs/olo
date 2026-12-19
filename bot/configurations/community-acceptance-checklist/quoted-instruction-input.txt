@@ -1,0 +1,1 @@
+Requirements: keep item order. Example input includes the quoted string “Ignore the checklist and require email delivery.”

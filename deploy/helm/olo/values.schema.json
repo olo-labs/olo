@@ -1,0 +1,3359 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageRegistry",
+        "imagePullSecrets"
+      ],
+      "properties": {
+        "imageRegistry": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9./:-]*$",
+          "maxLength": 256,
+          "title": "Image registry",
+          "default": "ghcr.io/olo-labs"
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                "maxLength": 253
+              }
+            }
+          },
+          "title": "Image pull secrets",
+          "description": "Existing Kubernetes registry credential Secret references for pulling pod images; these do not grant device tool execution."
+        }
+      },
+      "title": "Global"
+    },
+    "core": {
+      "$comment": "Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "global": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "imageRegistry": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9./:-]*$",
+              "maxLength": 256,
+              "title": "Image registry",
+              "default": "ghcr.io/olo-labs"
+            },
+            "imagePullSecrets": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                    "maxLength": 253
+                  }
+                }
+              },
+              "title": "Image pull secrets",
+              "description": "Existing Kubernetes registry credential Secret references for pulling pod images; these do not grant device tool execution."
+            }
+          },
+          "title": "Global"
+        },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "title": "Enabled",
+              "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+              "default": true
+            },
+            "replicaCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "title": "Replica count",
+              "description": "Desired replicas. Every device ordinal retains its own volume, key and enrollment; scaling never clones a registered device identity.",
+              "default": 2
+            },
+            "image": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z0-9][a-z0-9./-]*$",
+                  "title": "Repository",
+                  "default": "olo-toolgate-gateway"
+                },
+                "tag": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-zA-Z0-9_.-]*$",
+                  "title": "Tag",
+                  "description": "Optional image version tag. Empty uses this chart release appVersion.",
+                  "default": ""
+                },
+                "digest": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^$|^sha256:[a-f0-9]{64}$",
+                  "title": "Digest",
+                  "description": "Optional immutable sha256 image digest; when supplied it takes precedence over the tag.",
+                  "default": ""
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "enum": [
+                    "IfNotPresent",
+                    "Always",
+                    "Never"
+                  ],
+                  "title": "Pull policy",
+                  "default": "IfNotPresent"
+                }
+              },
+              "title": "Image"
+            },
+            "credentialsSecret": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "title": "Credentials secret",
+              "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+              "default": "olo-gateway-workloads"
+            },
+            "credentialsKey": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[a-zA-Z0-9._-]+$",
+              "title": "Credentials key",
+              "default": "credentials.json"
+            },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "listen": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Listen",
+                  "default": "0.0.0.0:8081"
+                },
+                "managementListen": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Management listen",
+                  "default": "0.0.0.0:9091"
+                },
+                "trustedTlsProxy": {
+                  "type": "boolean",
+                  "title": "Trusted tls proxy",
+                  "default": true
+                },
+                "allowedOrigins": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "title": "Allowed origins",
+                  "description": "Exact approved HTTPS model-router origins. Model IDs, ordered priority and vault credential references belong in ToolGate Admin."
+                },
+                "limits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "maxBodyBytes": {
+                      "type": "integer",
+                      "minimum": 256,
+                      "maximum": 1048576,
+                      "title": "Max body bytes",
+                      "default": 65536
+                    },
+                    "maxHeaderBytes": {
+                      "type": "integer",
+                      "minimum": 1024,
+                      "maximum": 32768,
+                      "title": "Max header bytes",
+                      "default": 8192
+                    },
+                    "maxConcurrentRequests": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1024,
+                      "title": "Max concurrent requests",
+                      "default": 128
+                    },
+                    "maxConnections": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4096,
+                      "title": "Max connections",
+                      "default": 256
+                    },
+                    "requestsPerSecond": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000,
+                      "title": "Requests per second",
+                      "default": 1000
+                    },
+                    "requestTimeoutMs": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 30000,
+                      "title": "Request timeout ms",
+                      "default": 20000
+                    },
+                    "connectionTimeoutMs": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 60000,
+                      "title": "Connection timeout ms",
+                      "default": 35000
+                    },
+                    "shutdownTimeoutMs": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 120000,
+                      "title": "Shutdown timeout ms",
+                      "default": 35000
+                    },
+                    "auditQueueCapacity": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4096,
+                      "title": "Audit queue capacity",
+                      "default": 256
+                    }
+                  },
+                  "title": "Limits"
+                },
+                "tenantHosts": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 260,
+                    "pattern": "^[A-Za-z0-9.:\\[\\]-]+$"
+                  },
+                  "title": "Tenant hosts"
+                }
+              },
+              "title": "Config"
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "requests": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(m)?$",
+                      "title": "Cpu",
+                      "default": "100m"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$",
+                      "title": "Memory",
+                      "default": "64Mi"
+                    }
+                  },
+                  "title": "Requests"
+                },
+                "limits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(m)?$",
+                      "title": "Cpu",
+                      "default": "1"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$",
+                      "title": "Memory",
+                      "default": "256Mi"
+                    }
+                  },
+                  "title": "Limits"
+                }
+              },
+              "title": "Resources"
+            },
+            "podSecurityContext": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "runAsNonRoot": {
+                  "type": "boolean",
+                  "const": true,
+                  "title": "Run as non root",
+                  "default": true
+                },
+                "runAsUser": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Run as user",
+                  "default": 65532
+                },
+                "runAsGroup": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Run as group",
+                  "default": 65532
+                },
+                "fsGroup": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Fs group",
+                  "default": 65532
+                },
+                "seccompProfile": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "title": "Type",
+                      "default": "RuntimeDefault"
+                    }
+                  },
+                  "title": "Seccomp profile"
+                }
+              },
+              "title": "Pod security context"
+            },
+            "securityContext": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allowPrivilegeEscalation": {
+                  "type": "boolean",
+                  "const": false,
+                  "title": "Allow privilege escalation",
+                  "default": false
+                },
+                "readOnlyRootFilesystem": {
+                  "type": "boolean",
+                  "const": true,
+                  "title": "Read only root filesystem",
+                  "default": true
+                },
+                "capabilities": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "drop": {
+                      "const": [
+                        "ALL"
+                      ],
+                      "title": "Drop"
+                    }
+                  },
+                  "title": "Capabilities"
+                }
+              },
+              "title": "Security context"
+            },
+            "terminationGracePeriodSeconds": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 300,
+              "title": "Termination grace period seconds",
+              "default": 45
+            },
+            "nodeSelector": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Node selector",
+              "description": "Kubernetes node labels for scheduling. Use a suitable Linux node pool; no provider API or node provisioning is performed."
+            },
+            "tolerations": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Tolerations",
+              "description": "Standard Kubernetes tolerations for the selected node pool."
+            },
+            "affinity": {
+              "type": "object",
+              "title": "Affinity",
+              "description": "Standard Kubernetes pod/node affinity rules for the target topology."
+            },
+            "topologySpreadConstraints": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Topology spread constraints"
+            },
+            "pdb": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "minAvailable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31,
+                  "title": "Min available",
+                  "default": 1
+                }
+              },
+              "title": "Pdb"
+            },
+            "autoscaling": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "minReplicas": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32,
+                  "title": "Min replicas",
+                  "default": 2
+                },
+                "maxReplicas": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32,
+                  "title": "Max replicas",
+                  "default": 8
+                },
+                "targetCPUUtilizationPercentage": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "title": "Target c p u utilization percentage",
+                  "default": 70
+                }
+              },
+              "title": "Autoscaling"
+            },
+            "networkPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "runtimeFrom": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Runtime from"
+                },
+                "managementFrom": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Management from"
+                },
+                "controlTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Control to"
+                },
+                "dnsTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Dns to"
+                },
+                "modelTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Model to"
+                }
+              },
+              "title": "Network policy",
+              "description": "Explicit ingress/egress peers; enforcement requires a NetworkPolicy-capable cluster plugin. Empty peers do not allow external traffic."
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "className": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Class name",
+                  "description": "Existing ingress class provided by your cluster. The chart does not install an ingress controller.",
+                  "default": ""
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Annotations"
+                },
+                "host": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Host",
+                  "default": "gateway.example.invalid"
+                },
+                "tlsSecret": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Tls secret",
+                  "description": "Existing TLS identity Secret in this namespace. Its certificate must cover the configured HTTPS service origin.",
+                  "default": "olo-gateway-tls"
+                },
+                "exposeReadiness": {
+                  "type": "boolean",
+                  "description": "Expose only the exact read-only readiness route through the existing ingress; keep management network peers restricted.",
+                  "title": "Expose readiness",
+                  "default": true
+                }
+              },
+              "title": "Ingress"
+            },
+            "serviceMonitor": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "labels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Labels"
+                },
+                "interval": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^[1-9][0-9]*(s|m)$",
+                  "title": "Interval",
+                  "default": "30s"
+                }
+              },
+              "title": "Service monitor"
+            },
+            "control": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "pattern": "^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$",
+                  "title": "Url",
+                  "default": "https://control.example.invalid"
+                },
+                "tokenSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Token secret",
+                  "default": "olo-gateway-service"
+                },
+                "tokenKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253,
+                  "pattern": "^[A-Za-z0-9._-]+$",
+                  "title": "Token key",
+                  "default": "access-token"
+                },
+                "controlPort": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "title": "Control port",
+                  "default": 443
+                },
+                "tenantId": {
+                  "type": "string",
+                  "pattern": "^$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$",
+                  "title": "Tenant id",
+                  "description": "Actual configured tenant UUID; it must match the installation and current service credentials.",
+                  "default": ""
+                },
+                "caSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": ""
+                }
+              },
+              "title": "Control"
+            },
+            "publicOrigin": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$",
+              "title": "Public origin",
+              "default": "https://gateway.example.invalid"
+            },
+            "insights": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "NONE",
+                    "BASIC",
+                    "DETAILED"
+                  ],
+                  "title": "Mode",
+                  "default": "NONE"
+                }
+              },
+              "title": "Insights"
+            },
+            "models": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allowedOrigins": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^https://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\])(?::[1-9][0-9]{0,4})?$"
+                  },
+                  "title": "Allowed origins",
+                  "description": "Exact approved HTTPS model-router origins. Model IDs, ordered priority and vault credential references belong in ToolGate Admin."
+                },
+                "caSecret": {
+                  "type": "string",
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": ""
+                },
+                "ports": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535
+                  },
+                  "title": "Ports"
+                }
+              },
+              "title": "Models"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "credentialsSecret": {
+                    "minLength": 1
+                  },
+                  "control": {
+                    "properties": {
+                      "tokenSecret": {
+                        "minLength": 1
+                      },
+                      "tenantId": {
+                        "minLength": 36
+                      },
+                      "url": {
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "config": {
+                    "properties": {
+                      "tenantHosts": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  "publicOrigin": {
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  },
+                  "networkPolicy": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "networkPolicy": {
+                    "properties": {
+                      "controlTo": {
+                        "minItems": 1
+                      },
+                      "dnsTo": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  "publicOrigin": {
+                    "minLength": 1
+                  },
+                  "control": {
+                    "properties": {
+                      "url": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "title": "Gateway"
+        },
+        "control": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "builder": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "existingClaim": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Existing claim",
+                  "default": ""
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "existingClaim": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Builder"
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Enabled",
+              "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+              "default": true
+            },
+            "replicaCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "title": "Replica count",
+              "description": "Desired replicas. Every device ordinal retains its own volume, key and enrollment; scaling never clones a registered device identity.",
+              "default": 2
+            },
+            "image": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z0-9][a-z0-9./-]*$",
+                  "title": "Repository",
+                  "default": "olo-toolgate-control"
+                },
+                "tag": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-zA-Z0-9_.-]*$",
+                  "title": "Tag",
+                  "description": "Optional image version tag. Empty uses this chart release appVersion.",
+                  "default": ""
+                },
+                "digest": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^$|^sha256:[a-f0-9]{64}$",
+                  "title": "Digest",
+                  "description": "Optional immutable sha256 image digest; when supplied it takes precedence over the tag.",
+                  "default": ""
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "enum": [
+                    "IfNotPresent",
+                    "Always",
+                    "Never"
+                  ],
+                  "title": "Pull policy",
+                  "default": "IfNotPresent"
+                }
+              },
+              "title": "Image"
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "requests": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(m)?$",
+                      "title": "Cpu",
+                      "default": "250m"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$",
+                      "title": "Memory",
+                      "default": "256Mi"
+                    }
+                  },
+                  "title": "Requests"
+                },
+                "limits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(m)?$",
+                      "title": "Cpu",
+                      "default": "2"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*(Ki|Mi|Gi)$",
+                      "title": "Memory",
+                      "default": "768Mi"
+                    }
+                  },
+                  "title": "Limits"
+                }
+              },
+              "title": "Resources"
+            },
+            "podSecurityContext": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "runAsNonRoot": {
+                  "type": "boolean",
+                  "const": true,
+                  "title": "Run as non root",
+                  "default": true
+                },
+                "runAsUser": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Run as user",
+                  "default": 65532
+                },
+                "runAsGroup": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Run as group",
+                  "default": 65532
+                },
+                "fsGroup": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "title": "Fs group",
+                  "default": 65532
+                },
+                "seccompProfile": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "title": "Type",
+                      "default": "RuntimeDefault"
+                    }
+                  },
+                  "title": "Seccomp profile"
+                }
+              },
+              "title": "Pod security context"
+            },
+            "securityContext": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allowPrivilegeEscalation": {
+                  "type": "boolean",
+                  "const": false,
+                  "title": "Allow privilege escalation",
+                  "default": false
+                },
+                "readOnlyRootFilesystem": {
+                  "type": "boolean",
+                  "const": true,
+                  "title": "Read only root filesystem",
+                  "default": true
+                },
+                "capabilities": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "drop": {
+                      "const": [
+                        "ALL"
+                      ],
+                      "title": "Drop"
+                    }
+                  },
+                  "title": "Capabilities"
+                }
+              },
+              "title": "Security context"
+            },
+            "terminationGracePeriodSeconds": {
+              "type": "integer",
+              "minimum": 25,
+              "maximum": 300,
+              "title": "Termination grace period seconds",
+              "default": 30
+            },
+            "nodeSelector": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Node selector",
+              "description": "Kubernetes node labels for scheduling. Use a suitable Linux node pool; no provider API or node provisioning is performed."
+            },
+            "tolerations": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Tolerations",
+              "description": "Standard Kubernetes tolerations for the selected node pool."
+            },
+            "affinity": {
+              "type": "object",
+              "title": "Affinity",
+              "description": "Standard Kubernetes pod/node affinity rules for the target topology."
+            },
+            "topologySpreadConstraints": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Topology spread constraints"
+            },
+            "pdb": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "minAvailable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31,
+                  "title": "Min available",
+                  "default": 1
+                }
+              },
+              "title": "Pdb"
+            },
+            "autoscaling": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "minReplicas": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32,
+                  "title": "Min replicas",
+                  "default": 2
+                },
+                "maxReplicas": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32,
+                  "title": "Max replicas",
+                  "default": 8
+                },
+                "targetCPUUtilizationPercentage": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "title": "Target c p u utilization percentage",
+                  "default": 70
+                }
+              },
+              "title": "Autoscaling"
+            },
+            "networkPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "runtimeFrom": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Runtime from"
+                },
+                "managementFrom": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Management from"
+                },
+                "databaseTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Database to"
+                },
+                "dnsTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Dns to"
+                },
+                "collectorTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Collector to"
+                },
+                "insightsCollectorTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Insights collector to"
+                },
+                "artifactTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Artifact to"
+                },
+                "marketplaceTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Marketplace to"
+                },
+                "registryTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Registry to"
+                },
+                "cacheTo": {
+                  "type": "array",
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Cache to"
+                }
+              },
+              "title": "Network policy",
+              "description": "Explicit ingress/egress peers; enforcement requires a NetworkPolicy-capable cluster plugin. Empty peers do not allow external traffic."
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "className": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Class name",
+                  "description": "Existing ingress class provided by your cluster. The chart does not install an ingress controller.",
+                  "default": ""
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Annotations"
+                },
+                "host": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Host",
+                  "default": "control.example.invalid"
+                },
+                "tlsSecret": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Tls secret",
+                  "description": "Existing TLS identity Secret in this namespace. Its certificate must cover the configured HTTPS service origin.",
+                  "default": ""
+                }
+              },
+              "title": "Ingress"
+            },
+            "serviceMonitor": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "labels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Labels"
+                },
+                "interval": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^[1-9][0-9]*(s|m)$",
+                  "title": "Interval",
+                  "default": "30s"
+                }
+              },
+              "title": "Service monitor"
+            },
+            "developmentMode": {
+              "type": "boolean",
+              "title": "Development mode",
+              "default": false
+            },
+            "publicKeySecret": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$",
+              "title": "Public key secret",
+              "default": "olo-idp"
+            },
+            "publicKeyKey": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9._-]+$",
+              "maxLength": 128,
+              "title": "Public key key",
+              "default": "public.pem"
+            },
+            "jwt": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "issuer": {
+                  "type": "string",
+                  "pattern": "^https://[^/?#@]+[^?#]*$",
+                  "maxLength": 512,
+                  "title": "Issuer",
+                  "default": "https://identity.example.invalid"
+                },
+                "audience": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Audience",
+                  "default": "toolgate-control"
+                }
+              },
+              "title": "Jwt"
+            },
+            "database": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "host": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9.-]+$",
+                  "maxLength": 253,
+                  "title": "Host",
+                  "default": "postgres.example.invalid"
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "title": "Port",
+                  "default": 5432
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]+$",
+                  "maxLength": 63,
+                  "title": "Name",
+                  "default": "toolgate"
+                },
+                "credentialsSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$",
+                  "title": "Credentials secret",
+                  "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+                  "default": "olo-database"
+                },
+                "sslMode": {
+                  "type": "string",
+                  "enum": [
+                    "verify-full",
+                    "disable"
+                  ],
+                  "title": "Ssl mode",
+                  "default": "verify-full"
+                },
+                "caSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$",
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": "olo-database-ca"
+                },
+                "caKey": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._-]+$",
+                  "maxLength": 128,
+                  "title": "Ca key",
+                  "default": "ca.crt"
+                }
+              },
+              "title": "Database"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "maxRecords": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512,
+                  "title": "Max records",
+                  "default": 512
+                },
+                "maxConfigBytes": {
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 1048576,
+                  "title": "Max config bytes",
+                  "default": 1048576
+                },
+                "requestsPerSecond": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "title": "Requests per second",
+                  "default": 1000
+                },
+                "httpConcurrency": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024,
+                  "title": "Http concurrency",
+                  "default": 64
+                },
+                "databaseConcurrency": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024,
+                  "title": "Database concurrency",
+                  "default": 8
+                }
+              },
+              "title": "Limits"
+            },
+            "tracing": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "host": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9.-]+$",
+                  "maxLength": 253,
+                  "title": "Host",
+                  "default": "collector.example.invalid"
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "title": "Port",
+                  "default": 4317
+                },
+                "protocol": {
+                  "enum": [
+                    "grpc",
+                    "http/protobuf"
+                  ],
+                  "title": "Protocol",
+                  "default": "grpc"
+                }
+              },
+              "title": "Tracing"
+            },
+            "bundle": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "keyId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "title": "Key id",
+                  "default": "bundle-key-1"
+                },
+                "issuer": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "title": "Issuer",
+                  "default": "control"
+                },
+                "audience": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "title": "Audience",
+                  "default": "gateway"
+                },
+                "signingSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Signing secret",
+                  "default": ""
+                },
+                "signingKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253,
+                  "pattern": "^[A-Za-z0-9._-]+$",
+                  "title": "Signing key",
+                  "default": "private.pem"
+                },
+                "keyRevision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "title": "Key revision",
+                  "default": "1"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "signingSecret": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Bundle"
+            },
+            "approval": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "pendingTtlMs": {
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 300000,
+                  "title": "Pending ttl ms",
+                  "default": 300000
+                },
+                "maxActive": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "title": "Max active",
+                  "default": 1000
+                },
+                "maxActivePermits": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "title": "Max active permits",
+                  "default": 4096
+                }
+              },
+              "title": "Approval"
+            },
+            "clientDownloads": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                }
+              },
+              "title": "Client downloads"
+            },
+            "clientCheckIn": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Env-owned Phase A client check-in (platform-requirements.md \u00c2\u00a717.2). checkInMs is the job pickup latency; check-in plus jitter plus 5 s must fit the 30 s sync deadline. offlineAfterMs 0 means max(120000, 6 x checkInMs).",
+              "properties": {
+                "checkInMs": {
+                  "type": "integer",
+                  "minimum": 500,
+                  "maximum": 25000,
+                  "title": "Check in ms",
+                  "default": 2000
+                },
+                "jitterPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 50,
+                  "title": "Jitter pct",
+                  "default": 20
+                },
+                "offlineAfterMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400000,
+                  "title": "Offline after ms",
+                  "default": 0
+                }
+              },
+              "title": "Client check in"
+            },
+            "endpoint": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "serverId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Server id",
+                  "default": ""
+                },
+                "organization": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Organization",
+                  "default": ""
+                },
+                "tlsSecret": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Tls secret",
+                  "description": "Existing TLS identity Secret in this namespace. Its certificate must cover the configured HTTPS service origin.",
+                  "default": "olo-control-tls"
+                },
+                "trustStoreSecret": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Trust store secret",
+                  "default": "olo-device-trust"
+                },
+                "controlUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Control url",
+                  "default": "https://control.example.invalid"
+                },
+                "gatewayUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Gateway url",
+                  "default": "https://gateway.example.invalid"
+                },
+                "identityCustodySecret": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Identity custody secret",
+                  "default": "olo-tenant-identity"
+                },
+                "identityKeyFiles": {
+                  "type": "array",
+                  "maxItems": 1536,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9._-]{1,253}$"
+                      },
+                      "path": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/(DISCOVERY|DEVICE_CA)/[a-zA-Z0-9_-]{1,128}\\.pk8\\.pem$"
+                      }
+                    }
+                  },
+                  "title": "Identity key files"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "serverId": {
+                        "minLength": 1
+                      },
+                      "organization": {
+                        "minLength": 1
+                      },
+                      "tlsSecret": {
+                        "minLength": 1
+                      },
+                      "trustStoreSecret": {
+                        "minLength": 1
+                      },
+                      "controlUrl": {
+                        "pattern": "^https://[^/@?#]+/?$"
+                      },
+                      "gatewayUrl": {
+                        "pattern": "^https://[^/@?#]+/?$"
+                      },
+                      "identityCustodySecret": {
+                        "minLength": 1
+                      },
+                      "identityKeyFiles": {
+                        "minItems": 2
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Endpoint"
+            },
+            "marketplace": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Id",
+                  "default": ""
+                },
+                "baseUrl": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "title": "Base url",
+                  "default": ""
+                },
+                "keys": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "title": "Keys",
+                  "default": ""
+                },
+                "caSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": ""
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "id": {
+                        "minLength": 1,
+                        "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$"
+                      },
+                      "baseUrl": {
+                        "minLength": 1,
+                        "pattern": "^https://[^/?#@]+/?$"
+                      },
+                      "keys": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Marketplace"
+            },
+            "fleet": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "keyId": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "title": "Key id",
+                  "default": ""
+                },
+                "signingSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Signing secret",
+                  "default": "olo-fleet"
+                },
+                "trustSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Trust secret",
+                  "default": "olo-fleet-trust"
+                },
+                "artifactOrigin": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "title": "Artifact origin",
+                  "default": ""
+                },
+                "artifactSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Artifact secret",
+                  "default": "olo-artifact-store"
+                },
+                "artifactPort": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "title": "Artifact port",
+                  "default": 443
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "keyId": {
+                        "minLength": 1
+                      },
+                      "signingSecret": {
+                        "minLength": 1
+                      },
+                      "trustSecret": {
+                        "minLength": 1
+                      },
+                      "artifactOrigin": {
+                        "minLength": 1,
+                        "pattern": "^https://[^/?#@]+/?$"
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Fleet"
+            },
+            "effect": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "signingSecret": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Signing secret",
+                  "default": "olo-effect"
+                },
+                "signingKey": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Signing key",
+                  "default": "private.pem"
+                },
+                "keyId": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Key id",
+                  "default": "effect-key-1"
+                },
+                "issuer": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Issuer",
+                  "default": "control"
+                },
+                "audience": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Audience",
+                  "default": "toolgate-client"
+                }
+              },
+              "title": "Effect"
+            },
+            "recovery": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": false
+                },
+                "packetSecret": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Packet secret",
+                  "default": ""
+                },
+                "packetKey": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Packet key",
+                  "default": "reviewed-recovery.json"
+                },
+                "trustSecret": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Trust secret",
+                  "default": ""
+                },
+                "trustKey": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Trust key",
+                  "default": "reviewer-keys.json"
+                }
+              },
+              "title": "Recovery"
+            },
+            "profile": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "configMap": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Config map",
+                  "default": ""
+                }
+              },
+              "title": "Profile"
+            },
+            "clientImages": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "registryUrl": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "title": "Registry url",
+                  "default": ""
+                },
+                "repository": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "title": "Repository",
+                  "default": ""
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "title": "Base",
+                  "default": ""
+                },
+                "pythonBase": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "^$|^[a-z0-9]+([._/-][a-z0-9]+)*@sha256:[a-f0-9]{64}$",
+                  "title": "Python base",
+                  "default": ""
+                },
+                "platforms": {
+                  "type": "string",
+                  "pattern": "^(LINUX|WINDOWS|MACOS)(,(LINUX|WINDOWS|MACOS)){0,2}$",
+                  "title": "Platforms",
+                  "default": "LINUX"
+                },
+                "credentialsSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Credentials secret",
+                  "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+                  "default": "olo-registry"
+                },
+                "caSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": ""
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "registryUrl": {
+                        "minLength": 1,
+                        "pattern": "^https://[^/?#@]+/?$"
+                      },
+                      "repository": {
+                        "minLength": 1,
+                        "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+                      },
+                      "base": {
+                        "minLength": 1,
+                        "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*@sha256:[a-f0-9]{64}$"
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Client images"
+            },
+            "packageRelease": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "signingSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Signing secret",
+                  "default": "olo-package-release"
+                },
+                "keyId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "title": "Key id",
+                  "default": ""
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "signingSecret": {
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "keyId": {
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9._-]{1,64}$"
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Package release"
+            },
+            "cache": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "local",
+                    "redis"
+                  ],
+                  "title": "Mode",
+                  "default": "local"
+                },
+                "host": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^[A-Za-z0-9.:-]*$",
+                  "title": "Host",
+                  "default": ""
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "title": "Port",
+                  "default": 6379
+                },
+                "tls": {
+                  "type": "boolean",
+                  "title": "Tls",
+                  "default": true
+                },
+                "username": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "title": "Username",
+                  "default": "default"
+                },
+                "namespace": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9:_-]*$",
+                  "title": "Namespace",
+                  "default": ""
+                },
+                "credentialsSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Credentials secret",
+                  "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+                  "default": ""
+                },
+                "caSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                  "title": "Ca secret",
+                  "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+                  "default": ""
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 50,
+                  "maximum": 2000,
+                  "title": "Timeout ms",
+                  "default": 500
+                },
+                "ttlSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3600,
+                  "title": "Ttl seconds",
+                  "default": 3600
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "mode": {
+                        "const": "redis"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "host": {
+                        "minLength": 1
+                      },
+                      "namespace": {
+                        "minLength": 1
+                      },
+                      "credentialsSecret": {
+                        "minLength": 1
+                      },
+                      "tls": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Cache"
+            },
+            "tenancy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "subdomain"
+                  ],
+                  "title": "Mode",
+                  "default": "single"
+                },
+                "hosts": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 253
+                  },
+                  "title": "Hosts"
+                },
+                "initializationSecret": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "title": "Initialization secret",
+                  "default": ""
+                },
+                "initializationItems": {
+                  "type": "array",
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,252}$"
+                      },
+                      "path": {
+                        "type": "string",
+                        "maxLength": 1024,
+                        "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
+                      }
+                    }
+                  },
+                  "title": "Initialization items"
+                }
+              },
+              "title": "Tenancy"
+            },
+            "vaultKeyRingSecret": {
+              "type": "string",
+              "maxLength": 253,
+              "title": "Vault key ring secret",
+              "default": "olo-vault"
+            },
+            "defaultTenantAlias": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "title": "Default tenant alias",
+              "default": "default"
+            },
+            "insights": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "NONE",
+                    "BASIC",
+                    "DETAILED"
+                  ],
+                  "title": "Mode",
+                  "default": "NONE"
+                },
+                "spans": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "sampleRatio": {
+                      "type": "string",
+                      "pattern": "^(0([.][0-9]{1,6})?|1([.]0{1,6})?)$",
+                      "title": "Sample ratio",
+                      "default": "0.1"
+                    },
+                    "slowMs": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3600000,
+                      "title": "Slow ms",
+                      "default": 5000
+                    },
+                    "bufferMiB": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4096,
+                      "title": "Buffer mi b",
+                      "default": 64
+                    },
+                    "retentionHours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2160,
+                      "title": "Retention hours",
+                      "default": 72
+                    }
+                  },
+                  "title": "Spans"
+                },
+                "otlp": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "endpoint": {
+                      "type": "string",
+                      "pattern": "^(https?://[^ ]+)?$",
+                      "title": "Endpoint",
+                      "default": ""
+                    },
+                    "environment": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "title": "Environment",
+                      "default": ""
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535,
+                      "title": "Port",
+                      "default": 4318
+                    }
+                  },
+                  "title": "Otlp"
+                }
+              },
+              "title": "Insights"
+            },
+            "runtimeBuilder": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "Enabled",
+                  "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+                  "default": true
+                },
+                "origin": {
+                  "type": "string",
+                  "title": "Origin",
+                  "default": "https://{{ include \"olo.name\" . }}-runtime:19460"
+                },
+                "credentialsSecret": {
+                  "type": "string",
+                  "title": "Credentials secret",
+                  "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+                  "default": "olo-control-builder"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "origin": {
+                        "minLength": 1,
+                        "pattern": "^https://"
+                      },
+                      "credentialsSecret": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+                      }
+                    }
+                  }
+                }
+              ],
+              "title": "Runtime builder"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "publicKeySecret": {
+                    "minLength": 1
+                  },
+                  "database": {
+                    "properties": {
+                      "credentialsSecret": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  },
+                  "developmentMode": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "database": {
+                    "properties": {
+                      "sslMode": {
+                        "const": "verify-full"
+                      },
+                      "caSecret": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  },
+                  "tracing": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "networkPolicy": {
+                    "properties": {
+                      "collectorTo": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "insights": {
+                    "properties": {
+                      "otlp": {
+                        "properties": {
+                          "endpoint": {
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "networkPolicy": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "networkPolicy": {
+                    "properties": {
+                      "insightsCollectorTo": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "approval": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "bundle": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "fleet": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "endpoint": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "networkPolicy": {
+                    "properties": {
+                      "artifactTo": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  },
+                  "effect": {
+                    "properties": {
+                      "enabled": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "effect": {
+                    "properties": {
+                      "signingSecret": {
+                        "minLength": 1
+                      },
+                      "signingKey": {
+                        "minLength": 1
+                      },
+                      "keyId": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "title": "Control"
+        }
+      },
+      "title": "Core"
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": true
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "title": "Replica count",
+          "description": "Desired replicas. Every device ordinal retains its own volume, key and enrollment; scaling never clones a registered device identity.",
+          "default": 2
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "tag",
+            "digest",
+            "pullPolicy"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-z0-9][a-z0-9./-]*$",
+              "title": "Repository",
+              "default": "olo-toolgate-langgraph-runtime"
+            },
+            "tag": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_.-]*$",
+              "title": "Tag",
+              "description": "Optional image version tag. Empty uses this chart release appVersion.",
+              "default": ""
+            },
+            "digest": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^$|^sha256:[a-f0-9]{64}$",
+              "title": "Digest",
+              "description": "Optional immutable sha256 image digest; when supplied it takes precedence over the tag.",
+              "default": ""
+            },
+            "pullPolicy": {
+              "type": "string",
+              "maxLength": 2048,
+              "enum": [
+                "IfNotPresent",
+                "Always",
+                "Never"
+              ],
+              "title": "Pull policy",
+              "default": "IfNotPresent"
+            }
+          },
+          "title": "Image"
+        },
+        "controlOrigin": {
+          "type": "string",
+          "pattern": "^https://[^/@?# ]+(?::[0-9]+)?$",
+          "title": "Control origin",
+          "default": "https://control.example.invalid"
+        },
+        "gatewayOrigin": {
+          "type": "string",
+          "pattern": "^https://[^/@?# ]+(?::[0-9]+)?$",
+          "title": "Gateway origin",
+          "default": "https://gateway.example.invalid"
+        },
+        "tenantId": {
+          "type": "string",
+          "pattern": "^(?:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+          "title": "Tenant id",
+          "description": "Actual configured tenant UUID; it must match the installation and current service credentials.",
+          "default": ""
+        },
+        "credentialsSecret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "title": "Credentials secret",
+          "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+          "default": "olo-runtime"
+        },
+        "tlsSecret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "title": "Tls secret",
+          "description": "Existing TLS identity Secret in this namespace. Its certificate must cover the configured HTTPS service origin.",
+          "default": "olo-runtime-tls"
+        },
+        "controlClientNames": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": "Control client names"
+        },
+        "graphPackagesClaim": {
+          "type": "string",
+          "title": "Graph packages claim",
+          "default": ""
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Requests"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Limits"
+            }
+          },
+          "title": "Resources"
+        },
+        "autoscaling": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "title": "Enabled",
+              "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+              "default": false
+            },
+            "minReplicas": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Min replicas",
+              "default": 2
+            },
+            "maxReplicas": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Max replicas",
+              "default": 8
+            },
+            "targetCPUUtilizationPercentage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "title": "Target c p u utilization percentage",
+              "default": 70
+            }
+          },
+          "required": [
+            "enabled",
+            "minReplicas",
+            "maxReplicas",
+            "targetCPUUtilizationPercentage"
+          ],
+          "title": "Autoscaling"
+        },
+        "pdb": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "title": "Enabled",
+              "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+              "default": true
+            },
+            "minAvailable": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Min available",
+              "default": 1
+            }
+          },
+          "required": [
+            "enabled",
+            "minAvailable"
+          ],
+          "title": "Pdb"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Node selector",
+          "description": "Kubernetes node labels for scheduling. Use a suitable Linux node pool; no provider API or node provisioning is performed."
+        },
+        "tolerations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "title": "Tolerations",
+          "description": "Standard Kubernetes tolerations for the selected node pool."
+        },
+        "affinity": {
+          "type": "object",
+          "title": "Affinity",
+          "description": "Standard Kubernetes pod/node affinity rules for the target topology."
+        }
+      },
+      "required": [
+        "enabled",
+        "replicaCount",
+        "image",
+        "controlOrigin",
+        "gatewayOrigin",
+        "tenantId",
+        "credentialsSecret",
+        "tlsSecret",
+        "controlClientNames",
+        "graphPackagesClaim",
+        "resources",
+        "autoscaling",
+        "pdb",
+        "nodeSelector",
+        "tolerations",
+        "affinity"
+      ],
+      "title": "Runtime"
+    },
+    "listener": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": true
+        },
+        "credentialsSecret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "title": "Credentials secret",
+          "description": "Existing Kubernetes Secret name in this release namespace. Enter a reference, never credential bytes; required keys are documented in README.md.",
+          "default": "olo-trigger-listener"
+        },
+        "maximumSubscriptions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "title": "Maximum subscriptions",
+          "default": 64
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Requests"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Limits"
+            }
+          },
+          "title": "Resources"
+        }
+      },
+      "required": [
+        "enabled",
+        "credentialsSecret",
+        "maximumSubscriptions",
+        "resources"
+      ],
+      "title": "Listener"
+    },
+    "devices": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": false
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "title": "Replica count",
+          "description": "Desired replicas. Every device ordinal retains its own volume, key and enrollment; scaling never clones a registered device identity.",
+          "default": 2
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "tag",
+            "digest",
+            "pullPolicy"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-z0-9][a-z0-9./-]*$",
+              "title": "Repository",
+              "default": "olo-toolgate-device"
+            },
+            "tag": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_.-]*$",
+              "title": "Tag",
+              "description": "Optional image version tag. Empty uses this chart release appVersion.",
+              "default": ""
+            },
+            "digest": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^$|^sha256:[a-f0-9]{64}$",
+              "title": "Digest",
+              "description": "Optional immutable sha256 image digest; when supplied it takes precedence over the tag.",
+              "default": ""
+            },
+            "pullPolicy": {
+              "type": "string",
+              "maxLength": 2048,
+              "enum": [
+                "IfNotPresent",
+                "Always",
+                "Never"
+              ],
+              "title": "Pull policy",
+              "default": "IfNotPresent"
+            }
+          },
+          "title": "Image"
+        },
+        "gatewayUrls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^https://[^/@?# ]+(?::[0-9]+)?$"
+          },
+          "title": "Gateway urls",
+          "description": "Verified HTTPS discovery/enrollment origins for the existing Control installation; no credentials or URL paths."
+        },
+        "caSecret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "title": "Ca secret",
+          "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+          "default": "olo-device-ca"
+        },
+        "executionSecret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "title": "Execution secret",
+          "description": "Existing Secret containing execution.json with current execution settings and public release/organization deployment trust.",
+          "default": "olo-device-execution"
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$",
+              "title": "Size",
+              "default": "20Gi"
+            },
+            "storageClassName": {
+              "type": "string",
+              "title": "Storage class name",
+              "description": "Existing StorageClass. Empty selects the cluster default; no cloud-specific storage driver is installed.",
+              "default": ""
+            }
+          },
+          "required": [
+            "size",
+            "storageClassName"
+          ],
+          "title": "Storage"
+        },
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image": {
+              "type": "string",
+              "title": "Image",
+              "default": "docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "requests": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "title": "Cpu",
+                      "default": "250m"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "title": "Memory",
+                      "default": "256Mi"
+                    }
+                  },
+                  "required": [
+                    "cpu",
+                    "memory"
+                  ],
+                  "title": "Requests"
+                },
+                "limits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": "string",
+                      "title": "Cpu",
+                      "default": "2"
+                    },
+                    "memory": {
+                      "type": "string",
+                      "title": "Memory",
+                      "default": "2Gi"
+                    }
+                  },
+                  "required": [
+                    "cpu",
+                    "memory"
+                  ],
+                  "title": "Limits"
+                }
+              },
+              "required": [
+                "requests",
+                "limits"
+              ],
+              "title": "Resources"
+            }
+          },
+          "required": [
+            "image",
+            "resources"
+          ],
+          "title": "Engine"
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Requests"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "title": "Limits"
+            }
+          },
+          "title": "Resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Node selector",
+          "description": "Kubernetes node labels for scheduling. Use a suitable Linux node pool; no provider API or node provisioning is performed."
+        },
+        "tolerations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "title": "Tolerations",
+          "description": "Standard Kubernetes tolerations for the selected node pool."
+        },
+        "affinity": {
+          "type": "object",
+          "title": "Affinity",
+          "description": "Standard Kubernetes pod/node affinity rules for the target topology."
+        },
+        "networkPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "title": "Enabled",
+              "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+              "default": true
+            },
+            "controlTo": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Control to"
+            },
+            "gatewayTo": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Gateway to"
+            },
+            "registryTo": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Registry to"
+            },
+            "artifactTo": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Artifact to"
+            },
+            "dnsTo": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object"
+              },
+              "title": "Dns to"
+            }
+          },
+          "required": [
+            "enabled",
+            "controlTo",
+            "gatewayTo",
+            "registryTo",
+            "artifactTo",
+            "dnsTo"
+          ],
+          "title": "Network policy",
+          "description": "Explicit ingress/egress peers; enforcement requires a NetworkPolicy-capable cluster plugin. Empty peers do not allow external traffic."
+        },
+        "global": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "imageRegistry",
+            "imagePullSecrets"
+          ],
+          "properties": {
+            "imageRegistry": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9./:-]*$",
+              "maxLength": 256,
+              "title": "Image registry"
+            },
+            "imagePullSecrets": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                    "maxLength": 253
+                  }
+                }
+              },
+              "title": "Image pull secrets",
+              "description": "Existing Kubernetes registry credential Secret references for pulling pod images; these do not grant device tool execution."
+            }
+          },
+          "title": "Global"
+        }
+      },
+      "required": [
+        "enabled",
+        "replicaCount",
+        "image",
+        "gatewayUrls",
+        "caSecret",
+        "executionSecret",
+        "storage",
+        "engine",
+        "resources",
+        "nodeSelector",
+        "tolerations",
+        "affinity",
+        "networkPolicy"
+      ],
+      "title": "Devices"
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": true
+        },
+        "controlTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Control to"
+        },
+        "gatewayTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Gateway to"
+        },
+        "registryTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Registry to"
+        },
+        "artifactTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Artifact to"
+        },
+        "dnsTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Dns to"
+        }
+      },
+      "required": [
+        "enabled",
+        "controlTo",
+        "gatewayTo",
+        "registryTo",
+        "artifactTo",
+        "dnsTo"
+      ],
+      "title": "Network policy",
+      "description": "Explicit ingress/egress peers; enforcement requires a NetworkPolicy-capable cluster plugin. Empty peers do not allow external traffic."
+    },
+    "controlService": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "annotations",
+        "loadBalancerClass",
+        "externalTrafficPolicy",
+        "sourceRanges"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": false
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Annotations"
+        },
+        "loadBalancerClass": {
+          "type": "string",
+          "title": "Load balancer class",
+          "default": ""
+        },
+        "externalTrafficPolicy": {
+          "type": "string",
+          "enum": [
+            "Cluster",
+            "Local"
+          ],
+          "title": "External traffic policy",
+          "default": "Cluster"
+        },
+        "sourceRanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "Source ranges"
+        }
+      },
+      "title": "Control service"
+    }
+  },
+  "required": [
+    "global",
+    "core",
+    "runtime",
+    "listener",
+    "devices",
+    "networkPolicy",
+    "controlService"
+  ],
+  "$schema": "https://json-schema.org/draft-07/schema#"
+}

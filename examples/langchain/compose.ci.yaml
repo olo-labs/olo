@@ -1,0 +1,7 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+# Verification consumes the image loaded from the checked same-run archive.
+services:
+  agent:
+    build: !reset null
+    pull_policy: never

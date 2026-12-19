@@ -1,0 +1,17 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "markdown-headings"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["toolgate-sdk==1.0.0-dev.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.toolgate]
+descriptor_generation = 1
+packages = ["examples_community_markdown_headings"]

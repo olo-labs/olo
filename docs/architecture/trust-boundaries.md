@@ -1,52 +1,66 @@
-# Trust Boundaries
+# Trust boundaries
 
-Managed tool execution uses a trusted registered device, current owner/device enablement, installed-client connection approval, and the existing agent/tool/action/resource filters before every protected effect. Registration, green availability or deployment never grants execution. Device identity comes from a verified TLS peer or composition-owned credential, never an asserted header or tool argument.
+Public Helm chart release signatures establish artifact provenance, not runtime
+grants. The protected production publisher binds each qualified chart archive
+to its public OCI manifest digest and uses GitHub Actions OIDC with Cosign.
+Consumer verification pins the exact release workflow/ref, publisher commit,
+issuer, source commit and chart digest. Version tags become visible only after
+all three chart signatures verify anonymously; release finalization repeats the
+checks. Registry errors or missing/incorrect signatures fail publication.
+The publisher identity is separate from Control's effect authority and tenant
+package signing. See [chart distribution and trust](../deployment/helm-catalogs.md#repository-badges-and-publisher-status)
+and [the review](https://github.com/olo-labs/olo/issues/630).
 
-See [Device registry and tool-call controls](../control-plane/device-registry.md).
+## Current authority
 
-## Marketplace Trust
+Control evaluates current group grants, policy obligations, identities and resource
+constraints. It issues short-lived permits; Gateway holds no effect-signing key
+and cannot fall back to offline ALLOW. A permit requires online single-use
+consumption and the applicable current checks at the executor.
 
-Marketplace signature means:
+## Device and package trust
 
-> This exact package/version is an immutable Marketplace release.
+Device identity comes from a verified TLS peer or composition-owned credential,
+never a caller-supplied header or tool argument. Owner/device enablement and
+installed-client connection approval remain required independently of tool grants.
 
-It does **not** mean:
+A signed organization assignment identifies an approved package and target.
+It does not authorize every tool invocation. Uploaded code stays outside Control;
+builder tests execute only on an explicitly designated enrolled endpoint with
+a bounded signed lease. See [tool authoring](../client/tool-builder.md).
 
-> This organization should deploy it.
+## Execution isolation
 
-## Organization Trust
+Managed endpoint OCI runtimes enforce the limits described in
+[local runtimes](../client/local-runtimes.md). Configured
+[Python OCI Tool Host pools](../operations/rootless-tool-host.md) have qualified
+rootless worker isolation. Native Java/Python execution has permit checks,
+a clean environment and a broker but remains uncontained. Broker OS/network
+identity separation is outstanding. Do not infer confinement from a route
+declaration, language or successful development-stack test alone.
+See [Tool Host limitations](../../apps/tool-host/README.md#not-yet).
 
-Organization deployment signature means:
+## Administrative authority
 
-> This package/version is assigned to this managed client.
+Scoped management uses independent review. Super Admin has an audited
+[review exception and tenant-wide human entitlement](../security/user-roles.md)
+resolved by Control from live directory membership. It cannot override another
+tenant's boundary, independent service/effect authority or retired identity.
 
-It does **not** mean:
+## Planned distribution boundary
 
-> Every runtime action is allowed.
+Marketplace signing is planned provenance for immutable community releases.
+It will remain separate from organization deployment signing and runtime
+authorization. See [Marketplace scope](../marketplace/README.md).
 
-## Runtime Trust
 
-Gateway permit means:
+## Zero Trust Execution threat boundary
 
-> This exact user/agent/device/tool/resource/request is authorized now.
-
-## Boundary Chain
-
-```text
-Marketplace release trust
-        +
-Organization deployment trust
-        +
-Runtime Gateway authorization
-        =
-Managed execution
-```
-
-Uploaded code is always untrusted until isolated and validated.
-
-Module 10 authoring never executes uploaded code in Control. Only an explicitly
-designated enrolled endpoint receives an organization-signed, expiring mTLS test
-lease. Tests are confined compute probes and cannot assign a tool or grant a
-runtime permit. Sealed package releases still require an independent release
-authority and signed fleet assignment. Inline invocation approval scopes include
-the full runtime/tool registration digest, so a source update changes the scope.
+Adopt the [A1–A9 matrix and C1–C8 requirements](../security/zero-trust-boundaries.md)
+with the [live qualification scope](../security/zero-trust-boundaries.md).
+Control/identity roots/kernel/runtime are trusted. Gateway is not an authority;
+its documented OLO identity-context residual still matters. A compromised
+supervisor can ignore leases and keep unfenced credentials. Qualified fenced OLO
+writes order authorization at target consumption; revocation after consumption
+does not undo the effect. Generalized per-effect authorization, exact consent,
+tamper-evident anchors and production revocation SLOs remain outstanding.

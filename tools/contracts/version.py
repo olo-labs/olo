@@ -14,6 +14,17 @@ PRERELEASE = r'(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 SEMVER = re.compile(rf'{NUMERIC}\.{NUMERIC}\.{NUMERIC}(?:-{PRERELEASE}(?:\.{PRERELEASE})*)?')
 
 
+def release_notes(root=None):
+    """Render current notes at release time without modifying tracked snapshots."""
+    root = ROOT if root is None else root
+    product = (root/'VERSION').read_text(encoding='utf-8').strip()
+    contracts = (root/'packages/contracts/VERSION').read_text(encoding='utf-8').strip()
+    return ("<!-- GENERATED FILE: tools/contracts/version.py; do not edit -->\n"
+        + f"# OLO ToolGate {product} release notes\n\nContracts version: `{contracts}`.\n\n"
+        + "License: Apache-2.0. See LICENSE and bundled third-party notices/SBOMs.\n\n"
+        + (root/'CHANGELOG.md').read_text(encoding='utf-8'))
+
+
 def expected():
     contracts = (ROOT/'packages/contracts/VERSION').read_text(encoding='utf-8').strip()
     product = (ROOT/'VERSION').read_text(encoding='utf-8').strip()
@@ -37,22 +48,50 @@ def expected():
         if path == 'apps/admin-ui/package.json':
             content['dependencies']['@olo-labs/toolgate-contracts'] = contracts
         outputs[p] = json.dumps(content, indent=2) + '\n'
+    for collection in ('core-mcp', 'examples'):
+        for example in (ROOT/collection).glob('*/toolgate.json'):
+            content = json.loads(example.read_text(encoding='utf-8'))
+            if 'sdkVersion' in content:
+                content['sdkVersion'] = product
+                outputs[example] = json.dumps(content, indent=2) + '\n'
     chart = ROOT/'deploy/helm/olo-toolgate/Chart.yaml'
     outputs[chart] = re.sub(r'^version: .*', f'version: {product}', chart.read_text(encoding='utf-8'), flags=re.M)
     outputs[chart] = re.sub(r'^appVersion: .*', f'appVersion: "{product}"', outputs[chart], flags=re.M)
-    gateway_api = ROOT/'packages/contracts/openapi/gateway-v1.yaml'
-    if gateway_api.exists():
-        outputs[gateway_api] = re.sub(r'^  version: .*', f'  version: {product}', gateway_api.read_text(encoding='utf-8'), flags=re.M)
-    control_api = ROOT/'packages/contracts/openapi/control-v1.yaml'
-    if control_api.exists():
-        outputs[control_api] = re.sub(r'^  version: .*', f'  version: {product}', control_api.read_text(encoding='utf-8'), flags=re.M)
-    quickstart_api = ROOT/'packages/contracts/openapi/quickstart-v1.yaml'
-    if quickstart_api.exists():
-        outputs[quickstart_api] = re.sub(r'^  version: .*', f'  version: {product}', quickstart_api.read_text(encoding='utf-8'), flags=re.M)
-    outputs[ROOT/"RELEASE-NOTES.md"] = ("<!-- GENERATED FILE: tools/contracts/version.py; do not edit -->\n"
-        + f"# OLO ToolGate {product} release notes\n\nContracts version: `{contracts}`.\n\n"
-        + "License: Apache-2.0. See LICENSE and bundled third-party notices/SBOMs.\n\n"
-        + (ROOT/"CHANGELOG.md").read_text(encoding="utf-8"))
+    outputs[chart] = re.sub(r'^(  artifacthub\.io/prerelease: ).*',
+                            lambda m: m[1]+'"'+str('-' in product).lower()+'"', outputs[chart], flags=re.M)
+    outputs[chart] = re.sub(r'^(      image: ghcr\.io/olo-labs/olo-toolgate-(?:control|gateway):).*',
+                            lambda m: m[1]+product, outputs[chart], flags=re.M)
+    for name in ('olo', 'olo-device'):
+        target = ROOT/'deploy/helm'/name/'Chart.yaml'
+        text = target.read_text(encoding='utf-8')
+        text = re.sub(r'^version: .*', f'version: {product}', text, flags=re.M)
+        text = re.sub(r'^appVersion: .*', f'appVersion: "{product}"', text, flags=re.M)
+        text = re.sub(r'^  version: .*', f'  version: {product}', text, flags=re.M)
+        text = re.sub(r'^(  artifacthub\.io/prerelease: ).*', lambda m:m[1]+'"'+str('-' in product).lower()+'"', text, flags=re.M)
+        text = re.sub(r'^(      image: ghcr\.io/olo-labs/olo-toolgate-(?:control|gateway|langgraph-runtime|device):).*', lambda m:m[1]+product, text, flags=re.M)
+        outputs[target] = text
+    python_project = ROOT/'tool-sdk/python-sdk/pyproject.toml'
+    if python_project.is_file():
+        core, _, prerelease = product.partition('-')
+        match = re.fullmatch(r'(dev|alpha|beta|rc)(?:\.(\d+))?', prerelease)
+        suffix = {'dev': '.dev', 'alpha': 'a', 'beta': 'b', 'rc': 'rc'}
+        pep440 = core if not prerelease else core + (suffix[match[1]] + (match[2] or '0') if match else '.dev0+' + prerelease)
+        outputs[python_project] = re.sub(r'^version = "[^"]+"', f'version = "{pep440}"', python_project.read_text(encoding='utf-8'), flags=re.M)
+        runtime_project = ROOT/'apps/langgraph-runtime/pyproject.toml'
+        if runtime_project.is_file():
+            outputs[runtime_project] = re.sub(r'^version = "[^"]+"', f'version = "{pep440}"', runtime_project.read_text(encoding='utf-8'), flags=re.M)
+        for example in (ROOT/'core-mcp').glob('*/pyproject.toml'):
+            outputs[example] = re.sub(r'toolgate-sdk==[^"\s]+', 'toolgate-sdk==' + pep440,
+                                      example.read_text(encoding='utf-8'))
+        python_version = ROOT/'tool-sdk/python-sdk/src/toolgate/_version.py'
+        source = python_version.read_text(encoding='utf-8')
+        source = re.sub(r'^SDK_VERSION = .*', f'SDK_VERSION = "{product}"', source, flags=re.M)
+        outputs[python_version] = re.sub(r'^CONTRACTS_VERSION = .*', f'CONTRACTS_VERSION = "{contracts}"', source, flags=re.M)
+    # Every API document ships with the selected product, including the operator
+    # listener and trigger stream. Protocol/schema versions are separate fields.
+    for family in ('openapi', 'asyncapi'):
+        for api in sorted((ROOT/'packages/contracts'/family).rglob('*.yaml')):
+            outputs[api] = re.sub(r'^  version: .*', f'  version: {product}', api.read_text(encoding='utf-8'), flags=re.M)
     return outputs
 
 

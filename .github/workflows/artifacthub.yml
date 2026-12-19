@@ -1,0 +1,76 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+name: Publish Artifact Hub repository metadata
+'on':
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: Public OCI chart to associate with its Artifact Hub repository
+        type: choice
+        options: [olo, olo-toolgate, olo-device]
+        default: olo
+        required: true
+      repository_id:
+        description: Repository UUID issued by Artifact Hub
+        type: string
+        required: true
+      owner_name:
+        description: Public repository owner name
+        type: string
+        required: true
+      owner_email:
+        description: Public email matching the Artifact Hub owner account
+        type: string
+        required: true
+      chart_version:
+        description: Existing publicly pullable chart version
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: artifacthub-repository-metadata
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TOOLGATE_CI_ENABLED == 'true'
+    environment: production-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install checksum-verified Helm and ORAS
+        run: |
+          curl --fail --location --proto '=https' -o helm.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+          curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+          printf '%s  helm.tar.gz\n' "$(cut -d ' ' -f 1 helm.sha256)" | sha256sum --check
+          tar -xzf helm.tar.gz
+          sudo install linux-amd64/helm /usr/local/bin/helm
+          curl --fail --location --proto '=https' -O https://github.com/oras-project/oras/releases/download/v1.2.2/oras_1.2.2_linux_amd64.tar.gz
+          curl --fail --location --proto '=https' -O https://github.com/oras-project/oras/releases/download/v1.2.2/oras_1.2.2_checksums.txt
+          awk '$2 == "oras_1.2.2_linux_amd64.tar.gz" {print}' oras_1.2.2_checksums.txt > oras.sha256
+          test -s oras.sha256
+          sha256sum --check oras.sha256
+          mkdir oras-bin
+          tar -xzf oras_1.2.2_linux_amd64.tar.gz -C oras-bin
+          sudo install oras-bin/oras /usr/local/bin/oras
+      - name: Verify public chart access and publish ownership metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY_ID: ${{ inputs.repository_id }}
+          OWNER_NAME: ${{ inputs.owner_name }}
+          OWNER_EMAIL: ${{ inputs.owner_email }}
+          CHART_VERSION: ${{ inputs.chart_version }}
+          CHART_NAME: ${{ inputs.chart }}
+        run: >-
+          python tools/release/artifacthub.py --repository-id "$REPOSITORY_ID"
+          --owner-name "$OWNER_NAME" --owner-email "$OWNER_EMAIL" --version "$CHART_VERSION"
+          --chart "$CHART_NAME"

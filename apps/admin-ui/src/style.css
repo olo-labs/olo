@@ -93,6 +93,10 @@ small,.hint {
   font-weight:700;
   color:var(--muted);
   margin:0}
+.tagline {
+  font-weight:600;
+  color:var(--accent);
+  margin:6px 0 14px}
 .intro {
   color:var(--muted);
   max-width:720px}
@@ -327,6 +331,11 @@ summary {
   cursor:pointer;
   color:var(--muted);
   font-size:13px}
+.workflow-profile-editor { overflow-wrap:anywhere; }
+.workflow-profile-editor fieldset { min-width:0; display:grid; gap:12px; margin-block:12px; }
+.workflow-profile-editor label { display:grid; gap:6px; min-width:0; }
+.workflow-profile-editor input:not([type=checkbox]), .workflow-profile-editor textarea, .workflow-profile-editor select { width:100%; min-width:0; box-sizing:border-box; }
+.workflow-profile-editor label.checkbox { display:flex; }
 .user-form {
   display:grid;
   gap:8px;
@@ -727,3 +736,19 @@ body:has(.editor-dialog[open]) .app-frame .workspace { overflow:hidden; }
 .pre-wrap { white-space:pre-wrap; }
 .screenshot { max-width:100%; height:auto; border:1px solid var(--border); margin:8px 0; }
 button.link { background:none; border:0; padding:0; color:var(--accent); text-decoration:underline; cursor:pointer; }
+
+/* Test a tool: bounded, scrollable run timeline. */
+.run-timeline{max-height:22rem;overflow:auto;padding-left:1.5rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.run-timeline time{opacity:.7}
+
+.bot-run-progress { display:grid; gap:10px; padding-inline-start:24px; overflow-wrap:anywhere; }
+.bot-run-progress time,.bot-run-progress small { color:var(--muted); }
+.bot-run-result { white-space:pre-wrap; overflow-wrap:anywhere; max-height:50vh; overflow:auto; }
+
+.bot-issues {position:sticky;top:12px;z-index:3;max-height:260px;overflow:auto;border-color:var(--danger)}
+.bot-issues h2,.bot-issues li,.bot-issues li::marker {color:var(--danger)}
+.bot-issues ul {margin:0;padding-left:24px}
+.bot-issues li+li {margin-top:8px}
+.bot-issues .notice {margin:0;padding:0;border:0}
+
+.nav-section-label { color:var(--muted); font-size:.75rem; font-weight:600; margin:18px 12px 6px; }

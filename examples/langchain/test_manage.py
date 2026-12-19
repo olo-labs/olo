@@ -5,6 +5,7 @@ import contextlib
 from copy import deepcopy
 import io
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -14,15 +15,37 @@ from unittest.mock import patch
 import manage
 
 
+class CredentialCustodyTests(unittest.TestCase):
+    def test_bootstrap_saves_and_reuses_credentials_in_identity_folder(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state=Path(temporary)
+            config=manage.Configuration.__new__(manage.Configuration)
+            config.bootstrap=True
+            with patch.object(manage,'STATE',state), patch.object(manage,'docker',return_value='initial'), \
+                    patch.object(manage.shared.Configuration,'login') as login:
+                config.login('admin','admin','')
+                folder=state/'credentials/admin'
+                self.assertEqual('admin', (folder/'username.txt').read_text().strip())
+                password=(folder/'password.txt').read_text().strip()
+                self.assertTrue(password)
+                self.assertNotEqual('initial',password)
+                login.assert_called_once_with('admin','admin','initial',password)
+            with patch.object(manage,'STATE',state), patch.object(manage,'docker',return_value=''), \
+                    patch.object(manage.shared.Configuration,'login') as login:
+                config.login('admin','admin','')
+                login.assert_called_once_with('admin','admin',password,None)
+                (folder/'username.txt').write_text('reviewer-1')
+                with self.assertRaisesRegex(ValueError,'identity does not match'):
+                    config.login('admin','admin','')
+
+
 LINUX = 'device-' + 'a' * 32
 WINDOWS = 'device-' + 'b' * 32
 NOW = 1_800_000_000_000
 
 
 def registration(device, platform):
-    return dict(deviceId=device, platform=platform, gateway=manage.gateway_url(),
-                profiles=[dict(tool=dict(id=name, enabled=True), extractor=dict(enabled=True))
-                          for name in sorted(manage.TOOLS)])
+    return dict(deviceId=device, platform=platform, gateway=manage.gateway_url())
 
 
 def endpoint(device):
@@ -140,16 +163,11 @@ class DeviceSelectionTests(unittest.TestCase):
             events.append('checked-in')
             self.config.rows[0]['endpointDevice']['lastSeenUnixMs'] = NOW
 
-        def profiles(*args):
-            self.assertEqual(events, ['approved', 'checked-in'])
-            return json.dumps(self.records[0]['profiles'])
-
         with tempfile.TemporaryDirectory() as temporary, patch.object(manage, 'STATE', Path(temporary)), \
                 patch.object(self.config, 'api', side_effect=api), \
                 patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='PENDING', userCode='test-code', keyFingerprint='test-fingerprint')), \
-                patch.object(manage, 'docker', side_effect=profiles), \
                 patch.object(manage.time, 'sleep', side_effect=check_in):
-            records = manage.register_devices(self.config, SimpleNamespace(approve_linux_device=True, profiles=None, device_id=None, target='linux'))
+            records = manage.register_devices(self.config, SimpleNamespace(approve_linux_device=True, device_id=None, target='linux'))
         self.assertEqual(manage.select_device(self.config, records, 'linux')['deviceId'], LINUX)
         self.assertEqual(self.config.allocations, [('devices', LINUX, sorted(['existing-team-device-group', manage.DEVICE_GROUP]))])
 
@@ -173,71 +191,29 @@ class DeviceSelectionTests(unittest.TestCase):
                 patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='PENDING', userCode='test-code', keyFingerprint='test-fingerprint')), \
                 patch.object(manage, 'docker') as docker, patch.object(manage.time, 'monotonic', side_effect=[0, 91]):
             with self.assertRaisesRegex(ValueError, 'Approve and enable'):
-                manage.register_devices(self.config, SimpleNamespace(approve_linux_device=True, profiles=None, device_id=None, target='linux'))
+                manage.register_devices(self.config, SimpleNamespace(approve_linux_device=True, device_id=None, target='linux'))
         docker.assert_not_called()
         self.assertEqual(self.config.allocations, [])
 
-    def test_register_both_devices_preserving_existing_groups(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            state = Path(temporary)
-            (state / 'devices').mkdir()
-            (state / 'devices' / (WINDOWS + '.json')).write_text(json.dumps(self.records[1]))
-            args = SimpleNamespace(profiles=None, device_id=None, target='any', approve_linux_device=True)
+    def test_register_selected_windows_device_preserves_existing_groups(self):
+        args = SimpleNamespace(device_id=WINDOWS, target='windows', approve_linux_device=False)
+        with patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='ACTIVE')):
+            records = manage.register_devices(self.config, args)
+        self.assertEqual({record['deviceId'] for record in records}, {LINUX, WINDOWS})
+        self.assertEqual(self.config.allocations, [
+            ('devices', device, sorted(['existing-team-device-group', manage.DEVICE_GROUP]))
+            for device in (LINUX, WINDOWS)])
 
-            def private_file(path, value):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(value)
+    def test_an_external_device_cannot_be_treated_as_linux(self):
+        args = SimpleNamespace(device_id=WINDOWS, target='linux', approve_linux_device=False)
+        with patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='ACTIVE')):
+            with self.assertRaisesRegex(ValueError, 'external device requires'):
+                manage.register_devices(self.config, args)
 
-            with patch.object(manage, 'STATE', state), \
-                    patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='ACTIVE')), \
-                    patch.object(manage, 'docker', return_value=json.dumps(self.records[0]['profiles'])), \
-                    patch.object(manage.shared, 'private_file', side_effect=private_file):
-                records = manage.register_devices(self.config, args)
-            self.assertEqual({record['deviceId'] for record in records}, {LINUX, WINDOWS})
-            self.assertEqual(self.config.allocations, [
-                ('devices', device, sorted(['existing-team-device-group', manage.DEVICE_GROUP]))
-                for device in (LINUX, WINDOWS)])
-
-    def test_foreign_gateway_registration_is_not_allocated(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            state = Path(temporary)
-            (state / 'devices').mkdir()
-            foreign = deepcopy(self.records[1])
-            foreign['gateway'] = 'https://localhost:18450'
-            (state / 'devices' / (WINDOWS + '.json')).write_text(json.dumps(foreign))
-            args = SimpleNamespace(profiles=None, device_id=None, target='any', approve_linux_device=False)
-            with patch.object(manage, 'STATE', state), \
-                    patch.object(manage, 'linux_status', return_value=dict(deviceId=LINUX, state='ACTIVE')), \
-                    patch.object(manage, 'docker', return_value=json.dumps(self.records[0]['profiles'])), \
-                    patch.object(manage.shared, 'private_file', side_effect=lambda path, value: path.write_text(value)):
-                records = manage.register_devices(self.config, args)
-            self.assertEqual([record['deviceId'] for record in records], [LINUX])
-            self.assertEqual([row[1] for row in self.config.allocations], [LINUX])
-
-
-def extractor(version='0.10.0-dev', revision=1):
-    return dict(id='extract-hotfolder', enabled=True, revision=revision, version=version, fields=[])
-
-
-class ExtractorConflictTests(unittest.TestCase):
-    def selection(self, version='0.10.0-dev'):
-        return dict(deviceId=WINDOWS, platform='windows',
-                    profiles=[dict(tool=dict(id='hotfolder.list'), extractor=extractor(version))])
-
-    def test_missing_or_identical_extractor_is_accepted(self):
-        for stored in ([], [extractor()]):
-            with self.subTest(stored=stored):
-                manage.check_extractors(SimpleNamespace(all=lambda collection: stored), self.selection())
-
-    def test_different_client_version_stops_before_replacing_shared_extractor(self):
-        config = SimpleNamespace(all=lambda collection: [extractor('0.9.0')])
-        with self.assertRaisesRegex(ValueError, 'version 0.10.0-dev, but this Gateway has version 0.9.0'):
-            manage.check_extractors(config, self.selection())
-
-    def test_edited_extractor_can_never_match_and_requires_reset(self):
-        config = SimpleNamespace(all=lambda collection: [extractor(revision=2)])
-        with self.assertRaisesRegex(ValueError, 'revision 2.*docker compose down -v'):
-            manage.check_extractors(config, self.selection())
+    def test_foreign_gateway_registration_is_not_selected(self):
+        self.records[1]['gateway'] = 'https://localhost:18450'
+        with self.assertRaisesRegex(ValueError, 'No available'):
+            manage.select_device(self.config, self.records, 'windows')
 
 
 class DeploymentMetadataTests(unittest.TestCase):
@@ -246,16 +222,16 @@ class DeploymentMetadataTests(unittest.TestCase):
                     Config=dict(Hostname=service,Labels={'com.docker.compose.service':service},Env=['SECRET=must-not-export']),
                     NetworkSettings=dict(Networks={'toolgate-langchain_default':dict(NetworkID='c'*64,IPAddress=ip,GlobalIPv6Address='')}))
 
-    def test_four_execution_identities_share_two_containers_and_one_actual_network(self):
-        containers=[self.container('quickstart','a'*64,'172.18.0.2'),self.container('linux-device','b'*64,'172.18.0.3')]
-        identities=dict(QUICKSTART_CLIENT='native-device',TOOL_HOST_DIRECT='tool-host-local',TOOL_HOST_PULL='tool-host-remote')
-        replies=[SimpleNamespace(stdout='a'*64+'\n'+'b'*64+'\n'),SimpleNamespace(stdout=json.dumps(containers))]
+    def test_current_execution_identities_share_two_containers_and_registry_network(self):
+        containers=[self.container('quickstart','a'*64,'172.18.0.2'),self.container('linux-device','b'*64,'172.18.0.3'),self.container('registry','c'*64,'172.18.0.2')]
+        identities=dict(TOOL_HOST_DIRECT='tool-host-local',TOOL_HOST_PULL='tool-host-remote')
+        replies=[SimpleNamespace(stdout='a'*64+'\n'+'b'*64+'\n'+'c'*64+'\n'),SimpleNamespace(stdout=json.dumps(containers))]
         with patch.object(manage.subprocess,'run',side_effect=replies), \
                 patch.object(manage,'docker',side_effect=[json.dumps(identities),'']) as docker, \
-                patch.object(manage,'linux_status',return_value=dict(deviceId=LINUX)),contextlib.redirect_stdout(io.StringIO()):
+                patch.object(manage,'linux_status',return_value=dict(deviceId=LINUX,state='ACTIVE',updatedAtUnixMs=NOW)),contextlib.redirect_stdout(io.StringIO()):
             document=manage.sync_deployment_metadata()
         rows=document['devices']
-        self.assertEqual(set(rows),{'native-device','tool-host-local','tool-host-remote',LINUX})
+        self.assertEqual(set(rows),{'tool-host-local','tool-host-remote',LINUX})
         self.assertEqual({row['containerId'] for row in rows.values()},{'a'*64,'b'*64})
         self.assertEqual({row['networkId'] for row in rows.values()},{'c'*64})
         self.assertEqual(rows['tool-host-local']['executionKind'],'TOOL_HOST_DIRECT')
@@ -264,13 +240,143 @@ class DeploymentMetadataTests(unittest.TestCase):
         self.assertNotIn('SECRET',json.dumps(document))
         self.assertEqual(json.loads(docker.call_args.args[2]),document)
 
+    def test_verified_identity_is_not_reread_from_a_transient_status_file(self):
+        containers=[self.container('quickstart','a'*64,'172.18.0.2'),self.container('linux-device','b'*64,'172.18.0.3'),self.container('registry','c'*64,'172.18.0.2')]
+        replies=[SimpleNamespace(stdout='a'*64+'\n'+'b'*64+'\n'+'c'*64),SimpleNamespace(stdout=json.dumps(containers))]
+        local=dict(deviceId=LINUX,state='ACTIVE',updatedAtUnixMs=NOW)
+        with patch.object(manage.subprocess,'run',side_effect=replies), \
+                patch.object(manage,'docker',side_effect=['{}','']), \
+                patch.object(manage,'linux_status',side_effect=AssertionError('Do not reopen the status file')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertIn(LINUX,manage.sync_deployment_metadata(local)['devices'])
+
     def test_missing_shared_network_stops_before_export(self):
-        containers=[self.container('quickstart','a'*64,'172.18.0.2'),self.container('linux-device','b'*64,'172.18.0.3')]
+        containers=[self.container('quickstart','a'*64,'172.18.0.2'),self.container('linux-device','b'*64,'172.18.0.3'),self.container('registry','c'*64,'172.18.0.2')]
         containers[1]['NetworkSettings']['Networks']={}
-        with patch.object(manage.subprocess,'run',side_effect=[SimpleNamespace(stdout='a'*64+'\n'+'b'*64),SimpleNamespace(stdout=json.dumps(containers))]), \
+        with patch.object(manage.subprocess,'run',side_effect=[SimpleNamespace(stdout='a'*64+'\n'+'b'*64+'\n'+'c'*64),SimpleNamespace(stdout=json.dumps(containers))]), \
                 patch.object(manage,'docker') as docker,self.assertRaisesRegex(ValueError,'shared deployment network'):
             manage.sync_deployment_metadata()
         docker.assert_not_called()
+
+
+class PackageRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        temporary=tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root=patch.object(manage,'ROOT',Path(temporary.name))
+        root.start();self.addCleanup(root.stop)
+
+    def test_fresh_heartbeat_is_not_enough_until_expected_runtime_is_ready(self):
+        release={'packageId':'examples.hotfolder','version':'0.1.0'}
+        package={**release,'state':'READY'}
+        states=[dict(lastSeenUnixMs=99,report={'packages':[package]}),
+                dict(lastSeenUnixMs=100,report={'packages':[]}),
+                dict(lastSeenUnixMs=101,report={'packages':[package]})]
+        config=SimpleNamespace(api=unittest.mock.Mock(side_effect=states))
+        with patch.object(manage.time,'sleep'):
+            manage.wait_package_executor(config,release,LINUX,100)
+        self.assertEqual(config.api.call_count,3)
+
+    def test_restart_finishes_before_the_heartbeat_cutoff_is_taken(self):
+        now=[100.0]
+        def restart(*args,**kwargs):
+            now[0]=200.0
+            return SimpleNamespace(returncode=0)
+        config=object();release=dict(packageId='examples.hotfolder',version='0.1.0')
+        local=dict(deviceId=LINUX,state='ACTIVE',updatedAtUnixMs=200001)
+        with patch.object(manage.subprocess,'run',side_effect=restart), \
+                patch.object(manage.time,'time',side_effect=lambda:now[0]), \
+                patch.object(manage,'wait_device') as wait, \
+                patch.object(manage,'wait_package_executor',return_value=local) as package:
+            self.assertEqual(local,manage.recover_device(config,registration(LINUX,'linux'),release))
+        wait.assert_called_once_with(config,LINUX,seen_after=200000,timeout=360)
+        package.assert_called_once_with(config,release,LINUX,200000,local_device=True)
+
+    def test_old_heartbeat_and_missing_or_stale_local_status_cannot_pass_recovery(self):
+        release=dict(packageId='examples.hotfolder',version='0.1.0')
+        report=dict(packages=[dict(**release,state='READY')])
+        config=SimpleNamespace(api=unittest.mock.Mock(side_effect=[
+            dict(lastSeenUnixMs=99,report=report),dict(lastSeenUnixMs=100,report=report),
+            *[dict(lastSeenUnixMs=101,report=report)]*3]))
+        missing=manage.DockerCommandError('linux-device','read-device-status','status-not-published',1,True)
+        stale=dict(deviceId=LINUX,state='ACTIVE',updatedAtUnixMs=99)
+        fresh=dict(stale,updatedAtUnixMs=101)
+        with patch.object(manage,'linux_status',side_effect=[missing,stale,fresh]), \
+                patch.object(manage.time,'sleep') as sleep:
+            self.assertEqual(fresh,manage.wait_package_executor(config,release,LINUX,100,local_device=True))
+        self.assertEqual(config.api.call_count,5)
+        self.assertEqual(sleep.call_count,4)
+
+    def test_recovery_timeout_is_not_extended_for_missing_local_status(self):
+        release=dict(packageId='examples.hotfolder',version='0.1.0')
+        config=SimpleNamespace(api=lambda path:dict(lastSeenUnixMs=101,report=dict(packages=[dict(**release,state='READY')])))
+        missing=manage.DockerCommandError('linux-device','read-device-status','status-not-published',1,True)
+        with patch.object(manage,'linux_status',side_effect=missing), \
+                patch.object(manage.time,'monotonic',side_effect=[0,241]), \
+                self.assertRaisesRegex(ValueError,'did not recover'):
+            manage.wait_package_executor(config,release,LINUX,100,local_device=True)
+
+    def test_changed_identity_or_malformed_status_fails_immediately(self):
+        for status in (dict(deviceId=WINDOWS,state='ACTIVE',updatedAtUnixMs=NOW),[],None):
+            with self.subTest(status=status),patch.object(manage,'linux_status',return_value=status), \
+                    self.assertRaises(ValueError):
+                manage.ready_linux_status(LINUX,100)
+
+    def test_windows_recovery_does_not_restart_the_local_linux_device(self):
+        config=object();release={}
+        with patch.object(manage.subprocess,'run') as restart, \
+                patch.object(manage,'wait_device'),patch.object(manage,'wait_package_executor') as package:
+            manage.recover_device(config,registration(WINDOWS,'windows'),release)
+        restart.assert_not_called()
+        self.assertFalse(package.call_args.kwargs['local_device'])
+
+
+class CommandDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        temporary=tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root=Path(temporary.name)
+        root=patch.object(manage,'ROOT',self.root)
+        root.start();self.addCleanup(root.stop)
+
+    def test_only_a_missing_status_read_is_retryable(self):
+        reply=SimpleNamespace(returncode=1,stdout='',stderr='cat: /run/olo-toolgate/device-status.json: No such file or directory')
+        with patch.object(manage.subprocess,'run',return_value=reply) as run:
+            with self.assertRaises(manage.DockerCommandError) as status:
+                manage.linux_status()
+            self.assertTrue(status.exception.retryable)
+            with self.assertRaises(manage.DockerCommandError) as mutation:
+                manage.docker('linux-device',['python','-c','write configuration'])
+            self.assertFalse(mutation.exception.retryable)
+        self.assertEqual(run.call_count,2)
+
+    def test_failure_artifact_and_message_exclude_private_command_data(self):
+        secret='private-test-value'
+        reply=SimpleNamespace(returncode=7,stdout=secret,stderr='Permission denied '+secret)
+        with patch.object(manage.subprocess,'run',return_value=reply),self.assertRaises(manage.DockerCommandError) as error:
+            manage.docker('quickstart',['python','-c',secret],secret)
+        self.assertFalse(error.exception.retryable)
+        self.assertNotIn(secret,str(error.exception))
+        text=(self.root/'build/langchain/command-failures.jsonl').read_text()
+        self.assertNotIn(secret,text)
+        self.assertEqual(json.loads(text),dict(service='quickstart',operation='container-command',reason='permission-denied',exitCode=7))
+
+    def test_command_timeout_is_sanitized_and_not_replayed(self):
+        with patch.object(manage.subprocess,'run',side_effect=subprocess.TimeoutExpired('private-command',60)) as run, \
+                self.assertRaises(manage.DockerCommandError) as error:
+            manage.docker('linux-device',['cat','/run/olo-toolgate/device-status.json'])
+        self.assertNotIn('private-command',str(error.exception))
+        self.assertFalse(error.exception.retryable)
+        self.assertEqual(run.call_count,1)
+
+    def test_permission_failure_does_not_enter_the_readiness_retry_loop(self):
+        reply=SimpleNamespace(returncode=1,stdout='',stderr='Permission denied')
+        with patch.object(manage.subprocess,'run',return_value=reply) as run, \
+                patch.object(manage.time,'sleep') as sleep, \
+                self.assertRaisesRegex(manage.DockerCommandError,'permission-denied'):
+            manage.wait_linux_status()
+        run.assert_called_once()
+        sleep.assert_not_called()
 
 
 class DeploymentTrustTests(unittest.TestCase):
@@ -356,53 +462,12 @@ class DiscoveryTests(unittest.TestCase):
         self.verify([sorted(manage.TOOLS)[:1], sorted(manage.TOOLS)])
 
     def test_missing_tools_name_the_cause_and_windows_remedy(self):
-        with self.assertRaisesRegex(ValueError, 'client.read_log_entry.*prepare-windows.ps1'):
-            self.verify([sorted(manage.TOOLS - {'client.read_log_entry'})] * 2)
+        with self.assertRaisesRegex(ValueError, 'examples.hotfolder/write_text.*signed package rollout'):
+            self.verify([sorted(manage.TOOLS - {'examples.hotfolder/write_text'})] * 2)
 
     def test_linux_remedy_rebuilds_the_device(self):
-        with self.assertRaisesRegex(ValueError, 'without -SkipBuild'):
+        with self.assertRaisesRegex(ValueError, 'signed package rollout'):
             self.verify([[]] * 2, platform='linux')
-
-
-class LocalRegistrationTests(unittest.TestCase):
-    def refresh(self, records, installed, host='HOST-A'):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            for name, record in records.items():
-                (directory / name).write_text(json.dumps(record))
-            exe = directory / 'client.exe'
-            exe.write_text('')
-            result = SimpleNamespace(returncode=0, stdout=json.dumps(installed))
-            with patch.object(manage.os, 'name', 'nt'), patch.object(manage, 'LOCAL_CLIENT', exe), \
-                    patch.dict(manage.os.environ, {'COMPUTERNAME': host}), \
-                    patch.object(manage.subprocess, 'run', return_value=result), \
-                    patch.object(manage.shared, 'private_file', side_effect=lambda path, value: path.write_text(value)), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                manage.refresh_local_registration(directory)
-            return {name: json.loads((directory / name).read_text()) for name in records}
-
-    def profiles(self, digest):
-        return [dict(tool=dict(id=name, enabled=True, packageDigest=digest), extractor=dict(enabled=True))
-                for name in sorted(manage.TOOLS)]
-
-    def record(self, device, digest, **extra):
-        return dict(deviceId=device, platform='windows', gateway=manage.gateway_url(),
-                    profiles=self.profiles(digest), **extra)
-
-    def test_this_machines_registration_follows_the_installed_client(self):
-        refreshed = self.refresh({'device-a.json': self.record(WINDOWS, 'old', host='host-a')}, self.profiles('new'))
-        self.assertEqual(refreshed['device-a.json']['profiles'], self.profiles('new'))
-        self.assertEqual(refreshed['device-a.json']['host'], 'host-a')
-
-    def test_a_single_registration_without_host_is_treated_as_this_machine(self):
-        refreshed = self.refresh({'device-a.json': self.record(WINDOWS, 'old')}, self.profiles('new'))
-        self.assertEqual(refreshed['device-a.json']['profiles'], self.profiles('new'))
-
-    def test_other_machines_registrations_are_left_alone(self):
-        records = {'device-a.json': self.record(WINDOWS, 'old', host='host-b'),
-                   'device-b.json': self.record('device-' + 'c' * 32, 'old')}
-        refreshed = self.refresh(records, self.profiles('new'))
-        self.assertEqual(refreshed, records)
 
 
 class ExecutionSelectionTests(unittest.TestCase):
@@ -414,7 +479,7 @@ class ExecutionSelectionTests(unittest.TestCase):
             api=lambda path: dict(scope=dict(resources=[dict(kind='FILE', locator='', match='ANY')],
                                             conditions=dict(requireOnline=True))))
         profiles = [dict(tool=dict(id=tool, packageDigest='installed-client',
-                                  definition=dict(actions=[dict(name='read' if 'read' in tool else 'write')])) )
+                                  definition=dict(actions=[dict(name='invoke')])) )
                     for tool in sorted(manage.TOOLS)]
         binding, devices = manage.configure_execution(config, 'langchain-linux', 'agent', LINUX, profiles)
         self.assertEqual(stored['device-groups', devices]['deviceIds'], [LINUX])
@@ -425,7 +490,9 @@ class ExecutionSelectionTests(unittest.TestCase):
             grant = stored['grants', 'langchain-linux-'+purpose]
             self.assertEqual(grant['sourceId'], 'langchain-linux-agents')
             self.assertEqual(grant['scope']['deviceGroups'], dict(ids=[devices], all=False))
-            self.assertEqual(grant['scope']['toolGroups'], dict(ids=['ReadAndWriteToolGroup'], all=False))
+            self.assertEqual(grant['scope']['toolGroups'], dict(ids=[manage.TOOL_GROUP], all=False))
+            self.assertEqual(grant['scope']['actions'], ['invoke'])
+            self.assertEqual(grant['scope']['resources'], [dict(kind='CUSTOM',locator='tool://'+tool,match='EXACT') for tool in sorted(manage.TOOLS)])
         self.assertEqual(allocations, [('agents', 'agent', ['ReadAndWriteAgentGroup', 'langchain-linux-agents'])])
 
 

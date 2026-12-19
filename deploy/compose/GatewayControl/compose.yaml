@@ -4,6 +4,9 @@ name: toolgate-gateway-control
 x-runtime: &runtime
   platform: linux/amd64
   restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
@@ -16,12 +19,16 @@ services:
       - path: ./env/control.env
         format: raw
         required: true
+      - path: ./env/.env.cache
+        format: raw
+        required: false
     mem_limit: 768m
     cpus: 2
     stop_grace_period: 30s
     tmpfs: [/tmp:rw,noexec,nosuid,size=128m,uid=65532,gid=65532]
     volumes:
       - ./custody/control:/custody:ro
+      - builder-data:/data/builder
   gateway:
     <<: *runtime
     image: ${GATEWAY_IMAGE:-ololab/olo-toolgate-gateway:dev}
@@ -31,6 +38,7 @@ services:
     environment:
       TOOLGATE_GATEWAY_CONFIG: /config/gateway.json
       TOOLGATE_GATEWAY_CREDENTIALS: /config/credentials.json
+      TOOLGATE_WORKFLOW_MODEL_ORIGINS: ${TOOLGATE_WORKFLOW_MODEL_ORIGINS:-}
     volumes:
       - ./custody/gateway:/config:ro
   proxy:
@@ -50,3 +58,5 @@ services:
       retries: 30
 networks:
   backend:
+volumes:
+  builder-data:

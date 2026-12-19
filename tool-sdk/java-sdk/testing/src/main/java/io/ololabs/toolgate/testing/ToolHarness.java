@@ -13,10 +13,18 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,19 +73,47 @@ public final class ToolHarness implements AutoCloseable {
         this.exchanges = List.copyOf(b.exchanges);
         this.active = exchanges;
         try {
-            this.workingDirectory = Files.createTempDirectory("toolgate-harness");
+            this.workingDirectory = createWorkingDirectory();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         readIndex();
         TestExchanges answer = this::answer;
         this.runtime = StandaloneRuntime.startTest(loader, b.fixtures, answer, workingDirectory,
-                new PrintStream(diagnostics, true, StandardCharsets.UTF_8));
+                new PrintStream(diagnostics, true, StandardCharsets.UTF_8), b.files);
         this.core = new ProtocolCore(runtime);
+    }
+
+    /** Install owner-only permissions atomically, before any fixture or runtime state is written. */
+    static Path createWorkingDirectory() throws IOException {
+        var filesystem = FileSystems.getDefault();
+        if (filesystem.supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempDirectory("toolgate-harness",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        if (filesystem.supportedFileAttributeViews().contains("acl")) {
+            var owner = filesystem.getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty("user.name"));
+            var acl = List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build());
+            return Files.createTempDirectory("toolgate-harness", new FileAttribute<List<AclEntry>>() {
+                public String name() { return "acl:acl"; }
+                public List<AclEntry> value() { return acl; }
+            });
+        }
+        throw new IOException("The test working directory requires POSIX permissions or ACLs");
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * A harness for the POLL trigger with this local name or trigger id: the real trigger runtime over the stdio
+     * frames, against a fake supervisor (see {@link TriggerHarness}).
+     */
+    public static TriggerHarness.Builder trigger(String name) {
+        return TriggerHarness.builder(name);
     }
 
     /** Calls a tool by local name, tool id or MCP name, with arguments as a JSON string, a map or a JSON tree. */
@@ -319,8 +355,15 @@ public final class ToolHarness implements AutoCloseable {
         private ClassLoader loader = Thread.currentThread().getContextClassLoader();
         private final ObjectNode fixtures = RecordedExchange.JSON.createObjectNode();
         private final List<RecordedExchange> exchanges = new ArrayList<>();
+        private io.ololabs.toolgate.sdk.context.DeviceFiles files;
 
         private Builder() {}
+
+        /** The device files area tools declared with {@code @DeviceFileAccess} use, for example {@link io.ololabs.toolgate.runtime.InMemoryDeviceFiles}; an empty one when not set. */
+        public Builder deviceFiles(io.ololabs.toolgate.sdk.context.DeviceFiles files) {
+            this.files = files;
+            return this;
+        }
 
         /** Where the tools and their descriptors are; the thread's context class loader by default. */
         public Builder classLoader(ClassLoader loader) {

@@ -3,37 +3,41 @@
 //! Protected endpoint identity, enrollment and batched health reporting.
 pub mod activity;
 pub mod browser;
-pub mod builder;
-pub mod builtins;
 pub mod config;
 pub mod connections;
 pub mod contracts;
 pub mod deployment;
 pub mod diagnostics;
+pub mod discovery;
 pub mod execution;
-pub mod hotfolder;
+pub mod files;
 pub mod identity;
 pub mod install;
 pub mod ipc;
 mod json;
-pub mod local_tools;
+mod lease;
 
 pub mod authorization_profile;
 pub mod platform;
 pub mod power;
+mod rejection;
 mod remote;
+mod revocation;
 pub mod runtime;
 pub mod service;
 mod socket;
 pub mod storage;
 pub mod tool_gateway;
+pub mod trace;
 pub mod transport;
+pub mod triggers;
 
 /// Fixed, redacted failures; underlying TLS/key/OS error strings never cross IPC or logs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Validation,
     Unauthorized,
+    TenantMismatch,
     Conflict,
     Unavailable,
     Revoked,

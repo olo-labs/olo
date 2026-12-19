@@ -23,14 +23,18 @@ impl Contracts {
                 serde_json::from_str(bytes).map_err(|_| Failure::Validation)?;
             if [
                 "/endpoint.schema.json",
+                "/error.schema.json",
                 "/control.schema.json",
                 "/client.schema.json",
-                "/builtins.schema.json",
+                "/local-tools.schema.json",
                 "/execution.schema.json",
                 "/fleet.schema.json",
                 "/builder.schema.json",
                 "/runtime.schema.json",
                 "/enterprise.schema.json",
+                "/v2/discovery.schema.json",
+                "/v2/kill.schema.json",
+                "/v2/native-files.schema.json",
             ]
             .iter()
             .any(|suffix| uri.ends_with(suffix))
@@ -41,6 +45,24 @@ impl Contracts {
                     .keys()
                 {
                     definitions.push((name.clone(), uri.to_string()));
+                }
+            } else if uri.ends_with("/v2/permit.schema.json") {
+                for name in ["LeaseHeartbeat", "LeaseRenewal"] {
+                    definitions.push((name.to_string(), uri.to_string()));
+                }
+            } else if uri.ends_with("/v2/trigger.schema.json") {
+                // Client triggers (ADR 058): the signed desired document and the descriptors it pins by digest.
+                for name in [
+                    "SignedTriggerDesiredDocument",
+                    "TriggerDesiredDocument",
+                    "TriggerDescriptor",
+                ] {
+                    definitions.push((name.to_string(), uri.to_string()));
+                }
+            } else if uri.ends_with("/v2/protocol.schema.json") {
+                // Devices forward run-response frames like Tool Hosts; only these two v2 messages cross this boundary.
+                for name in ["RunEventBatch", "RunEventAck"] {
+                    definitions.push((name.to_string(), uri.to_string()));
                 }
             }
             registry = registry.add(*uri, value).map_err(|error| {tracing::error!(event="contract_initialization",stage="registry",schema=%uri,error=%error);Failure::Validation})?;
@@ -66,7 +88,13 @@ impl Contracts {
         Ok(Self { validators })
     }
     pub fn decode<T: DeserializeOwned>(&self, name: &str, bytes: &[u8]) -> Result<T> {
-        if bytes.len() > 131072 {
+        if bytes.len()
+            > if name == "KillPush" {
+                2 * 1024 * 1024
+            } else {
+                131072
+            }
+        {
             return Err(Failure::Validation);
         }
         let value: serde_json::Value =
