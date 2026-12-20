@@ -3,7 +3,7 @@
 # Build Control from its existing Dockerfile under this tag before composition.
 ARG CONTROL_IMAGE=olo-toolgate-control:module11
 ARG RUST_SOURCE=rust-build
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS registry-build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS registry-build
 WORKDIR /src
 # Official v3.1.2 source, checksum-bound; its published binary still has affected
 # Go/dependency versions. Patch only the identified modules and retain checksums.
@@ -12,8 +12,8 @@ RUN tar -xzf /tmp/distribution.tar.gz --strip-components=1 -C /src && rm /tmp/di
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 RUN --mount=type=cache,id=toolgate-registry-go-modules,target=/go/pkg/mod \
     --mount=type=cache,id=toolgate-registry-go-build,target=/root/.cache/go-build \
-    go get github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 golang.org/x/net@v0.62.0 && \
-    go build -mod=mod -trimpath -ldflags='-s -w -X github.com/distribution/distribution/v3/version.version=v3.1.2-olo.2' -o /registry ./cmd/registry && \
+    go get github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.2 golang.org/x/net@v0.64.0 && \
+    go build -mod=mod -trimpath -ldflags='-s -w -X github.com/distribution/distribution/v3/version.version=v3.1.2-olo.3' -o /registry ./cmd/registry && \
     mkdir -p /registry-licenses && cp LICENSE go.mod go.sum /registry-licenses/ && \
     go list -mod=mod -m -f '{{.Path}} {{.Dir}}' all > /registry-licenses/modules.txt && \
     while read -r module directory; do \
@@ -52,7 +52,7 @@ FROM ${CONTROL_IMAGE}
 USER root
 COPY --from=registry-build /registry /usr/local/bin/distribution
 COPY --from=registry-build /registry-licenses /usr/share/licenses/olo-toolgate/registry/
-COPY --from=docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d /usr/local/bin/docker /usr/bin/docker
+COPY --from=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/bin/docker /usr/bin/docker
 COPY apps/quickstart/requirements.txt /opt/quickstart-requirements.txt
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv libpq5 && \
     python3 -m venv /opt/quickstart-python && /opt/quickstart-python/bin/pip install --no-cache-dir -r /opt/quickstart-requirements.txt && \

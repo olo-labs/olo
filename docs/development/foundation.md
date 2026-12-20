@@ -1,5 +1,10 @@
 # Foundation developer workflow
 
+The .NET authoring preview uses .NET SDK 10.x. Run `python tools/dotnet/check.py`
+for its locked restore, tests, vulnerability audit and installed-package checks.
+The full repository check and dedicated foundation SDK job run the same command.
+See the [component guide](../../tool-sdk/dotnet-sdk/README.md) for scope and limits.
+
 ## Before committing
 
 Run `npm ci` to install workspace dependencies and the repository pre-commit hook.
