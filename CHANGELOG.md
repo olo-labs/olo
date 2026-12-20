@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Patch composed images with Go 1.27.5, x/net 0.64.0, Docker CLI 29.10.2
+  and fixed Ubuntu login/passwd packages; keep vulnerability scans blocking.
+
 - Update Vite to 8.4.4 and the TypeScript authoring SDK to patched Zod 4.6.7.
   Accept only current Zod schemas, with explicit INT/LONG constructors and
   unchanged canonical Java/Python descriptor vectors.
