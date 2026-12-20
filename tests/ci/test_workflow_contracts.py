@@ -10,6 +10,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class EarlyGateTests(unittest.TestCase):
+    def test_dotnet_authoring_gate_tests_the_installed_package_and_blocks_foundation(self):
+        jobs = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text())['jobs']
+        job = jobs['dotnet-sdk']
+        self.assertIn('dotnet-sdk', jobs['check']['needs'])
+        self.assertNotIn('continue-on-error', job)
+        setup = next(step for step in job['steps'] if step.get('uses', '').startswith('actions/setup-dotnet@'))
+        self.assertEqual(setup['with']['global-json-file'], 'global.json')
+        gate = next(step for step in job['steps'] if step.get('run') == 'python tools/dotnet/check.py')
+        self.assertNotIn('if', gate)
+        self.assertNotIn('continue-on-error', gate)
+
     def test_langchain_restart_and_package_contracts_run_before_image_builds(self):
         foundation = yaml.safe_load((ROOT/'.github/workflows/foundation.yml').read_text())
         steps = foundation['jobs']['python']['steps']

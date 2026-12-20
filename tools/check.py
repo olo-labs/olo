@@ -161,6 +161,7 @@ def main():
         python('tools/ci/preflight.py')
         python('tools/release/notes.py', '--check')
         python('-m','unittest','discover','-s','tests/ci','-v')
+        python('tools/dotnet/check.py')
     if part('python'):
         python('tools/ui/generate.py','--check')
         python('tools/quality.py')

@@ -35,6 +35,8 @@ stopped. Docker can briefly list a stopped container as running.
 | Quickstart and real enrollment/effects | `python tools/quickstart/check.py --build` |
 | Enterprise acceptance | `python tools/enterprise/finish.py`; [scope and limits](../enterprise-access-control/README.md) |
 | TypeScript authoring preview | `npm ci --ignore-scripts`; `npm run sdk:check` (descriptor checks only; runtime qualification remains #242) |
+
+| .NET authoring preview | `python tools/dotnet/check.py` (.NET 10 SDK; descriptors and local NuGet consumption only) |
 | SDK conformance | [Cases and runner contract](../../tool-sdk/conformance/README.md) |
 | Performance | [Gateway methodology](../gateway/performance.md) |
 | Release checks and scans | [Release process](../development/how-to-release.md) |
