@@ -12,6 +12,11 @@ POM cache; it does not qualify GitHub cache storage or same-run artifact transfe
 
 ## Setup
 
+The generic replay image has no .NET SDK. The `foundation.dotnet-sdk` job is
+accounted for as a coverage gap in that image; verify it on a .NET 10 host with
+`python tools/dotnet/check.py`. See the [.NET authoring guide](../../tool-sdk/dotnet-sdk/README.md)
+for its locked restore and actual NuGet consumer checks.
+
 Use Python 3.12 or newer and Docker running Linux containers. Install validation
 dependencies in your own virtual environment:
 

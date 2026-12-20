@@ -114,9 +114,12 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt && \
       /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 update && \
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --no-install-recommends \
-      --only-upgrade apt libapt-pkg6.0t64 libbrotli1 libc-bin libc6 locales && \
+      --only-upgrade apt libapt-pkg6.0t64 login passwd libbrotli1 libc-bin libc6 locales && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 && \
+    for package in login passwd; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 1:4.13+dfsg1-4ubuntu3.4 || exit 1; \
+    done && \
     for package in libc-bin libc6 locales; do \
       dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 2.39-0ubuntu8.13 || exit 1; \
     done && \
