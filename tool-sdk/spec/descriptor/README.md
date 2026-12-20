@@ -28,6 +28,8 @@ All members are always present unless marked optional. Optional members are **om
 | `businessKey` | `{required, namespace, argument?, idempotencyHeader?, idempotencyScope?}` |
 | `execution` | `{async, maxDurationMs, stateless, maxConcurrency?, cancelIfAbandoned}` with defaults resolved |
 | `reconcileTool` | Optional tool local name of the `Reconcile` handler |
+| `reconciliation` | Optional unknown-outcome recovery declaration: `DOWNSTREAM_IDEMPOTENCY`, `STATUS_LOOKUP` or `MANUAL`; required for declared side effects as specified in [authoring/README.md](../authoring/README.md) §3 |
+| `authorization` | Optional `{action, resources}` permission and per-call locator templates from `Authorization`; resource order is declaration order and duplicates are rejected |
 | `tiers` | `CLIENT` only, sorted |
 | `routes` | The tool's routes, full declaration minus host values, sorted by `id`; list members inside a route keep declaration order except `query`, `headers`, `requestContentTypes`, which are sorted |
 | `destinations`, `httpAuth`, `tcp` | Only those reachable from the tool's routes and `tcp` list, sorted by `id`; destinations without `defaultHost` |

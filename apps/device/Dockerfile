@@ -32,9 +32,12 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt && \
       -e 's@https://security.ubuntu.com@https://azure.archive.ubuntu.com@g' \
       /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 update && \
-    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc-bin libc6 && \
+    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 login passwd libc-bin libc6 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 && \
+    for package in login passwd; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 1:4.13+dfsg1-4ubuntu3.4 || exit 1; \
+    done && \
     for package in libc-bin libc6; do \
       dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 2.39-0ubuntu8.13 || exit 1; \
     done && \
@@ -46,7 +49,7 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt && \
 COPY --from=extract /opt/toolgate/client /opt/toolgate/client
 # The container engine CLI the client drives for signed package tools (ADR 026); the engine itself runs elsewhere and is
 # reached only through the socket a deployment mounts. Root-owned, as the client requires of its engine binary.
-COPY --from=docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d /usr/local/bin/docker /usr/bin/docker
+COPY --from=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/bin/docker /usr/bin/docker
 COPY debug/profiled/device-entrypoint.py /opt/toolgate/device_entrypoint.py
 COPY debug/profiled/device.py /opt/toolgate/installation_device.py
 COPY debug/profiled/device-systemctl.sh /usr/bin/systemctl
