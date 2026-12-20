@@ -35,7 +35,7 @@ protected `quickstart-release` CI environment and the exact tested image.
 The optional workflow installation uses Distribution v3.1.2, built from its
 checksum-pinned official source in the Quickstart Dockerfile. Its published
 binary still carries affected dependencies. This composition builds with Go
-1.27.4 and pins go-jose/v4 4.1.6, klauspost/compress 1.20.2 and x/net 0.62.0.
+1.27.5 and pins go-jose/v4 4.1.6, klauspost/compress 1.20.2 and x/net 0.64.0.
 The source checksum, compiler image digest and module versions are explicit;
 module checksums/notices are retained under
 `/usr/share/licenses/olo-toolgate/registry/`. No vulnerability scan is disabled.
@@ -44,6 +44,11 @@ The embedded registry remains installation infrastructure, separate from bots.
 See [upstream release](https://github.com/distribution/distribution/releases/tag/v3.1.2)
 and the current image verification evidence in the workflow/security status.
 
-The Docker CLI is separately pinned to 29.10.0, built with Go 1.27.4, to repair
+The Docker CLI is separately pinned to 29.10.2, built with Go 1.27.5, to repair
 the additional stdlib finding from the refreshed vulnerability database. The
 Device and debug-device images use that same patched CLI pin.
+
+Control and the independent Device base upgrade `login` and `passwd` to at least
+`1:4.13+dfsg1-4ubuntu3.4` and fail the build if the fixed packages are unavailable.
+Quickstart and Secured Device inherit those checked packages. Rebuild images to
+apply these fixes; the HIGH/CRITICAL image scan remains a required gate.

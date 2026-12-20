@@ -12,7 +12,7 @@ class UbuntuImageSecurityTests(unittest.TestCase):
     def test_independent_device_base_patches_glibc_before_supervisor_install(self):
         device = (ROOT/'apps/device/Dockerfile').read_text()
         runtime = re.split(r'^FROM ', device, flags=re.MULTILINE)[-1]
-        self.assertIn('--only-upgrade apt libapt-pkg6.0t64 libc-bin libc6', runtime)
+        self.assertIn('--only-upgrade apt libapt-pkg6.0t64 login passwd libc-bin libc6', runtime)
         self.assertIn('for package in libc-bin libc6; do', runtime)
         self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
                       'ge 2.39-0ubuntu8.13 || exit 1', runtime)
@@ -68,6 +68,16 @@ class UbuntuImageSecurityTests(unittest.TestCase):
         self.assertLess(stage.index(copy),stage.index('apt-get'))
         self.assertNotIn('Verify-Peer=false',stage)
         self.assertNotIn('--allow-unauthenticated',stage)
+
+    def test_account_utilities_are_fixed_in_both_independent_runtime_bases(self):
+        for name in ('apps/control-plane/Dockerfile', 'apps/device/Dockerfile'):
+            with self.subTest(image=name):
+                runtime=re.split(r'^FROM ',(ROOT/name).read_text(),flags=re.MULTILINE)[-1]
+                self.assertIn('for package in login passwd; do',runtime)
+                self.assertIn('ge 1:4.13+dfsg1-4ubuntu3.4 || exit 1',runtime)
+                self.assertLess(runtime.index('login passwd'),runtime.index('ge 1:4.13+dfsg1-4ubuntu3.4'))
+                self.assertLess(runtime.index('ge 1:4.13+dfsg1-4ubuntu3.4'),
+                                runtime.index('rm -rf /var/lib/apt/lists/*'))
 
     def test_device_and_secured_image_scans_remain_blocking(self):
         jobs=yaml.safe_load((ROOT/'.github/workflows/images.yml').read_text())['jobs']
