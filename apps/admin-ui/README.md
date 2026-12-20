@@ -120,6 +120,10 @@ This developer harness is not Quickstart.
 console at `/console/` and proxies only the versioned API to loopback port 8082.
 It requires an independently running Control; it supplies no fake API.
 
+Use the committed lockfile with `npm ci --ignore-scripts` to install Vite 8.3.7
+and its patched Rolldown dependency for CVE-2026-140097. Keep the development
+server bound to loopback; use the embedded production assets for deployed consoles.
+
 ## Contracts and packaging
 
 Wire types come from `@olo-labs/toolgate-contracts`. Generate canonical OpenAPI
