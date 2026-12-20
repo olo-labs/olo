@@ -41,13 +41,18 @@ def expected():
     outputs[cargo] = re.sub(r'(olo-toolgate-contracts = \{[^\n]*version = ")[^"]+', lambda m: m[1]+contracts, outputs[cargo])
     crate = ROOT/'packages/contracts/rust/Cargo.toml'
     outputs[crate] = re.sub(r'^version(?:\.workspace = true| = "[^"]+")', f'version = "{contracts}"', crate.read_text(encoding='utf-8'), flags=re.M)
-    for path in ('package.json','packages/contracts/typescript/package.json','apps/admin-ui/package.json'):
+    for path in ('package.json','packages/contracts/typescript/package.json','apps/admin-ui/package.json',
+                 'tool-sdk/typescript-sdk/sdk/package.json'):
         p = ROOT/path
         content = json.loads(p.read_text(encoding='utf-8'))
         content['version'] = contracts if 'contracts' in path else product
         if path == 'apps/admin-ui/package.json':
             content['dependencies']['@olo-labs/toolgate-contracts'] = contracts
         outputs[p] = json.dumps(content, indent=2) + '\n'
+    typescript_version = ROOT/'tool-sdk/typescript-sdk/sdk/src/version.ts'
+    source = typescript_version.read_text(encoding='utf-8')
+    source = re.sub(r'^export const SDK_VERSION = .*', f'export const SDK_VERSION = "{product}";', source, flags=re.M)
+    outputs[typescript_version] = re.sub(r'^export const CONTRACTS_VERSION = .*', f'export const CONTRACTS_VERSION = "{contracts}";', source, flags=re.M)
     for collection in ('core-mcp', 'examples'):
         for example in (ROOT/collection).glob('*/toolgate.json'):
             content = json.loads(example.read_text(encoding='utf-8'))

@@ -1,5 +1,9 @@
 # Foundation developer workflow
 
+The shared UI foundation group and full repository check also run
+`npm run sdk:check` for the private [TypeScript authoring preview](../../tool-sdk/typescript-sdk/README.md).
+This validates declarations and descriptor bytes; execution conformance remains #242.
+
 The .NET authoring preview uses .NET SDK 10.x. Run `python tools/dotnet/check.py`
 for its locked restore, tests, vulnerability audit and installed-package checks.
 The full repository check and dedicated foundation SDK job run the same command.

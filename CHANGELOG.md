@@ -5,6 +5,14 @@
 - Patch composed images with Go 1.27.5, x/net 0.64.0, Docker CLI 29.10.2
   and fixed Ubuntu login/passwd packages; keep vulnerability scans blocking.
 
+- Update Vite to 8.4.4 and the TypeScript authoring SDK to patched Zod 4.6.7.
+  Accept only current Zod schemas, with explicit INT/LONG constructors and
+  unchanged canonical Java/Python descriptor vectors.
+
+- Add a private TypeScript authoring preview with declarations, static validation
+  and generation-1 descriptors matching the shared vectors. Runtime execution,
+  governed packaging and full SDK conformance remain tracked in #242.
+
 - Update the Admin UI Vite dependency to 8.4.4 to resolve its blocking npm
   vulnerability finding.
 
