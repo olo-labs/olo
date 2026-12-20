@@ -1,7 +1,8 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
-"""Publish Artifact Hub ownership metadata after a chart is publicly available."""
+"""Publish and verify Artifact Hub ownership metadata before chart discovery."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,12 +13,69 @@ import uuid
 
 CONFIG_TYPE = 'application/vnd.cncf.artifacthub.config.v1+yaml'
 LAYER_TYPE = 'application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml'
+REPOSITORIES = {
+    'olo': '28c7e43b-3cf2-4d1d-99ec-3e84f49b0530',
+    'olo-toolgate': '46da9e0e-f328-4caf-969a-efffbd47f22d',
+    'olo-device': 'fce6428a-bda2-43f7-a397-f46cf415a434',
+}
+
+
+def public_metadata(chart):
+    """Read existing ownership metadata anonymously, bound to its issued ID."""
+    from tools.release.chart_signing import public_read
+    import yaml
+    repository = 'olo-labs/charts/'+chart
+    expected_id = REPOSITORIES[chart]
+    token = json.loads(public_read('https://ghcr.io/token?service=ghcr.io&scope=repository:'+repository+':pull', 65536))['token']
+    base = 'https://ghcr.io/v2/'+repository
+    manifest = json.loads(public_read(base+'/manifests/artifacthub.io', 1024*1024, token))
+    layers = manifest.get('layers', [])
+    if (manifest.get('schemaVersion') != 2
+            or manifest.get('mediaType', 'application/vnd.oci.image.manifest.v1+json') != 'application/vnd.oci.image.manifest.v1+json'
+            or manifest.get('config', {}).get('mediaType') != CONFIG_TYPE
+            or len(layers) != 1 or layers[0].get('mediaType') != LAYER_TYPE
+            or not re.fullmatch(r'sha256:[0-9a-f]{64}', layers[0].get('digest', ''))
+            or type(layers[0].get('size')) is not int
+            or not 0 < layers[0]['size'] <= 1024*1024):
+        raise ValueError('Invalid Artifact Hub metadata manifest: '+chart)
+    layer = layers[0]
+    raw = public_read(base+'/blobs/'+layer['digest'], layer['size'], token)
+    if len(raw) != layer['size'] or 'sha256:'+hashlib.sha256(raw).hexdigest() != layer['digest']:
+        raise ValueError('Artifact Hub metadata layer differs from its manifest: '+chart)
+    document = yaml.safe_load(raw)
+    if (not isinstance(document, dict) or document.get('repositoryID') != expected_id
+            or not isinstance(document.get('owners'), list) or not document['owners']):
+        raise ValueError('Artifact Hub metadata must retain the issued repository ID and owners: '+chart)
+    for owner in document['owners']:
+        if not isinstance(owner, dict):
+            raise ValueError('Invalid Artifact Hub owner: '+chart)
+        metadata(expected_id, owner.get('name', ''), owner.get('email', ''))
+    return document
+
+
+def publish_release(folder, *, execute, env):
+    """Refresh all three existing registrations before exposing any SemVer tag."""
+    # Read all registrations before writing any. Never invent IDs or account
+    # details, and never use a new chart version to bootstrap ownership metadata.
+    documents = {chart: public_metadata(chart) for chart in REPOSITORIES}
+    for chart, document in documents.items():
+        staging = Path(folder)/('artifacthub-'+chart)
+        staging.mkdir()
+        (staging/'artifacthub-repo.yml').write_text(json.dumps(document, indent=2)+'\n', encoding='utf-8')
+        (staging/'config.yaml').write_bytes(b'')
+        execute('oras', 'push', '--registry-config', str(Path(env['DOCKER_CONFIG'])/'config.json'),
+                'ghcr.io/olo-labs/charts/'+chart+':artifacthub.io',
+                '--config', 'config.yaml:'+CONFIG_TYPE, 'artifacthub-repo.yml:'+LAYER_TYPE,
+                cwd=staging, env=env)
+        if public_metadata(chart) != document:
+            raise ValueError('Published Artifact Hub ownership metadata differs: '+chart)
 
 
 def metadata(repository_id, owner_name, owner_email):
     if str(uuid.UUID(repository_id)) != repository_id:
         raise ValueError('Artifact Hub repository ID must be a canonical UUID')
-    if (not owner_name.strip() or len(owner_name) > 128
+    if (not isinstance(owner_name, str) or not isinstance(owner_email, str)
+            or not owner_name.strip() or len(owner_name) > 128
             or any(ord(char) < 32 for char in owner_name)
             or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', owner_email)
             or len(owner_email) > 254):

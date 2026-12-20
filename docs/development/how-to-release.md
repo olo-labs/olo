@@ -106,8 +106,12 @@ receipt: `schemaVersion: 1`, `version`, `identity`, `issuer`, `publisherCommit`,
 `sourceCommit`, and `charts`. The `charts` object contains exactly `olo`,
 `olo-toolgate` and `olo-device`; each entry records `reference` (the immutable
 GHCR manifest reference) and `archiveSha256` (the qualified chart archive hash).
-The publisher stages and signs all three charts before exposing their version
-tags. Finalization compares the receipt to the actual public manifests and
+The publisher stages and signs all three charts, then republishes and anonymously
+checks each repository's existing Artifact Hub ownership metadata before exposing
+any version tag. Missing, mismatched or unreadable ownership metadata stops chart
+promotion. Bootstrap or repair it with the manual metadata workflow described in
+the [catalog guide](../deployment/helm-catalogs.md#repository-badges-and-publisher-status).
+Finalization compares the receipt to the actual public manifests and
 qualified archives and re-verifies signatures. It rejects missing receipts;
 old unsigned stores/receipts are not silently upgraded or accepted. Keep the
 receipt and signature results with the release's checksummed, attested assets.

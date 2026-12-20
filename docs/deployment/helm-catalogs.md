@@ -117,9 +117,9 @@ registrations and remain the inputs to the metadata workflow after a transfer.
 For OCI repositories, Artifact Hub currently checks whether the chart-version
 list changed before reading repository metadata. A metadata-only publication
 may therefore leave verification pending even as the displayed polling countdown
-restarts. Check the actual last-processed timestamp and status. If ownership
-metadata remains unapplied, request reprocessing from the Artifact Hub maintainers
-or confirm it is applied after the next real chart release. Preserve immutable
+restarts. Check the actual last-processed timestamp and status. Maintainers
+[do not offer manual or metadata-only OCI reprocessing](https://github.com/artifacthub/hub/issues/4975#issuecomment-7476238198).
+Confirm verification after the next real qualified chart release. Preserve immutable
 release bytes and existing registrations. See the
 [OCI tracker digest calculation](https://github.com/artifacthub/hub/blob/master/internal/repo/manager.go)
 and [tracker processing order](https://github.com/artifacthub/hub/blob/master/internal/tracker/tracker.go).
@@ -137,7 +137,17 @@ repositories, using Helm OCI config/content media types. It anonymously resolves
 each staged manifest, computes its digest and compares its chart content layer
 against the qualified release archive. Only that immutable manifest digest is
 signed. All three signatures must verify before the version tags are exposed,
-so the tracker cannot index a newly published version before signing. Candidate
+so the tracker cannot index a newly published version before signing. The publisher
+then reads the three existing `artifacthub.io` artifacts anonymously, checks their
+config/layer media types, content digests, issued repository IDs and owner fields,
+and republishes those registrations without inventing IDs or account details.
+Each metadata artifact must pass anonymous readback before any version tag is
+created. Missing metadata, registry failures, incorrect IDs and readback differences
+stop version promotion. The next release does not depend on an anonymous pull of
+its still-unpublished version. Use the manual metadata workflow to bootstrap or
+repair a registration against an existing public chart version before retrying.
+Both workflows share the `product-release-publication` concurrency group so manual
+metadata writes cannot race production promotion. Candidate
 tags are retained and do not enter Artifact Hub's SemVer version inventory.
 This requires the existing package repositories to be publicly readable and
 the release publisher to be the serialized writer of their version tags.

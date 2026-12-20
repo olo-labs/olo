@@ -29,7 +29,7 @@ name: Publish Artifact Hub repository metadata
 permissions:
   contents: read
 concurrency:
-  group: artifacthub-repository-metadata
+  group: product-release-publication
   cancel-in-progress: false
 jobs:
   metadata:
