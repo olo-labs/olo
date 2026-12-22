@@ -1,7 +1,7 @@
 # Develop ToolGate
 
-ToolGate is in Beta Release. See [production and security status](../../README.md#production-and-security-status)
-for current limitations and their open enhancement tickets.
+OLO is released for production use. See [production and security status](../../README.md#production-and-security-status)
+for release selection, deployment requirements and current limitations.
 
 Run commands from the repository root. `make dev` builds and starts the local
 contributor stack; `make stop` stops it while retaining data. `make client`

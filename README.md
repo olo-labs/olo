@@ -214,8 +214,10 @@ discuss a larger design before implementation. Unfinished work belongs in
 
 ## Production and security status
 
-OLO is beta software. Use this branch's [version configuration](version.json)
-and matching [release artifacts](https://github.com/olo-labs/olo/releases).
+OLO is released for production use. Deploy a stable
+[release](https://github.com/olo-labs/olo/releases) with matching component
+versions. This branch's [version configuration](version.json) identifies its
+development line; development and prerelease builds are labeled separately.
 Local examples, imported bundles and image builds do not certify production
 availability, containment or exactly-once effects.
 

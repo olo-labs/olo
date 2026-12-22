@@ -1,6 +1,6 @@
 # Production deployment preparation
 
-ToolGate is in Beta Release. See the [current limitations](../enterprise-access-control/README.md#current-limits) and linked enhancement tickets before qualification.
+OLO is released for production use. Review the [current limitations](../enterprise-access-control/README.md#current-limits) and qualify your deployment against its operating requirements.
 
 Deploy matching Control, Gateway, console, contract and client versions. Control
 uses external PostgreSQL; Gateway requires live Control authority. Quickstart is
