@@ -102,6 +102,10 @@ JVM admission. Its runtime declaration requires `runtimeId=jvm`, `language=java`
 The image provides `/opt/java/openjdk/bin/java` and the trusted
 `/opt/toolgate/qualification.jar` from the
 [JVM image recipe](../../apps/tool-host/packaging/jvm/Containerfile).
+The recipe upgrades Ubuntu packages from the pinned JRE base during each fresh
+build and fails if package indexes cannot be refreshed. Retain and scan the
+resulting OCI archive, and use its manifest digest for package and executor pins;
+the upstream base digest alone does not identify the patched worker image.
 Control package deployment accepts this Java 21 declaration only on a registered
 OCI host. A native-only host, another Java version or a runtime/language mismatch
 is rejected. Deployment compatibility does not establish qualified execution;

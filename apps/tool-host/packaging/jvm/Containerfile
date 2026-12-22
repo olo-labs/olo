@@ -7,6 +7,9 @@ WORKDIR /src
 COPY apps/tool-host/packaging/jvm/ToolGateJvmProbe.java .
 RUN javac --release 21 ToolGateJvmProbe.java && jar --create --file qualification.jar ToolGateJvmProbe.class
 FROM ${JRE_IMAGE}
+RUN apt-get update -o APT::Update::Error-Mode=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=qualification /src/qualification.jar /opt/toolgate/qualification.jar
 COPY LICENSE NOTICE.md /usr/share/doc/toolgate-jvm-worker/
 USER 100:100
