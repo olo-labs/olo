@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Require patched glibc and shadow packages when building Control and Device
+  images. Update the shared Docker CLI pin to 29.10.2 with Go 1.27.5.
+
 - Keep the published-contract application dependency lock aligned with the
   current Quarkus platform. Compare Builder package bytes against the matching
   isolated SDK distribution rather than Control's framework dependency closure.

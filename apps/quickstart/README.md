@@ -44,5 +44,10 @@ The embedded registry remains installation infrastructure, separate from bots.
 See [upstream release](https://github.com/distribution/distribution/releases/tag/v3.1.2)
 and the current image verification evidence in the workflow/security status.
 
-Quickstart pins Docker CLI 29.10.2 by digest and upgrades Ubuntu packages
-during image composition before installing Python dependencies.
+The Docker CLI is separately pinned by digest to 29.10.2, built with Go 1.27.5,
+for the Go stdlib fixes reported by the image scans. Device and debug-device
+use the same CLI pin. The registry compiler above is a separate build input.
+Rebuild and run the blocking HIGH/CRITICAL scans for each composed image;
+the CLI version alone does not qualify an image.
+Quickstart also upgrades Ubuntu packages during image composition before
+installing Python dependencies.

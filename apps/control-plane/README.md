@@ -16,6 +16,14 @@ new empty database or data directory. See the [database initialization guide](..
 Run `python tools/control/check.py` for module verification and
 `python tools/control/container.py` for the production-image checks.
 
+Both Noble build and runtime stages explicitly upgrade glibc (`libc6` and
+`libc-bin`) and shadow (`login` and `passwd`), as well as APT. Builds reject
+glibc older than `2.39-0ubuntu8.13` and shadow older than
+`1:4.13+dfsg1-4ubuntu3.4`; an outdated mirror fails the build. Quickstart inherits
+the runtime packages. The independent Device image applies the same floors.
+Run the blocking HIGH/CRITICAL image scans after rebuilding; package version
+checks alone do not establish a clean image scan or runtime qualification.
+
 The Quarkus platform owns the OpenTelemetry API, SDK and exporter versions as an
 aligned set. `gradlew.bat :control-plane:verifyOpenTelemetryAlignment` (or
 `./gradlew` on Unix) checks that boundary; do not override individual OpenTelemetry
