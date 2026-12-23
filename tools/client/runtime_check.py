@@ -3,6 +3,7 @@
 """Real-engine gate for the client's managed runtime (ADR 026/027): Java and Python Hello World on pinned bases,
 runs over tool protocol v2 under the client's sandbox. Owns only its nonce-named image tag and test state."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,11 +38,38 @@ def hello_world_artifact(output, work, package, extension):
         (work/('tool.' + extension)).write_bytes(archive.read(artifacts[0]))
 
 
+def prepared_core_packages(source, cli, sdks):
+    source = source.resolve(strict=True)
+    lock = json.loads((source/'core-packages.lock.json').read_text(encoding='utf-8'))
+    version = (ROOT/'VERSION').read_text(encoding='utf-8').strip()
+    if type(lock.get('schemaVersion')) is not int or lock['schemaVersion'] != 1 or lock.get('sdkVersion') != version:
+        raise ValueError('Prepared core packages differ from the current SDK version')
+    for sdk in sdks:
+        package = PACKAGE + ('-python' if sdk == 'python' else '')
+        entries = [row for row in lock['packages'] if row['id'] == package]
+        if len(entries) != 1:
+            raise ValueError('Expected one prepared Hello World package: '+package)
+        row = entries[0]
+        name = row['artifact']
+        if Path(name).name != name or '/' in name or '\\' in name:
+            raise ValueError('Unsafe prepared package path')
+        path = source/name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != row['artifactSha256']:
+            raise ValueError('Prepared core package checksum mismatch')
+        run([str(cli.resolve(strict=True)), 'validate', str(path)])
+        with zipfile.ZipFile(path) as archive:
+            manifest = json.loads(archive.read('toolgate-package.json'))
+            if manifest['id'] != package or manifest['sdk']['version'] != version:
+                raise ValueError('Prepared Hello World identity differs from this build')
+    return source
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True, help='The toolgate CLI built for this runner')
     parser.add_argument('--test-binary', type=Path, help='Already compiled execution test executable')
     parser.add_argument('--sdk', choices=('java', 'python', 'all'), default='all')
+    parser.add_argument('--core-packages', type=Path, help='Required same-run built core packages in CI; no rebuild fallback')
     args = parser.parse_args()
     engine = Path(shutil.which('docker') or '')
     if not engine.is_file():
@@ -56,10 +84,14 @@ def main():
         (ROOT/'.dev').mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='runtime-image-', dir=ROOT/'.dev') as temporary:
             work = Path(temporary)
-            output = work/'core-mcp'
-            run([sys.executable, 'core-mcp/build.py', '--cli', str(args.cli.resolve(strict=True)), '--output', str(output)])
+            sdks = ('java', 'python') if args.sdk == 'all' else (args.sdk,)
+            if args.core_packages is not None:
+                output = prepared_core_packages(args.core_packages, args.cli, sdks)
+            else:
+                output = work/'core-mcp'
+                run([sys.executable, 'core-mcp/build.py', '--cli', str(args.cli.resolve(strict=True)), '--output', str(output)])
             evidence_runs = []
-            for sdk in (('java', 'python') if args.sdk == 'all' else (args.sdk,)):
+            for sdk in sdks:
                 sdk_tag = tag + '-' + sdk
                 tags.append(sdk_tag)
                 sdk_state = state.with_name(state.name + '-' + sdk)

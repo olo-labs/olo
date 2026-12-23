@@ -1,0 +1,1 @@
+Checks: inspect service health, inspect sanitized logs, escalate if authority unavailable. No restart permission.

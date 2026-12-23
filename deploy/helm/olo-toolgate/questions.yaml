@@ -1,0 +1,137 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+questions:
+- variable: gateway.enabled
+  label: Enabled
+  type: boolean
+  group: gateway
+  description: Enable this component or feature. Installation and readiness do not
+    grant runtime or effect authority.
+  default: 'false'
+- variable: gateway.publicOrigin
+  label: Public origin
+  type: string
+  group: gateway
+  description: Set gateway.publicOrigin; see the complete values schema and README.md.
+  max_length: 2048
+  valid_chars: ^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$
+  default: ''
+- variable: gateway.ingress.enabled
+  label: Enabled
+  type: boolean
+  group: gateway / ingress
+  description: Enable this component or feature. Installation and readiness do not
+    grant runtime or effect authority.
+  default: 'false'
+- variable: gateway.ingress.className
+  label: Class name
+  type: string
+  group: gateway / ingress
+  description: Existing ingress class provided by your cluster. The chart does not
+    install an ingress controller.
+  max_length: 2048
+  default: ''
+- variable: gateway.ingress.host
+  label: Host
+  type: string
+  group: gateway / ingress
+  description: Set gateway.ingress.host; see the complete values schema and README.md.
+  max_length: 2048
+  default: gateway.example.invalid
+- variable: gateway.ingress.tlsSecret
+  label: Tls secret
+  type: string
+  group: gateway / ingress
+  description: Existing TLS identity Secret in this namespace. Its certificate must
+    cover the configured HTTPS service origin.
+  max_length: 2048
+  default: ''
+- variable: gateway.control.tenantId
+  label: Tenant id
+  type: string
+  group: gateway / control
+  description: Actual configured tenant UUID; it must match the installation and current
+    service credentials.
+  valid_chars: ^$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$
+  default: ''
+- variable: gateway.control.url
+  label: Url
+  type: string
+  group: gateway / control
+  description: Set gateway.control.url; see the complete values schema and README.md.
+  valid_chars: ^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$
+  default: ''
+- variable: gateway.control.tokenSecret
+  label: Token secret
+  type: string
+  group: gateway / control
+  description: Set gateway.control.tokenSecret; see the complete values schema and
+    README.md.
+  max_length: 253
+  valid_chars: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: ''
+- variable: gateway.credentialsSecret
+  label: Credentials secret
+  type: string
+  group: gateway
+  description: Existing Kubernetes Secret name in this release namespace. Enter a
+    reference, never credential bytes; required keys are documented in README.md.
+  max_length: 253
+  valid_chars: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: ''
+- variable: control.enabled
+  label: Enabled
+  type: boolean
+  group: control
+  description: Enable this component or feature. Installation and readiness do not
+    grant runtime or effect authority.
+  default: 'false'
+- variable: control.database.host
+  label: Host
+  type: string
+  group: control / database
+  description: Set control.database.host; see the complete values schema and README.md.
+  max_length: 253
+  valid_chars: ^[a-zA-Z0-9.-]+$
+  default: postgres.example.invalid
+- variable: control.database.name
+  label: Name
+  type: string
+  group: control / database
+  description: Set control.database.name; see the complete values schema and README.md.
+  max_length: 63
+  valid_chars: ^[a-zA-Z0-9_-]+$
+  default: toolgate
+- variable: control.database.credentialsSecret
+  label: Credentials secret
+  type: string
+  group: control / database
+  description: Existing Kubernetes Secret name in this release namespace. Enter a
+    reference, never credential bytes; required keys are documented in README.md.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: ''
+- variable: control.database.caSecret
+  label: Ca secret
+  type: string
+  group: control / database
+  description: Existing CA certificate Secret reference. Use the documented key names
+    and verified trust; never disable TLS to bypass a missing CA.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: ''
+- variable: control.publicKeySecret
+  label: Public key secret
+  type: string
+  group: control
+  description: Set control.publicKeySecret; see the complete values schema and README.md.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: ''
+- variable: control.effect.signingSecret
+  label: Signing secret
+  type: string
+  group: control / effect
+  description: Set control.effect.signingSecret; see the complete values schema and
+    README.md.
+  max_length: 512
+  default: ''

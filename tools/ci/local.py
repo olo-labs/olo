@@ -28,11 +28,13 @@ IMAGE = 'olo-toolgate-local-ci:runner'
 
 # Coverage policy, NOT a second list of commands. New jobs require a decision.
 POLICY = {
+    'artifacthub.metadata': 'publication',
     'quality-summary.reports': 'hosted-report',
     'zero-trust-scorecard.scorecard': 'hosted-diagnostics',
     'create-release-branch.prepare': 'publication',
     'build-release.select': 'publication',
     'build-release.collect': 'artifacts',
+    'build-release.claim': 'publication',
     'build-release.publish': 'publication',
     'admission.admit': 'admission',
     # A read-only PR gate requires hosted base/head event SHAs; its policy is
@@ -52,6 +54,7 @@ POLICY = {
     'foundation.core-mcp': 'staged',
     'foundation.check': 'staged',
     'foundation.python-sdk': 'python-matrix',
+    'foundation.dotnet-sdk': 'dotnet-sdk',
     'images.quickstart': 'artifacts',
     'images.control': 'artifacts',
     'images.gateway': 'artifacts',
@@ -60,6 +63,7 @@ POLICY = {
     'images.langchain': 'artifacts',
     'images.langgraph-runtime': 'artifacts',
     'images.build': 'artifacts',
+    'images.package': 'artifacts',
     'images.verify': 'artifacts',
     'gateway.container-and-replicas': 'legacy',
     'policy.enterprise-access': 'legacy',
@@ -83,6 +87,7 @@ POLICY = {
     'manual-development-release.publish-marketplace': 'publication',
 }
 REASONS = {
+    'dotnet-sdk': 'Requires a .NET 10 SDK host; run python tools/dotnet/check.py directly. The generic local replay image has no .NET SDK.',
     'hosted-diagnostics': 'Hosted scorecard artifact and Actions summary publication; execute tools/security/scorecard.py --execute locally. Missing case adapters are explicit acceptance gaps, never a passing security gate.',
     'hosted-report': 'Reporting-only coverage collection and Sonar upload use hosted repository variables, optional secrets and Actions summaries; collector helpers can run independently locally.',
     'python-matrix': 'Requires the hosted Python 3.10â€“3.14 and Linux, Windows and macOS matrix; foundation also runs the SDK tests locally on Python 3.12.',
@@ -220,9 +225,9 @@ def replay_body(key, document, job):
     # Strip only these exact reviewed steps; altered/new steps still need review.
     if key == 'foundation.scans':
         restore = dict(name='Restore Java dependency downloads', id='java-downloads',
-                       **{'if': '${{ !inputs.development_source }}',
-                          'uses': './.github/actions/java-dependency-cache',
-                          'with': dict(scope='foundation-scans', seed='true')})
+                       **{'uses': './.github/actions/java-dependency-cache',
+                          'with': dict(scope='foundation-scans', seed='true', enabled='${{ !inputs.development_source }}',
+                                       **{'seed-artifact': 'java-downloads-core-mcp'})})
         save = dict(name='Save Java dependency downloads',
                     **{'continue-on-error': True,
                        'if': "${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}",

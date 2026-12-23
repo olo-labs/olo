@@ -10,8 +10,8 @@ The same source code and the same package serve both. You never write MCP plumbi
 
 The guide uses Java. The [Python SDK](tool-sdk/python-sdk/README.md) implements
 the same authoring and execution path, with `toolgate init --lang python`.
-TypeScript ([#242](https://github.com/olo-labs/olo-toolgate/issues/242)) and .NET ([#243](https://github.com/olo-labs/olo-toolgate/issues/243)) follow the same specified contract
-([spec/authoring](tool-sdk/spec/authoring/README.md)).
+The private [TypeScript authoring preview](tool-sdk/typescript-sdk/README.md) implements declarations, validation and descriptors; runtime and governed execution remain in [#242](https://github.com/olo-labs/olo/issues/242).
+The [.NET authoring preview](tool-sdk/dotnet-sdk/README.md) implements attributes, analyzers and descriptors; runtime and governed execution remain in [#243](https://github.com/olo-labs/olo/issues/243).
 
 This file is also bundled in the published SDK: inside the `toolgate-sdk-api` jar as `META-INF/toolgate/TOOL-SDK-GUIDE.md`, and printed by `toolgate guide`.
 
@@ -61,8 +61,8 @@ You need Java 17 or later, and either Gradle (the starter carries a wrapper) or 
 Until the SDK is published to Maven Central, build it from a ToolGate checkout:
 
 ```sh
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate
+git clone https://github.com/olo-labs/olo.git
+cd olo
 ./gradlew publishJavaSdkToMavenLocal          # SDK jars and plugins into ~/.m2
 cargo install --path tool-sdk/cli --locked     # the toolgate CLI
 toolgate --help
@@ -81,8 +81,8 @@ cd orders
 |---|---|
 | `--id` | The package id, lower-case and dotted. Tool `greet` in package `acme.orders` has the ToolGate id `acme.orders/greet`, and is listed to standalone MCP clients as `orders.greet` (the last segment of the package id, a dot, the tool name). Default `example.<name>`. |
 | `--publisher` | Who publishes the package. |
-| `--lang` | The language; `java` today. |
-| `--build` | `gradle` (default) or `maven`. |
+| `--lang` | Choose `java` (default) or [`python`](tool-sdk/python-sdk/README.md). The TypeScript and .NET authoring previews have no CLI starter. |
+| `--build` | `gradle` (default for Java), `maven`, or `python` (default for Python). |
 | `--sdk-version`, `--sdk-repo` | Pin the SDK version or point at a repository holding it. |
 
 The starter gives you:
@@ -96,6 +96,17 @@ orders/
 ├── toolgate.dev.json             local values for development (git-ignored)
 └── README.md
 ```
+
+Follow `greet` through the generated project:
+
+| Step | Where to look | What to do |
+|---|---|---|
+| Method | `@ServerTool(name = "greet", ...)` in the starter class | Edit the annotated method to change the tool. |
+| Unit test | `greetUsesTheGreetingGlobal` in the starter test class | Edit or run the assertion for the returned greeting. |
+| Descriptor | `META-INF/toolgate/tools/greet.json` in the compiled JAR | Inspect the generated inputs and output. Change their declarations in the source. |
+| Package | `build/toolgate/orders-0.1.0.olotool` | Inspect the archive built by `toolgate pack`. Rebuild it after editing the source. |
+
+The [starter build](tool-sdk/cli/starters/java/gradle/build.gradle.kts.tmpl) applies the SDK plugin and pins descriptor generation.
 
 Then:
 
@@ -124,6 +135,12 @@ public class Orders {
     }
 }
 ```
+
+In the `greet` example, `arguments` supplies the caller’s `name` (`Ada`), and
+`expectedOutput` describes the returned record’s `text` (`Hello, Ada`).
+`toolgate check` runs the declared examples and compares the tool’s actual
+output with those expectations. If you change the greeting, this example
+can catch a mismatch even when the code still compiles. See the [Java authoring API](tool-sdk/spec/authoring/java.md).
 
 **The handler.** Parameters annotated with `@Param` become the tool's input schema, in order. `ToolContext` is optional and comes last. The return type becomes the output schema: a record, a POJO, a `Map<String, ?>`, or `ToolResult` when you want to write the MCP `content` yourself. A handler may also return `CompletionStage<R>`.
 
@@ -276,6 +293,13 @@ An undeclared code reaches the caller as `UNDECLARED_ERROR`. Stack traces never 
 
 State it honestly; an administrator sees it when approving the tool. If a `NON_IDEMPOTENT` or `UNKNOWN` tool loses its connection after sending a request, the result is `OUTCOME_UNKNOWN`, never a silent failure, because the effect may have happened.
 
+A Java tool that trims its supplied string can declare
+`effect = EffectSafety.READ_ONLY` on `@ServerTool`. For example,
+`"  Blue "` returns `"Blue"` by calling `text.strip()`. The operation
+needs neither a declared HTTP route nor device-file access. The effect
+describes what repeating the call does. Containment depends on the runtime
+and the capabilities actually granted to the package.
+
 **Business keys** make a non-idempotent call safe to repeat. Name the argument that carries the caller's key:
 
 ```java
@@ -311,6 +335,30 @@ try (ToolHarness tools = ToolHarness.builder()
 }
 ```
 
+The [starter test](tool-sdk/cli/starters/java/common/src/test/java/__PACKAGE__/__CLASS__Test.java.tmpl)
+isolates the greeting call:
+
+```java
+try (ToolHarness tools = ToolHarness.builder().global("Greeting", "Hi").build()) {
+    ToolResult result = tools.call("greet", Map.of("name", "Grace"));
+    assertEquals("Hi, Grace", result.output().path("text").asText());
+}
+```
+
+`Greeting` supplies a setting for this test. The map passes `name` to `greet` for
+one call. The assertion reads the returned `text` field and compares it with the
+expected greeting, `Hi, Grace`.
+
+To inspect this call, open the generated Java starter in your IDE and set a
+line breakpoint inside `greet` in the [handler](tool-sdk/cli/starters/java/common/src/main/java/__PACKAGE__/__CLASS__.java.tmpl).
+Launch `greetUsesTheGreetingGlobal` with the IDE’s **Debug test** action.
+When the handler pauses, inspect `name` in the variables panel. It should contain
+`Grace`. Continue to the JUnit assertion and check the returned `text` against
+`Hi, Grace`. This uses the local test JVM. The [Java SDK verification guide](tool-sdk/java-sdk/README.md)
+covers running the tests from the command line.
+
+The [Java runtime test](tool-sdk/java-sdk/runtime-mcp/src/test/java/io/ololabs/toolgate/runtime/RuntimeTest.java) calls `echo` with `{"text":"","mood":"HAPPY"}`. The [fixture handler](tool-sdk/java-sdk/runtime-mcp/src/test/resources/fixtures/demo/acme/demo/DemoTools.java) declares `@Param(description = "Text", minLength = 1)` for `text`. The runtime rejects the empty string before calling the handler. The structured error has `code` equal to `INVALID_ARGUMENT` and `retryable` equal to `false`. Supply at least one character before calling again.
+
 - A route call no exchange answers fails with `ROUTE_REFUSED`, so a test proves exactly which calls a tool makes.
 - `RecordedExchange.fail(...)` injects connection failures, so you can test `OUTCOME_UNKNOWN` handling.
 - Exchanges can live in JSON files (`src/main/resources/exchanges/item-1.json`) and be attached to an `@Example` with `exchanges = "exchanges/item-1.json"`.
@@ -326,6 +374,11 @@ toolgate dev                          # stdio, values from toolgate.dev.json
 toolgate dev --http 127.0.0.1:8080    # Streamable HTTP at /mcp
 toolgate dev --digests                # print each tool's descriptor digest
 ```
+
+For a local greeting of `Hi`, change the `globals` entry in the generated
+[`toolgate.dev.json`](tool-sdk/cli/starters/java/common/toolgate.dev.json.tmpl) to
+`"globals": { "Greeting": "Hi" }`. Keep this file git-ignored so your machine’s
+development settings stay local when you share the project.
 
 To use it from an MCP client that launches servers over stdio, give the client this command, with the project directory as the working directory:
 
@@ -370,6 +423,8 @@ For Java the executable is `artifacts/tool.jar`, a fat jar of your jar and its w
 
 Optional files under `marketplace/` (`listing.json`, `README.md`, `CHANGELOG.md`, `icon.png`), `tests/self-tests.json` and `sbom/cyclonedx.json` in the staging directory are included as well.
 
+For example, `toolgate init java-check --lang java` creates a Java starter at version `0.1.0`. After `toolgate pack` in that project, upload `build/toolgate/java-check-0.1.0.olotool` in **Server packages**. Keep its sibling `build/toolgate/java-check-0.1.0.tool-schema.json` for inspecting the tool definitions or preparing training data. The [CLI package commands](tool-sdk/cli/README.md#package-commands) describe how to regenerate the sidecar.
+
 **Tool schema for training.** Beside the package, `pack` also writes `<name>-<version>.tool-schema.json`: each tool's name, description, `useWhen`, effect and parameters (type, description, required, default, enum and bounds), with the full input and output schemas. Training pipelines read it to generate tool-calling examples so a model learns to emit valid calls. Declare phrasing hints and example values on the tool itself, so they change with it: `@Training` and `@TrainingValues` in Java, `training(...)` and `TrainingValues` in Python, a `"training"` block in `toolgate.json`. The build checks them against the tool (a `{name}` placeholder must name an input, an example must suit its type) and generates `training/annotations.json`; they are copied into the schema under each tool's `annotations`:
 
 ```java
@@ -388,7 +443,26 @@ public Greeting greet(@Param(description = "Who to greet") @TrainingValues(examp
 
 There is no hand-written annotations file: `pack` refuses one. See [tool-sdk/spec/authoring/training.md](tool-sdk/spec/authoring/training.md). The schema is not part of the package and does not change any digest. `toolgate schema <file.olotool>` writes it for any package you already have.
 
-Bump `version` in your build for every release you hand to an administrator. The same version with different contents is a different digest and will be treated as a new package.
+For example, packing the Java `orders` project at version `0.1.0` produces
+two sibling files:
+
+- `build/toolgate/orders-0.1.0.olotool` is the package archive. This is the
+  file to upload under **Server packages**.
+- `build/toolgate/orders-0.1.0.tool-schema.json` is a training-oriented
+  description of the packaged tools. It is written beside the archive, not
+  inside it, and is not a second package to upload.
+
+The schema sidecar is generated from the package's descriptors. It does not
+change the archive contents or its digests. See the [CLI reference](tool-sdk/cli/README.md#tool-schema)
+for the fields it contains.
+
+Try two local builds in a generated Python `hello` starter. Run `toolgate pack`,
+then `toolgate verify build/toolgate/hello-0.1.0.olotool` and note the package
+digest. Change a word in the `hello` tool’s description and set `[project].version`
+to `0.1.1` in `pyproject.toml`. Run `toolgate pack` again and verify
+`build/toolgate/hello-0.1.1.olotool`. Compare the two digests and inspect the
+sibling schema files for the description change. Give each changed release a fresh
+version before upload so a published version continues to identify its original contents.
 
 ## 13. Run it under ToolGate
 
@@ -438,6 +512,17 @@ To try the whole path on one machine, the quickstart image (`apps/quickstart`) r
 | Tool missing from `tools/list` under ToolGate | Check, in order: deployed, enabled, package digest allowed in the binding, `invoke` granted, and a Tool Host reporting the tool. |
 | `pack` fails with "two different copies of …class" | Two dependencies carry different versions of one class. Exclude one in your build (`exclude(...)` in Gradle, `<exclusions>` in Maven) so the fat jar holds one version. |
 | `toolgate check` fails on `toolgate.dev.json` | It's tracked by git. `git rm --cached toolgate.dev.json`. |
+
+A fictional [support report](SUPPORT.md) for a pure greeting tool might read:
+
+| Item | Example |
+|---|---|
+| Source revision | `1a2b3c4` (fictional) |
+| Reproduce | Run `toolgate check` in the tool project. |
+| Failing assertion | The `greet` test compares the output `text` for the synthetic input `{"name":"Grace"}`. |
+| Expected / actual | Expected `Hi, Grace`. The assertion received `Hi, World`. |
+
+These are invented values for the report format. In a real report, supply the revision and values from your own failing test.
 
 ## 16. Reference
 

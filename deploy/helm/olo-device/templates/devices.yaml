@@ -1,0 +1,95 @@
+{{/* Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 */}}
+{{- if .Values.enabled }}
+{{- $d := .Values }}
+{{- $name := include "olo-device.name" . }}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}-devices}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: linux-device}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ $name }}-devices}
+spec:
+  serviceName: {{ $name }}-devices
+  replicas: {{ $d.replicaCount }}
+  podManagementPolicy: Parallel
+  updateStrategy: {type: OnDelete, rollingUpdate: null}
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: linux-device}
+  template:
+    metadata:
+      labels:
+        {{- include "olo-device.labels" . | nindent 8 }}
+        app.kubernetes.io/component: linux-device
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: initialize-private-storage
+          image: {{ include "olo-device.image" (dict "root" . "image" $d.image) | quote }}
+          command: [python, -c, "import os; [(os.makedirs('/data/'+p,mode=0o700,exist_ok=True),os.chmod('/data/'+p,0o700)) for p in ('config','state','engine')]"]
+          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}]
+      containers:
+        - name: device
+          image: {{ include "olo-device.image" (dict "root" . "image" $d.image) | quote }}
+          imagePullPolicy: {{ $d.image.pullPolicy }}
+          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          env:
+            - {name: TOOLGATE_GATEWAY_URLS, value: {{ join "," $d.gatewayUrls | quote }}}
+            - {name: TOOLGATE_GATEWAY_CA_FILE, value: /custody/ca.crt}
+            - {name: TOOLGATE_DEVICE_EXECUTION_FILE, value: /execution/execution.json}
+          resources: {{ toYaml $d.resources | nindent 12 }}
+          livenessProbe:
+            exec: {command: [python, -c, "import json,time; d=json.load(open('/run/olo-toolgate/device-status.json')); assert time.time()*1000-d['updatedAtUnixMs']<120000"]}
+            initialDelaySeconds: 180
+            periodSeconds: 30
+          readinessProbe:
+            exec: {command: [python, -c, "import json,time; d=json.load(open('/run/olo-toolgate/device-status.json')); assert d.get('ready') and time.time()*1000-d['updatedAtUnixMs']<120000"]}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: data, mountPath: /etc/olo-toolgate, subPath: config}
+            - {name: data, mountPath: /var/lib/olo-toolgate, subPath: state}
+            - {name: engine-socket, mountPath: /var/run}
+            - {name: custody, mountPath: /custody, readOnly: true}
+            - {name: execution, mountPath: /execution/execution.json, subPath: execution.json, readOnly: true}
+        - name: engine
+          image: {{ $d.engine.image | quote }}
+          args: [dockerd, --host=unix:///var/run/docker.sock, --iptables=false, --bridge=none, --ip-forward=false, --ip-masq=false]
+          env: [{name: DOCKER_TLS_CERTDIR, value: ''}]
+          securityContext: {privileged: true, runAsUser: 0}
+          resources: {{ toYaml $d.engine.resources | nindent 12 }}
+          startupProbe:
+            exec: {command: [docker, info]}
+            periodSeconds: 2
+            failureThreshold: 60
+          volumeMounts:
+            - {name: engine-socket, mountPath: /var/run}
+            - {name: data, mountPath: /var/lib/docker, subPath: engine}
+            - {name: data, mountPath: /var/lib/olo-toolgate, subPath: state}
+      volumes:
+        - {name: engine-socket, emptyDir: {}}
+        - name: custody
+          secret: {secretName: {{ $d.caSecret }}, items: [{key: ca.crt, path: ca.crt}]}
+        - name: execution
+          secret: {secretName: {{ $d.executionSecret }}, defaultMode: 0400, items: [{key: execution.json, path: execution.json}]}
+      nodeSelector: {{ toYaml $d.nodeSelector | nindent 8 }}
+      tolerations: {{ toYaml $d.tolerations | nindent 8 }}
+      affinity: {{ toYaml $d.affinity | nindent 8 }}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if $d.storage.storageClassName }}
+        storageClassName: {{ $d.storage.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ $d.storage.size | quote }}}
+{{- end }}

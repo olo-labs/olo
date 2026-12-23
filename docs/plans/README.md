@@ -12,6 +12,7 @@ It is not an index of supported features. Current behavior belongs in the
 | [Device notification](device-notifications.md) | Persistent authenticated sockets, reconnect and revocation qualification |
 | [TypeScript SDK](sdk-typescript.md) | Proposed authoring API; implementation and conformance |
 | [.NET SDK](sdk-dotnet.md) | Proposed authoring API; implementation and conformance |
+| [CNCF application](cncf-application.md) | Maintainer scope, adoption evidence, owner commitments, application review and CNCF acceptance |
 
 Remove completed tasks instead of appending delivery diaries or retaining
 superseded proposals. Each plan states remaining acceptance criteria; an available

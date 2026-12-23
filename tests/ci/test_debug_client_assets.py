@@ -49,7 +49,7 @@ function Invoke-RestMethod {
         assets = @(
             @{name='installers.json'},
             @{name='olo-toolgate-client-fixture-x86_64-pc-windows-msvc.setup.exe'},
-            @{name='olo-toolgate-client-fixture-x86_64-unknown-linux-gnu.run'; browser_download_url='https://github.com/olo-labs/olo-toolgate/releases/download/fixture/client.run'}
+            @{name='olo-toolgate-client-fixture-x86_64-unknown-linux-gnu.run'; browser_download_url='https://github.com/olo-labs/olo/releases/download/fixture/client.run'}
         )
     })
 }
@@ -79,7 +79,7 @@ function fixture-python {
         result, calls = self.lookup(' fixture-token ')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([call['kind'] for call in calls], ['api', 'download', 'build'])
-        self.assertEqual(calls[0]['uri'], 'https://api.github.com/repos/olo-labs/olo-toolgate/releases?per_page=30')
+        self.assertEqual(calls[0]['uri'], 'https://api.github.com/repos/olo-labs/olo/releases?per_page=30')
         self.assertEqual(calls[0]['headers']['Authorization'], 'Bearer fixture-token')
         self.assertNotIn('fixture-token', json.dumps(calls[1:]))
         self.assertNotIn('fixture-token', result.stdout + result.stderr)

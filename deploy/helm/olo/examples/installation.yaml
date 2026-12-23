@@ -1,0 +1,127 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+# Replace every origin, identity, digest, peer and Secret reference.
+core:
+  gateway:
+    publicOrigin: https://gateway.example.com
+    config:
+      tenantHosts:
+      - gateway.example.com
+    control:
+      tenantId: 10000000-0000-4000-8000-000000000001
+      url: https://control.example.com
+    ingress:
+      host: gateway.example.com
+      className: nginx
+    networkPolicy:
+      runtimeFrom: &id001
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: controller
+      managementFrom: *id001
+      controlTo: &id003
+      - ipBlock:
+          cidr: 192.0.2.10/32
+      dnsTo: &id002
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+  control:
+    tenancy:
+      hosts:
+      - control.example.com
+      initializationSecret: olo-initialization
+      initializationItems:
+      - key: manifest.json
+        path: manifest.json
+      - key: tenant-packet
+        path: tenant/packet.json
+      - key: tenant-trust
+        path: tenant/trust.json
+    endpoint:
+      serverId: 20000000-0000-4000-8000-000000000001
+      organization: OLO installation
+      controlUrl: https://control.example.com
+      gatewayUrl: https://gateway.example.com
+      identityKeyFiles:
+      - key: discovery-a
+        path: 10000000-0000-4000-8000-000000000001/DISCOVERY/discovery-a.pk8.pem
+      - key: device-ca
+        path: 10000000-0000-4000-8000-000000000001/DEVICE_CA/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pk8.pem
+    database:
+      host: postgres.database.svc.cluster.local
+    clientImages:
+      registryUrl: https://registry.example.com
+      repository: olo/client-tools
+      base: mirror/eclipse-temurin@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    packageRelease:
+      keyId: package-release-1
+    fleet:
+      keyId: fleet-1
+      artifactOrigin: https://artifacts.example.com
+    networkPolicy:
+      runtimeFrom:
+      - ipBlock:
+          cidr: 192.0.2.0/24
+      databaseTo:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: database
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: postgresql
+      dnsTo: *id002
+      registryTo: &id004
+      - ipBlock:
+          cidr: 192.0.2.11/32
+      artifactTo: &id005
+      - ipBlock:
+          cidr: 192.0.2.12/32
+runtime:
+  tenantId: 10000000-0000-4000-8000-000000000001
+  controlOrigin: https://control.example.com
+  gatewayOrigin: https://gateway.example.com
+devices:
+  gatewayUrls:
+  - https://control.example.com
+  networkPolicy:
+    controlTo:
+    - ipBlock:
+        cidr: 192.0.2.10/32
+    gatewayTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: controller
+    registryTo:
+    - ipBlock:
+        cidr: 192.0.2.11/32
+    artifactTo:
+    - ipBlock:
+        cidr: 192.0.2.12/32
+    dnsTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+networkPolicy:
+  controlTo: *id003
+  gatewayTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/component: controller
+  registryTo: *id004
+  artifactTo: *id005
+  dnsTo: *id002

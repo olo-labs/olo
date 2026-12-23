@@ -27,7 +27,7 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="OLO ToolGate LangGraph runtime" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0"
 WORKDIR /app
 COPY --from=dependencies /opt/toolgate-runtime /opt/toolgate-runtime

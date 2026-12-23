@@ -34,14 +34,26 @@ stopped. Docker can briefly list a stopped container as running.
 | Console | `npm run ui:check`; [UI verification](../../apps/admin-ui/README.md) |
 | Quickstart and real enrollment/effects | `python tools/quickstart/check.py --build` |
 | Enterprise acceptance | `python tools/enterprise/finish.py`; [scope and limits](../enterprise-access-control/README.md) |
+| TypeScript authoring preview | `npm ci --ignore-scripts`; `npm run sdk:check` (descriptor checks only; runtime qualification remains #242) |
+
+| .NET authoring preview | `python tools/dotnet/check.py` (.NET 10 SDK; descriptors and local NuGet consumption only) |
 | SDK conformance | [Cases and runner contract](../../tool-sdk/conformance/README.md) |
 | Performance | [Gateway methodology](../gateway/performance.md) |
 | Release checks and scans | [Release process](../development/how-to-release.md) |
+| Production artifact handoff, tamper rejection and phase boundaries | `python -m unittest discover -s tests/ci -p test_production_build.py -v` |
+| Java request pressure, checkpoint integrity and retry boundaries | `python -m unittest discover -s tests/ci -p test_java_dependency_pressure.py -v` |
 | Zero Trust diagnostic scorecard | [Runner, nonzero results and CI publication](zero-trust-scorecard.md) |
 | Documentation | `make docs` |
+| OLO Helm topology, unique device volumes, router boundaries and publication archives | `python -m unittest discover -s tests/ci -p test_olo_chart.py -v` (requires Helm) |
 
 Use deterministic fixtures for unit tests and real service boundaries for
 integration/E2E checks. Run persistence changes against SQLite and PostgreSQL.
+Release identity, packaging or publishing changes require both the complete
+`tests/ci` suite and the shared Python foundation gate above, with Helm installed.
+Publisher callers and fresh-runner fixtures must carry the full current release
+identity and all required chart archives. Do not disable archive validation to
+repair an incomplete fixture. A passing metadata preflight alone does not verify
+the contract, runtime or package stages.
 Marketplace catalog and package-upload rejection fixtures derive an unsupported
 contract major from the current build, so a release version change cannot make
 the negative fixture supported. These checks require no previous-version support.

@@ -154,32 +154,6 @@ def prepare_development_java_assets(version):
     return version
 
 
-def prepare_development_chart(version, namespace):
-    """Set the image registry in the checked chart using controller-owned tooling."""
-    archive=OUTPUT/'assets'/('olo-toolgate-'+version+'.tgz')
-    chart=OUTPUT/'chart'
-    chart.mkdir()
-    with tarfile.open(archive) as source:
-        names=set()
-        for member in source.getmembers():
-            path=Path(member.name)
-            if (path.is_absolute() or '..' in path.parts or '\\' in member.name
-                    or not path.parts or path.parts[0]!='olo-toolgate' or member.name in names
-                    or not (member.isdir() or member.isfile())):
-                raise ValueError('Unsafe Helm release chart input')
-            names.add(member.name)
-            if member.isdir():continue
-            target=chart/path
-            target.parent.mkdir(parents=True,exist_ok=True)
-            with target.open('xb') as stream:shutil.copyfileobj(source.extractfile(member),stream)
-    values=chart/'olo-toolgate/values.yaml'
-    text,count=re.subn(r'(?m)^  imageRegistry:.*$', '  imageRegistry: '+json.dumps(namespace), values.read_text(),count=1)
-    if count!=1:raise ValueError('The checked Helm chart must declare its image registry')
-    values.write_text(text)
-    run('docker','run','--rm','-v',str(OUTPUT.resolve())+':/work','-w','/work','alpine/helm:3.17.3',
-        'package','chart/olo-toolgate','--destination','assets')
-
-
 def prepare(run_id=None, same_release=False):
     repo,sha,namespace=coordinates()
     if run('git','rev-parse','HEAD',capture=True).stdout.strip()!=sha:raise ValueError('Checkout SHA mismatch')
@@ -255,7 +229,9 @@ def prepare(run_id=None, same_release=False):
         if path.is_file() and path.name != 'SHA256SUMS': shutil.copyfile(path, assets/path.name)
     from tools.release import isolated_images
     isolated_images.collect(run,repo,selected['foundation'],OUTPUT,OUTPUT/'foundation',sha,version)
-    if same_release:prepare_development_chart(version,namespace)
+    if same_release:
+        from tools.release.compiled_chart import verify
+        verify(assets/("olo-toolgate-"+version+".tgz"), version, namespace)
     materials={path.relative_to(OUTPUT).as_posix():digest(path) for path in sorted(OUTPUT.rglob('*'))
                if path.is_file() and (path.is_relative_to(assets) or path.name in ('image.tar','promotion.json')
                                      or path.name.endswith('.oci.tar'))}
@@ -296,6 +272,9 @@ def publish():
             previous=json.loads((Path(temporary)/'development-release.json').read_text())
         if any(previous.get(key)!=metadata[key] for key in ('commit','version','materialDigest')):
             raise ValueError('Existing release uses different source or artifact bytes; refusing registry writes')
+    from tools.release.olo_chart import verify as verify_olo_chart
+    verify_olo_chart(OUTPUT/'assets'/f'olo-{metadata["version"]}.tgz', metadata['version'], namespace)
+    verify_olo_chart(OUTPUT/'assets'/f'olo-device-{metadata["version"]}.tgz', metadata['version'], namespace, name='olo-device')
     from tools.release import images as image_publication
     def prepare_image(component):
         folder=OUTPUT/component
@@ -307,12 +286,17 @@ def publish():
     images.update(image_publication.publish(run,repo,sha,namespace,IMAGES,metadata['dockerTag'],prepare=prepare_image,
         source_branch=metadata['sourceBranch'],branch_alias='dev-'+metadata['branchAlias']))
     owner=repo.split('/')[0].lower()
+    from tools.release.chart_registry import registry as chart_registry
+    registry=chart_registry(owner,metadata['version'])
     run('docker','run','--rm','--env','GH_TOKEN','--env','GITHUB_ACTOR',
-        '--env','HELM_OWNER='+owner,'--env','HELM_VERSION='+metadata['version'],
+        '--env','HELM_REGISTRY='+registry,'--env','HELM_VERSION='+metadata['version'],
         '-v',str(OUTPUT.resolve())+':/work','-w','/work','--entrypoint','sh','alpine/helm:3.17.3','-c',
         'printf %s "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin && '
-        'helm push "assets/olo-toolgate-${HELM_VERSION}.tgz" "oci://ghcr.io/${HELM_OWNER}/charts"')
-    metadata['helm']='oci://ghcr.io/'+owner+'/charts/olo-toolgate:'+metadata['version']
+        'helm push "assets/olo-toolgate-${HELM_VERSION}.tgz" "$HELM_REGISTRY"')
+    metadata['helm']=registry+'/olo-toolgate:'+metadata['version']
+    from tools.release.olo_chart import publish as publish_olo_chart
+    metadata['helmOlo']=publish_olo_chart(OUTPUT/'assets'/f'olo-{metadata["version"]}.tgz', metadata['version'], run=run)
+    metadata['helmDevice']=publish_olo_chart(OUTPUT/'assets'/f'olo-device-{metadata["version"]}.tgz', metadata['version'], run=run, name='olo-device')
     metadata['images']=images
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as output:

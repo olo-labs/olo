@@ -19,15 +19,15 @@ const STATIC: &str = "enterprise-test-credential-0000000000000000000000000000000
 const NOW_S: u64 = 1_800_000_000;
 const NOW: u64 = NOW_S * 1000;
 
-fn key() -> &'static rsa::RsaPrivateKey {
-    static KEY: OnceLock<rsa::RsaPrivateKey> = OnceLock::new();
-    KEY.get_or_init(|| rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap())
+fn key() -> &'static rsa::PrivateKey {
+    static KEY: OnceLock<rsa::PrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap())
 }
-fn other_key() -> &'static rsa::RsaPrivateKey {
-    static KEY: OnceLock<rsa::RsaPrivateKey> = OnceLock::new();
-    KEY.get_or_init(|| rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap())
+fn other_key() -> &'static rsa::PrivateKey {
+    static KEY: OnceLock<rsa::PrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap())
 }
-fn pem(key: &rsa::RsaPrivateKey) -> Vec<u8> {
+fn pem(key: &rsa::PrivateKey) -> Vec<u8> {
     key.to_public_key()
         .to_public_key_pem(LineEnding::LF)
         .unwrap()
@@ -48,7 +48,7 @@ fn claims() -> Value {
 fn header() -> Value {
     json!({"alg":"RS256","typ":"toolgate-user-credential+jws","kid":"credential-1"})
 }
-fn sign_with(key: &rsa::RsaPrivateKey, header: &Value, claims: &Value) -> String {
+fn sign_with(key: &rsa::PrivateKey, header: &Value, claims: &Value) -> String {
     let input = format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(header.to_string()),

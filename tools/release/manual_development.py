@@ -148,6 +148,8 @@ def build():
         'package', 'build/manual-development/chart', '--version', info['libraryVersion'],
         '--app-version', version, '--destination', 'build/manual-development/assets')
     (ASSETS/'development-release.json').write_text(json.dumps(info, indent=2)+'\n', encoding='utf-8')
+    run(sys.executable, 'tools/release/olo_chart.py', 'package', '--version', version,
+        '--registry', namespace, '--destination', str(ASSETS))
     checksum_assets(ASSETS)
 
 
@@ -158,19 +160,27 @@ def publish():
     validate(ASSETS,info['binaryVersion'],info['commit'])
     repo = os.environ['GITHUB_REPOSITORY']
     namespace = os.environ.get('DOCKERHUB_NAMESPACE') or os.environ['DOCKERHUB_USERNAME']
+    from tools.release.olo_chart import verify as verify_olo_chart
+    verify_olo_chart(ASSETS/f'olo-{info["libraryVersion"]}.tgz', info['libraryVersion'], namespace)
+    verify_olo_chart(ASSETS/f'olo-device-{info["libraryVersion"]}.tgz', info['libraryVersion'], namespace, name='olo-device')
     images = image_publication.publish(run, repo, info['commit'], namespace,
         {component:(name+':manual-development',name) for component,name in IMAGES.items()},
         info['dockerTag'], source_branch=info['sourceBranch'],
         branch_alias='dev-'+info['branchAlias'])
     owner = repo.split('/')[0].lower()
+    from tools.release.chart_registry import registry as chart_registry
+    registry = chart_registry(owner, info['libraryVersion'])
     run('docker', 'run', '--rm', '--env', 'GH_TOKEN', '--env', 'GITHUB_ACTOR',
-        '--env', 'HELM_OWNER='+owner, '--env', 'HELM_VERSION='+info['libraryVersion'],
+        '--env', 'HELM_REGISTRY='+registry, '--env', 'HELM_VERSION='+info['libraryVersion'],
         '-v', str(ROOT)+':/work', '-w', '/work', '--entrypoint', 'sh', HELM_IMAGE, '-c',
         'printf %s "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin && '
-        'helm push "build/manual-development/assets/olo-toolgate-${HELM_VERSION}.tgz" "oci://ghcr.io/${HELM_OWNER}/charts"')
+        'helm push "build/manual-development/assets/olo-toolgate-${HELM_VERSION}.tgz" "$HELM_REGISTRY"')
     info.update(images=images, maven='io.github.olo-labs:toolgate-contracts:'+info['libraryVersion'],
                 npm='@olo-labs/toolgate-contracts@'+info['libraryVersion'],
-                helm='oci://ghcr.io/'+owner+'/charts/olo-toolgate:'+info['libraryVersion'])
+                helm=registry+'/olo-toolgate:'+info['libraryVersion'])
+    from tools.release.olo_chart import publish as publish_olo_chart
+    info['helmOlo']=publish_olo_chart(ASSETS/f'olo-{info["libraryVersion"]}.tgz', info['libraryVersion'], run=run)
+    info['helmDevice']=publish_olo_chart(ASSETS/f'olo-device-{info["libraryVersion"]}.tgz', info['libraryVersion'], run=run, name='olo-device')
     (ASSETS/'development-release.json').write_text(json.dumps(info, indent=2)+'\n', encoding='utf-8')
     compatibility = ASSETS/'compatibility.json'
     distribution = json.loads(compatibility.read_text(encoding='utf-8'))

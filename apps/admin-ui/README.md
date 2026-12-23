@@ -100,7 +100,7 @@ integration to use this queue.
 Requires Node 22.12+ (Node 22 CI), Java 21, Python tooling and Docker for isolated
 PostgreSQL.
 
-The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.3.7.
+The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.4.4.
 Run `python tools/security/npm_audit.py` after dependency updates to verify the
 high/critical dependency gate and retain its findings under `build/source-scan/`.
 
@@ -125,6 +125,10 @@ This developer harness is not Quickstart.
 `npm --workspace @olo-labs/toolgate-admin-ui run dev` serves the development
 console at `/console/` and proxies only the versioned API to loopback port 8082.
 It requires an independently running Control; it supplies no fake API.
+
+Use the committed lockfile with `npm ci --ignore-scripts` to install Vite 8.4.4
+and its patched Rolldown dependency for CVE-2026-140097. Keep the development
+server bound to loopback; use the embedded production assets for deployed consoles.
 
 ## Contracts and packaging
 

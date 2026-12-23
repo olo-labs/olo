@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'build/ci/docker-gradle-cache'
 
 
-def dockerfile(direction):
+def dockerfile(direction, cache_id=''):
+    if cache_id and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', cache_id):
+        raise ValueError('Invalid Docker dependency cache ID')
     # Use the exact builder image already required by the production build.
     source = (ROOT / 'apps/control-plane/Dockerfile').read_text(encoding='utf-8')
     base = re.search(r'^FROM (\S+@sha256:[a-f0-9]{64}) AS build$', source, re.MULTILINE)
@@ -21,7 +23,15 @@ def dockerfile(direction):
     if direction == 'restore':
         operation = '''COPY . /seed
 RUN --mount=type=cache,target=/root/.gradle \\
-    cp -a /seed/. /root/.gradle/ && mkdir -p /export && touch /export/restored
+    cd /seed && mkdir -p /root/.gradle/caches/modules-2 && \\
+    for entry in caches/modules-2/metadata-*; do \\
+      if test -d "$entry" && ! test -e "/root/.gradle/$entry"; then \\
+        cp -a --parents "$entry" /root/.gradle/; \\
+      fi; \\
+    done && \\
+    for entry in caches/modules-2/files-2.1 olo-toolgate-bootstrap; do \\
+      if test -d "$entry"; then cp -an --parents "$entry" /root/.gradle/; fi; \\
+    done && mkdir -p /export && touch /export/restored
 '''
     else:
         operation = '''RUN --mount=type=cache,target=/root/.gradle \\
@@ -34,10 +44,13 @@ RUN --mount=type=cache,target=/root/.gradle \\
       find /export/olo-toolgate-bootstrap -type f -name '*.zip' -delete; \\
     fi
 '''
+    if cache_id:
+        operation = operation.replace('--mount=type=cache,target=/root/.gradle',
+                                      f'--mount=type=cache,id={cache_id},target=/root/.gradle')
     return header + operation + 'FROM scratch\nCOPY --from=transfer /export/ /\n'
 
 
-def transfer(direction, cache=CACHE):
+def transfer(direction, cache=CACHE, cache_id=''):
     cache.mkdir(parents=True, exist_ok=True)
     # A fresh stage ARG reruns the transfer without --no-cache, which would
     # discard the cache mount itself. Product build layers remain unchanged.
@@ -46,13 +59,15 @@ def transfer(direction, cache=CACHE):
         context = cache if direction == 'restore' else Path(temporary)
         subprocess.run(['docker', 'build', '--build-arg', 'TOOLGATE_CACHE_TRANSFER='+uuid.uuid4().hex, '--file', '-',
                         '--output', f'type=local,dest={destination}', str(context)],
-                       input=dockerfile(direction), text=True, check=True, cwd=ROOT)
+                       input=dockerfile(direction, cache_id), text=True, check=True, cwd=ROOT)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('direction', choices=('restore', 'save'))
-    transfer(parser.parse_args().direction)
+    parser.add_argument('--cache-id', default='')
+    arguments = parser.parse_args()
+    transfer(arguments.direction, cache_id=arguments.cache_id)
 
 
 if __name__ == '__main__':

@@ -19,4 +19,5 @@ def normalize(text):
 if __name__ == '__main__':
     report = Path('build/coverage/typescript/lcov.info')
     if report.exists():
-        report.write_text(normalize(report.read_text()), encoding='utf-8')
+        # Unicode LCOV paths must be decoded independently of the host locale.
+        report.write_text(normalize(report.read_text(encoding='utf-8')), encoding='utf-8')

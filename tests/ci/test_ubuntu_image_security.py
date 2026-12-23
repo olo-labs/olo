@@ -9,6 +9,29 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 class UbuntuImageSecurityTests(unittest.TestCase):
+    def test_independent_device_base_patches_glibc_before_supervisor_install(self):
+        device = (ROOT/'apps/device/Dockerfile').read_text()
+        runtime = re.split(r'^FROM ', device, flags=re.MULTILINE)[-1]
+        self.assertIn('--only-upgrade apt libapt-pkg6.0t64 login passwd libc-bin libc6', runtime)
+        self.assertIn('for package in libc-bin libc6; do', runtime)
+        self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
+                      'ge 2.39-0ubuntu8.13 || exit 1', runtime)
+        self.assertLess(runtime.index('ge 2.39-0ubuntu8.13'), runtime.index('install -y --no-install-recommends python3'))
+        secured = (ROOT/'apps/device/secured.Dockerfile').read_text()
+        self.assertIn('FROM ${DEVICE_IMAGE}', secured)
+
+    def test_control_runtime_patches_glibc_inherited_by_quickstart(self):
+        recipe = (ROOT/'apps/control-plane/Dockerfile').read_text()
+        runtime = re.split(r'^FROM ', recipe, flags=re.MULTILINE)[-1]
+        self.assertIn('libbrotli1 libc-bin libc6 locales', runtime)
+        self.assertIn('DEBIAN_FRONTEND=noninteractive', runtime)
+        self.assertIn('for package in libc-bin libc6 locales; do', runtime)
+        self.assertIn('dpkg --compare-versions "$(dpkg-query -W -f=\'${Version}\' "$package")" '
+                      'ge 2.39-0ubuntu8.13 || exit 1', runtime)
+        self.assertLess(runtime.index('ge 2.39-0ubuntu8.13'), runtime.index('USER 65532:65532'))
+        quickstart = (ROOT/'apps/quickstart/Dockerfile').read_text()
+        self.assertIn('FROM ${CONTROL_IMAGE}', quickstart)
+
     def test_all_independent_noble_stages_patch_apt_before_other_installs(self):
         found=[]
         for path in [*ROOT.glob('apps/**/*Dockerfile*'),*ROOT.glob('examples/**/*Dockerfile*')]:
@@ -48,10 +71,14 @@ class UbuntuImageSecurityTests(unittest.TestCase):
                 if not (base.startswith('ubuntu:24.04') or 'temurin:21-jdk-noble' in base):continue
                 stages.append(stage)
                 with self.subTest(path=name,base=base):
-                    upgrade=re.search(r'apt-get[^\n]+--only-upgrade ([^\n]+)',stage).group(1).split()
+                    upgrade=re.search(r'--only-upgrade\s+([^\n]+)',stage).group(1).split()
                     for package,minimum in floors.items():
                         self.assertIn(package,upgrade)
                         check=f'dpkg --compare-versions "$(dpkg-query -W -f=\'${{Version}}\' {package})" ge {minimum} &&'
+                        if check not in stage:
+                            group='login passwd' if package in ('login','passwd') else 'libc-bin libc6'
+                            self.assertIn(f'for package in {group}',stage)
+                            check=f'ge {minimum} || exit 1'
                         self.assertIn(check,stage)
                         self.assertLess(stage.index('--only-upgrade'),stage.index(check))
                         self.assertLess(stage.index(check),stage.index('rm -rf /var/lib/apt/lists/*'))
@@ -74,6 +101,16 @@ class UbuntuImageSecurityTests(unittest.TestCase):
         self.assertLess(stage.index(copy),stage.index('apt-get'))
         self.assertNotIn('Verify-Peer=false',stage)
         self.assertNotIn('--allow-unauthenticated',stage)
+
+    def test_account_utilities_are_fixed_in_both_independent_runtime_bases(self):
+        for name in ('apps/control-plane/Dockerfile', 'apps/device/Dockerfile'):
+            with self.subTest(image=name):
+                runtime=re.split(r'^FROM ',(ROOT/name).read_text(),flags=re.MULTILINE)[-1]
+                self.assertIn('for package in login passwd; do',runtime)
+                self.assertIn('ge 1:4.13+dfsg1-4ubuntu3.4 || exit 1',runtime)
+                self.assertLess(runtime.index('login passwd'),runtime.index('ge 1:4.13+dfsg1-4ubuntu3.4'))
+                self.assertLess(runtime.index('ge 1:4.13+dfsg1-4ubuntu3.4'),
+                                runtime.index('rm -rf /var/lib/apt/lists/*'))
 
     def test_control_device_and_secured_image_scans_remain_blocking(self):
         jobs=yaml.safe_load((ROOT/'.github/workflows/images.yml').read_text())['jobs']

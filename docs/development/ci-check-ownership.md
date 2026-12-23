@@ -2,8 +2,11 @@
 
 `ci.yml` owns automatic validation. `ci-manual.yml` calls the same reusable stages
 for explicit operator validation, bypassing admission. In automatic CI, admission and preflight run once;
-foundation and the six native platform jobs then run in parallel. Images wait
-for both. Foundation and images each run one job per gate group; their final
+foundation and scoped diagnostics start after preflight. Within foundation,
+dependency-heavy Java work follows `trigger-package-sdk → examples → java →
+core-mcp → scans`. Native builds and instrumented coverage wait for foundation;
+the six native platforms still run in parallel. The production build waits for
+all of them in automatic and manual CI. Foundation and images each run one job per gate group; their final
 `foundation / check` and `images / verify` jobs are the release gates and pass only
 when every group passed. Main CI does not publish development releases. Manual development
 publication selects any source branch; product publication retains its separate
@@ -35,25 +38,67 @@ full-test graph. See [development releases](development-releases.md) and
 | Linux device enrollment/tools/health/container proof | images / device, images / secured-device |
 | LangChain native smoke on the device image | images / langchain |
 | Standalone LangGraph worker/listener image, dependency smoke, vulnerability scan and SBOM | images / langgraph-runtime |
-| Every production image vulnerability scan, SBOM, archive and checksum | images (the job that builds the image) |
+| Production binaries, profile-specific applications, image candidates and runtime fixtures | foundation, clients, images / build |
+| Immutable production image archives and fixture handoff | images / package |
+| Every production image vulnerability scan, SBOM and checksum | images (the job that verifies the image) |
 | Raw contract/Java/Helm release assets, source release SBOM and asset checksums | foundation / check |
+| Packaged Helm metadata/license/example rendering and Kubernetes schemas | foundation / check; product publisher rechecks archive contents |
 | Prepared source/version verification and product registry publication | Build and release binaries |
-| Versioned Helm OCI, all five GHCR image attestations, native/source/image asset provenance | Build and release binaries |
+| Versioned Helm OCI, all production GHCR image attestations, native/source/image asset provenance | Build and release binaries |
 | Pinned branch/SHA development packages and isolated Docker/npm aliases | Manual development release |
+| Artifact Hub repository ownership metadata after public chart publication | Publish Artifact Hub repository metadata (manual, production-release environment) |
 
 Foundation builds the UI once, in its `ui` job. The browser, Java and core MCP
-jobs, Gradle and CI's explicit `--prebuilt-ui` Docker stage consume that artifact.
-Java, examples, Core MCP and scans also wait for the trigger SDK producer's
-prepared dependency seed. All Java download caches use the
-[common cache setup](gradle.md#ci-dependency-reuse); each job retains its own
-additional downloads, including after failed checks.
-Normal local Docker builds retain the source build. Quickstart's tested helper
-image is reused for production Control and Gateway validation; later image jobs
-load it from the `quickstart-evidence` archive instead of rebuilding it.
+jobs consume that artifact. Java captures the checked production Quarkus
+application before the separate published-contract proof, then builds and
+captures the distinct `quickstart` profile. Its `compiled-java` tar preserves
+both applications and the JSON SDK distribution. The examples job retains the
+built SDK repository, and its checked tool archives supply the image catalog.
+The initial trigger SDK producer also resolves declared application, SDK, example,
+bot and Core MCP Java classpaths without executing their tests. The existing
+offline trigger matrix preparation and all actual qualification gates remain.
+Each Java job forwards its completed dependency cache to the next one, with a
+source/run receipt and archive hash. Coverage and initial image fixture compilation
+consume the last Core MCP checkpoint. Native runtime qualification validates and
+uses the actual built Core MCP packages instead of building them again. All
+cross-run Java download caches use the [common cache setup](gradle.md#ci-dependency-reuse);
+each job retains additional downloads, including after failed checks.
+`images / build` imports these required same-run outputs. One musl release build
+supplies Gateway, Tool Host and CLI to every production image. This job also
+prepares the registry, Python environments, all six production image candidates,
+the LangGraph verification extension, LangChain images/packages, the Quickstart
+starter and the executable Gateway benchmark. All compilation, fixture builds
+and dependency resolution for these candidates finish in this phase. A cold
+build requires reachable declared repositories; caches only reduce downloads.
+
+`images / package` validates the source/version receipt and file hashes, loads
+the retained candidates, checks their image config IDs and archives each image.
+It does not compile, resolve build dependencies or invoke a Docker build. Fixture
+permissions are preserved in a tar created before the first Actions upload.
+
+Every runtime gate depends on packaging and loads those exact archives. The
+Quickstart, Control, Gateway, device, secured device and LangGraph gates retain
+their original runtime, browser, database, effect, security, vulnerability and
+SBOM checks. LangChain uses Compose `up --no-build` for services and an
+agent override (`examples/langchain/compose.ci.yaml`) that removes its build
+configuration and forbids pulls for `run --pull never`. A missing agent image
+fails instead of building or pulling a replacement. Smoke
+helpers use `TOOLGATE_ARTIFACT_ONLY=1` and reject missing prepared outputs instead
+of rebuilding them. Tests of governed runtime package/container creation still
+exercise the product's real effects; they do not recompile release binaries.
+The final image gate requires build, package and every verification job to
+succeed. `run_tests: false` is rejected. Publication consumes the checked
+archives/packages and does not rebuild them.
+
+Standalone local Docker commands can explicitly build source. CI selects the
+precompiled Dockerfile stages, which fail when their required inputs are absent.
+The receipts describe same-run material identity; they do not authenticate
+arbitrary artifacts from another run or establish runtime qualification.
 
 The same test on another OS/architecture, with published contracts, another
 database mode or another production binary is a distinct context and remains.
 Prepared product releases use the shared validation bodies in their own complete graph.
-Explicit manual build-only publication keeps its existing behavior.
+Product `build-only` runs all gates and retains the verified bundle without
+publishing it.
 Legacy component workflows remain callable but are absent from the main call
 graph, so their old job bodies do not repeat main checks.

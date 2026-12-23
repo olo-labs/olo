@@ -2,8 +2,51 @@
 
 ## 1.0.0-dev.1
 
-- Require patched glibc and shadow packages when building Control and Device
-  images. Update the shared Docker CLI pin to 29.10.2 with Go 1.27.5.
+- Patch composed images with Go 1.27.5, x/net 0.64.0, Docker CLI 29.10.2
+  and fixed Ubuntu login/passwd packages; keep vulnerability scans blocking.
+
+- Update Vite to 8.4.4 and the TypeScript authoring SDK to patched Zod 4.6.7.
+  Accept only current Zod schemas, with explicit INT/LONG constructors and
+  unchanged canonical Java/Python descriptor vectors.
+
+- Add a private TypeScript authoring preview with declarations, static validation
+  and generation-1 descriptors matching the shared vectors. Runtime execution,
+  governed packaging and full SDK conformance remain tracked in #242.
+
+- Update the Admin UI Vite dependency to 8.4.4 to resolve its blocking npm
+  vulnerability finding.
+
+- Add a .NET 10 authoring preview with attributes, analyzers, typed accessors and
+  generation-1 descriptors aligned with Java/Python, plus verified local NuGet
+  consumption. Runtime execution and full SDK qualification remain in #243.
+
+- Sign the qualified public OLO, ToolGate and Device Helm OCI manifest digests
+  with GitHub Actions OIDC. Verify exact signer/source identities before exposing
+  version tags and again before release finalization; retain the signature
+  receipt with the release assets. Live Artifact Hub badge confirmation requires
+  a signed release to be indexed.
+
+- Publish development Helm charts under `charts-dev/`, keeping alpha/beta/RC/stable
+  charts under `charts/` for public catalogs. Container paths keep exact version tags.
+
+- Add the separate `olo` Helm chart, composing Gateway/Control with scalable
+  LangGraph workers, a trigger admission listener and persistent Linux device
+  ordinals with private container engines. Keep model-router network/trust
+  settings in Helm and model selection priority in ToolGate Admin. Package and
+  publish the OLO chart separately from the existing `olo-toolgate` chart;
+  target-cluster package/trigger execution qualification remains required.
+
+- Reduce Maven Central traffic through sequential Java dependency work, an
+  initial declared-classpath preparation pass and verified cache checkpoints.
+  Reuse built Core MCP packages in native runtime tests and apply bounded 429
+  backoff while preserving compiler/test failures and all qualification gates.
+
+- Retain compiled production profiles, binaries, packages and smoke fixtures
+  through explicit build, package and verification stages. Reuse exact image
+  archives for every runtime gate and publication; reject missing artifacts
+  instead of rebuilding during verification. Qualify development chart registry
+  settings before publication. Use supported Compose run options and remove
+  the LangChain agent's build configuration during verification.
 
 - Keep the published-contract application dependency lock aligned with the
   current Quarkus platform. Compare Builder package bytes against the matching
@@ -99,6 +142,6 @@
   fresh release. Keep only unfinished work in docs/plans, with two root README
   slideshows and separate media, performance and monitoring references.
 
-See [current security scope](https://github.com/olo-labs/olo-toolgate/blob/main/docs/security/zero-trust-boundaries.md) and
-[release preparation](https://github.com/olo-labs/olo-toolgate/blob/main/docs/development/how-to-release.md) before deployment.
+See [current security scope](https://github.com/olo-labs/olo/blob/main/docs/security/zero-trust-boundaries.md) and
+[release preparation](https://github.com/olo-labs/olo/blob/main/docs/development/how-to-release.md) before deployment.
 These notes do not claim complete production or roadmap qualification.

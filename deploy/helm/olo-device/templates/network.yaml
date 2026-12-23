@@ -1,0 +1,22 @@
+{{/* Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 */}}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ include "olo-device.name" . }}}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: linux-device}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- range $key := list "controlTo" "gatewayTo" "registryTo" "artifactTo" }}
+    {{- with index $.Values.networkPolicy $key }}
+    - to: {{ toYaml . | nindent 8 }}
+      ports: [{protocol: TCP, port: 443}]
+    {{- end }}
+    {{- end }}
+    {{- with .Values.networkPolicy.dnsTo }}
+    - to: {{ toYaml . | nindent 8 }}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    {{- end }}
+{{- end }}

@@ -27,29 +27,38 @@ class SameRunReleaseTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError,'immutable same-run'):
                         development.publication_source({**metadata,field:'substituted'},'c'*40)
 
-    def test_checked_chart_uses_the_publication_registry_without_executing_selected_code(self):
+    def test_development_chart_registry_is_prepared_before_qualification(self):
+        from tools.release import compiled_chart as helm
+        source = helm.ROOT/'deploy/helm/olo-toolgate'
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);(root/'assets').mkdir()
-            with tarfile.open(root/'assets/olo-toolgate-3.0.0-dev.1.tgz','w:gz') as archive:
-                raw=b'global:\n  imageRegistry: ghcr.io/olo-labs\n'
-                member=tarfile.TarInfo('olo-toolgate/values.yaml');member.size=len(raw)
-                archive.addfile(member,io.BytesIO(raw))
-            with patch.object(development,'OUTPUT',root),patch.object(development,'run') as execute:
-                development.prepare_development_chart('3.0.0-dev.1','ololab')
-            self.assertIn('imageRegistry: "ololab"',(root/'chart/olo-toolgate/values.yaml').read_text())
-            self.assertEqual(execute.call_count,1)
-            self.assertIn('alpine/helm:3.17.3',execute.call_args.args)
+            root = Path(temporary)
+            import shutil
+            shutil.copytree(source, root/'deploy/helm/olo-toolgate')
+            with patch.object(helm, 'ROOT', root):
+                chart = helm.prepare('ololab')
+            for name in ('values.yaml',):
+                self.assertEqual(yaml.safe_load((chart/name).read_text())['global']['imageRegistry'], 'ololab')
+                self.assertNotEqual((chart/name).read_bytes(), (source/name).read_bytes())
 
-    def test_chart_traversal_is_refused_before_registry_tooling(self):
+    def test_invalid_registry_is_rejected_before_preparing_a_chart(self):
+        from tools.release import compiled_chart as helm
+        with tempfile.TemporaryDirectory() as temporary, patch.object(helm, 'ROOT', Path(temporary)):
+            for registry in ('', '../escape', 'https://private.invalid', 'registry/user'):
+                with self.subTest(registry=registry), self.assertRaisesRegex(ValueError, 'public Docker Hub'):
+                    helm.prepare(registry)
+            self.assertFalse((Path(temporary)/'build').exists())
+
+    def test_chart_traversal_is_rejected_without_extraction(self):
+        from tools.release import compiled_chart
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);(root/'assets').mkdir()
-            with tarfile.open(root/'assets/olo-toolgate-3.0.0-dev.1.tgz','w:gz') as archive:
-                member=tarfile.TarInfo('olo-toolgate/../../escaped');member.size=1
-                archive.addfile(member,io.BytesIO(b'x'))
-            with patch.object(development,'OUTPUT',root),patch.object(development,'run') as execute:
-                with self.assertRaisesRegex(ValueError,'Unsafe Helm'): development.prepare_development_chart('3.0.0-dev.1','ololab')
-            execute.assert_not_called()
-            self.assertFalse((root/'escaped').exists())
+            archive = Path(temporary)/'chart.tgz'
+            with tarfile.open(archive, 'w:gz') as output:
+                member = tarfile.TarInfo('olo-toolgate/../../escaped')
+                member.size = 1
+                output.addfile(member, io.BytesIO(b'x'))
+            with self.assertRaisesRegex(ValueError, 'Unsafe Helm'):
+                compiled_chart.verify(archive, '3.0.0-dev.1', 'ololab')
+            self.assertFalse((Path(temporary)/'escaped').exists())
 
     def setUp(self):
         self.controller='c'*40
@@ -71,7 +80,7 @@ class SameRunReleaseTests(unittest.TestCase):
                 patch.object(development_source,'load',return_value=dict(commit=self.source)), \
                 patch.object(development_source,'verify'), \
                 patch.object(development,'api',side_effect=[self.workflow,dict(jobs=self.jobs)]):
-            return development.same_run('olo-labs/olo-toolgate',self.source,self.controller,run_id)
+            return development.same_run('olo-labs/olo',self.source,self.controller,run_id)
 
     def test_only_this_controllers_qualified_artifacts_are_selected(self):
         self.assertEqual(set(self.select().values()),{123})
@@ -143,6 +152,8 @@ class SameRunReleaseTests(unittest.TestCase):
                 (assets/'compatibility.json').write_text('{}',encoding='utf-8')
                 (assets/'RELEASE-NOTES.md').write_text('Tested release notes',encoding='utf-8')
                 (assets/'sample.olo').write_bytes(b'checked portable bot bytes')
+                (assets/f'olo-{version}.tgz').write_bytes(b'checked OLO chart bytes')
+                (assets/f'olo-device-{version}.tgz').write_bytes(b'checked device chart bytes')
                 evidence=output/'isolated/evidence'
                 for relative in ('sandbox/conformance.json','deployment/conformance.json',
                                  'managed-runtime-image/image.json'):
@@ -153,6 +164,8 @@ class SameRunReleaseTests(unittest.TestCase):
                      patch.object(development,'coordinates',return_value=('owner/repo',self.controller,'owner')), \
                      patch.object(development_source,'load',return_value=selected), \
                      patch.object(development,'run') as execute, \
+                     patch('tools.release.olo_chart.verify') as verify_olo_chart, \
+                     patch('tools.release.olo_chart.publish',return_value='oci://ghcr.io/owner/charts-dev/olo:'+version) as publish_olo_chart, \
                      patch.object(github_release,'release',return_value=None), \
                      patch.object(github_release,'publish') as publish_release, \
                      patch.object(isolated_images,'verify',return_value=promotion), \
@@ -170,6 +183,9 @@ class SameRunReleaseTests(unittest.TestCase):
                         self.assertEqual(checksum,hashlib.sha256((assets/name).read_bytes()).hexdigest())
                     published=json.loads((assets/'development-release.json').read_text())
                     self.assertEqual(published['images'],core|isolated)
+                    self.assertEqual(published['helm'], 'oci://ghcr.io/owner/charts-dev/olo-toolgate:'+version)
+                    self.assertIn('--env', execute.call_args.args)
+                    self.assertIn('HELM_REGISTRY=oci://ghcr.io/owner/charts-dev', execute.call_args.args)
                     self.assertEqual(published['isolatedJava']['marketplaceAcceptance'],'pending')
                     self.assertEqual(json.loads((assets/'compatibility.json').read_text())['gatewayImage'],core['gateway'])
                     if emit_outputs:
@@ -177,7 +193,9 @@ class SameRunReleaseTests(unittest.TestCase):
                                          for name,ref in (isolated|core).items())
                         self.assertEqual(github_output.read_text(),expected)
                     else:self.assertFalse(github_output.exists())
-                    self.assertEqual(execute.call_count,1)  # Registry side effects are mocked; only Helm is requested.
+                    self.assertEqual(execute.call_count,1)  # Existing Gateway chart publisher is retained.
+                    self.assertEqual(verify_olo_chart.call_count,2)
+                    self.assertEqual(publish_olo_chart.call_count,2)
                     development.finalize_development()
                     self.assertEqual(publish_release.call_count,2)
                     self.assertNotIn('finalize',publish_release.call_args.kwargs)

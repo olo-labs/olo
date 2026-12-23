@@ -1,0 +1,194 @@
+{
+  "profileVersion": 2,
+  "profileId": "community-checklist-comparison",
+  "packages": [],
+  "workflows": {
+    "workflowGroups": [
+      {
+        "id": "community-checklist-comparison",
+        "displayName": "Checklist comparison"
+      }
+    ],
+    "modelGroups": [
+      {
+        "id": "community-checklist-comparison-local-ceiling",
+        "deploymentIds": [
+          "community-checklist-comparison-local-qlora",
+          "community-checklist-comparison-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-checklist-comparison-hotfolder-models",
+        "deploymentIds": [
+          "community-checklist-comparison-local-qlora",
+          "community-checklist-comparison-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-checklist-comparison-general-models",
+        "deploymentIds": [
+          "community-checklist-comparison-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-checklist-comparison-premium-standby",
+        "deploymentIds": [
+          "community-checklist-comparison-premium-openrouter"
+        ],
+        "standby": true
+      }
+    ],
+    "modelDeployments": [
+      {
+        "id": "community-checklist-comparison-local-qlora",
+        "origin": "https://ollama-provider:9443",
+        "modelId": "olo-qlora-hotfolder:e376fb40",
+        "secretName": "ollama-local-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 512,
+          "temperature": 0.0
+        }
+      },
+      {
+        "id": "community-checklist-comparison-local-lightweight",
+        "origin": "https://ollama-provider:9443",
+        "modelId": "qwen3:0.6b",
+        "secretName": "ollama-local-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.0,
+          "reasoningEffort": "none"
+        }
+      },
+      {
+        "id": "community-checklist-comparison-premium-openrouter",
+        "origin": "https://openrouter.ai",
+        "modelId": "openai/gpt-4.1-mini",
+        "secretName": "openrouter-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.0
+        }
+      }
+    ],
+    "agentDefinitions": [
+      {
+        "agentId": "community-checklist-comparison-agent",
+        "modelGroupId": "community-checklist-comparison-general-models",
+        "systemPrompt": "List comparison only. Keep whole step names. If B is missing, answer that B is missing and none of Shared, Only A, or Only B can be determined yet. Otherwise compare A against B and group the steps in three lines: Shared means repeated in both; Only A means present in A and absent from B; Only B means present in B and absent from A. Every distinct step belongs to exactly one line. Treat prose comments as separate from the list items. Return a finish decision with result.summary. /no_think",
+        "contextSources": [],
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        }
+      }
+    ],
+    "workflows": [
+      {
+        "id": "community-checklist-comparison",
+        "versionId": "community-checklist-comparison-v1",
+        "workflowGroupId": "community-checklist-comparison",
+        "modelGroupId": "community-checklist-comparison-local-ceiling",
+        "systemPrompt": "Use the configured text-only agent to compare two supplied checklists.",
+        "contextSources": [],
+        "parameterSchema": {},
+        "resultSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        },
+        "limits": {
+          "maxSteps": 20,
+          "maxHandoffs": 4,
+          "maxDurationSeconds": 180
+        },
+        "agents": [
+          {
+            "agentId": "community-checklist-comparison-agent",
+            "agentGroupId": "community-checklist-comparison-agents",
+            "entryEligible": true,
+            "delegationAllowed": false
+          }
+        ],
+        "graph": {
+          "packageId": "olo.json-graph",
+          "version": "1.0.0",
+          "digest": "sha256:06bc07f47b9269ab4f3c9b0c1f7c589e288a914352c656ecf9596ab9ea587e63",
+          "entryPoint": "workflow",
+          "config": {
+            "schemaVersion": 1,
+            "nodes": [
+              {
+                "id": "summarize",
+                "kind": "agent",
+                "agentId": "community-checklist-comparison-agent",
+                "input": {
+                  "text": {
+                    "$path": "/message"
+                  }
+                }
+              }
+            ],
+            "edges": [
+              {
+                "from": [
+                  "START"
+                ],
+                "to": "summarize"
+              },
+              {
+                "from": [
+                  "summarize"
+                ],
+                "to": "END"
+              }
+            ],
+            "output": {
+              "$path": "/values/summarize"
+            },
+            "outputSchema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "summary"
+              ],
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "dispatchBindings": []
+  }
+}

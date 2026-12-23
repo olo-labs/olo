@@ -15,6 +15,12 @@ Defines `ToolHarness`, the testing library every SDK ships, and the recorded exc
 
 ## 2. Harness API
 
+Java's `ToolHarness` creates a unique temporary working directory with owner-only access
+before starting the runtime: mode `0700` on POSIX filesystems, or an explicit
+inheritable ACL granting only the current user access on Windows. A filesystem
+without POSIX permissions or ACLs is refused. Closing the harness attempts to
+remove its working state; fixtures should still use test credentials only.
+
 | Operation | Meaning |
 |---|---|
 | build with fixtures | `global(name, value)`, `secret(name, value)`, `claim(name, value)`, `destination(hostSetting, host)`, recorded exchanges inline or from a resource |

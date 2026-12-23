@@ -25,9 +25,9 @@ Installer downloads use stable names, such as
 download API resolves that name to the current validated installer and sends
 `Cache-Control: no-store`. Versioned prerelease files also use `no-store`, because
 development builds can reuse the same filenames. Versioned final-release files
-use `public, max-age=31536000, immutable`. Manifest endpoints use `no-store`;
-every artifact is verified against its manifest checksum. GitHub releases also
-include these stable installer names.
+use `public, max-age=31536000, immutable` on successful downloads. Manifests and
+failed download responses use `no-store`. Every artifact is verified against its
+manifest checksum. GitHub releases also include these stable installer names.
 In Connect, **Install Chrome extension and client** downloads the same Windows setup EXE, which
 contains the client, native bridge and unpacked Chrome extension. There is no
 separate ZIP download. Open chrome://extensions, enable Developer mode and choose

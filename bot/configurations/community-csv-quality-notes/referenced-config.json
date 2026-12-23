@@ -1,0 +1,125 @@
+{
+  "formatVersion": 2,
+  "tenantId": "destination",
+  "revision": 0,
+  "agents": [
+    {
+      "id": "community-csv-quality-notes-agent",
+      "name": "Csv quality notes agent",
+      "enabled": true,
+      "revision": 1,
+      "ownerUserId": "admin"
+    }
+  ],
+  "agentGroups": [
+    {
+      "id": "community-csv-quality-notes-agents",
+      "name": "Csv quality notes agents",
+      "enabled": true,
+      "revision": 1,
+      "agentIds": [
+        "community-csv-quality-notes-agent"
+      ],
+      "roleIds": [
+        "community-csv-quality-notes-service"
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "enabled": true,
+      "id": "community-csv-quality-notes-service",
+      "managementRules": [],
+      "name": "Csv quality notes service",
+      "portalRole": "BASIC",
+      "revision": 1,
+      "roleType": "ACTOR_SERVICE"
+    }
+  ],
+  "grants": [
+    {
+      "enabled": true,
+      "id": "community-csv-quality-notes-service",
+      "name": "Csv quality notes authority",
+      "purpose": "SERVICE",
+      "revision": 1,
+      "scope": {
+        "actions": [
+          "workflow.execute",
+          "model.infer"
+        ],
+        "allActions": false,
+        "conditions": {
+          "devicePosture": [],
+          "expiresAtUnixMs": 0,
+          "highRisk": false,
+          "hoursUtc": [],
+          "networkCidrs": [],
+          "notBeforeUnixMs": 0,
+          "regions": [],
+          "requireOnline": false
+        },
+        "deviceGroups": {
+          "all": true,
+          "ids": []
+        },
+        "resources": [
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "workflow-group:community-csv-quality-notes"
+          },
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "model-group:community-csv-quality-notes-local-ceiling"
+          },
+          {
+            "kind": "CUSTOM",
+            "match": "EXACT",
+            "locator": "model-group:community-csv-quality-notes-general-models"
+          }
+        ],
+        "toolGroups": {
+          "all": true,
+          "ids": []
+        }
+      },
+      "sourceId": "community-csv-quality-notes-service",
+      "sourceType": "ROLE"
+    }
+  ],
+  "tools": [],
+  "toolGroups": [
+    {
+      "enabled": true,
+      "id": "default-tools",
+      "name": "Default tool group",
+      "revision": 15,
+      "toolIds": []
+    }
+  ],
+  "deviceGroups": [
+    {
+      "deviceIds": [],
+      "enabled": true,
+      "id": "default-devices",
+      "name": "Default device group",
+      "revision": 2
+    }
+  ],
+  "bindings": [],
+  "policies": [],
+  "extractors": [],
+  "teams": [],
+  "devices": [],
+  "delegations": [],
+  "agentDelegations": [],
+  "workloadBindings": [],
+  "requiredIdentities": [
+    {
+      "id": "admin",
+      "teamIds": []
+    }
+  ]
+}

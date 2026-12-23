@@ -30,7 +30,7 @@ class SharedReleaseJobTests(unittest.TestCase):
         self.assertIs(automatic['clients']['with']['run_tests'],True)
         self.assertIs(automatic['images']['with']['run_tests'],True)
         self.assertNotIn('release',automatic)
-        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients'})
+        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients','coverage','zero-trust-diagnostics'})
         for name in ('client','images'):
             self.assertIs(workflow(name)['on']['workflow_call']['inputs']['run_tests']['default'],True)
 

@@ -1,14 +1,41 @@
-# Copyright 2026 OLO Labs
-# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
 apiVersion: v2
 name: olo-toolgate
-description: OLO ToolGate foundation chart; intentionally contains no workloads
+description: OLO ToolGate Gateway and optional Control with online authorization and
+  external PostgreSQL
 type: application
 version: 1.0.0-dev.1
 appVersion: "1.0.0-dev.1"
-home: https://github.com/olo-labs/olo-toolgate
+home: https://github.com/olo-labs/olo
 sources:
-  - https://github.com/olo-labs/olo-toolgate
+- https://github.com/olo-labs/olo
 maintainers:
-  - name: OLO Labs
-    url: https://github.com/olo-labs
+- name: OLO Labs
+  url: https://github.com/olo-labs
+icon: https://raw.githubusercontent.com/olo-labs/olo/main/apps/admin-ui/src/assets/olo-favicon.svg
+keywords:
+- olo
+- toolgate
+- mcp
+- gateway
+- authorization
+- security
+- agents
+annotations:
+  artifacthub.io/category: security
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "true"
+  artifacthub.io/links: |
+    - name: Source
+      url: https://github.com/olo-labs/olo
+    - name: Support
+      url: https://github.com/olo-labs/olo/issues
+    - name: Deployment prerequisites
+      url: https://github.com/olo-labs/olo/blob/main/docs/deployment/production.md
+  catalog.cattle.io/display-name: OLO ToolGate
+  catalog.cattle.io/os: linux
+  artifacthub.io/images: |
+    - name: control
+      image: ghcr.io/olo-labs/olo-toolgate-control:1.0.0-dev.1
+    - name: gateway
+      image: ghcr.io/olo-labs/olo-toolgate-gateway:1.0.0-dev.1

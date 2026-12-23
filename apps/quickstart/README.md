@@ -44,10 +44,11 @@ The embedded registry remains installation infrastructure, separate from bots.
 See [upstream release](https://github.com/distribution/distribution/releases/tag/v3.1.2)
 and the current image verification evidence in the workflow/security status.
 
-The Docker CLI is separately pinned by digest to 29.10.2, built with Go 1.27.5,
-for the Go stdlib fixes reported by the image scans. Device and debug-device
-use the same CLI pin. The registry compiler above is a separate build input.
-Rebuild and run the blocking HIGH/CRITICAL scans for each composed image;
-the CLI version alone does not qualify an image.
-Quickstart also upgrades Ubuntu packages during image composition before
-installing Python dependencies.
+The Docker CLI is separately pinned to 29.10.2, built with Go 1.27.5, to repair
+the additional stdlib finding from the refreshed vulnerability database. The
+Device and debug-device images use that same patched CLI pin.
+
+Control and the independent Device base upgrade `login` and `passwd` to at least
+`1:4.13+dfsg1-4ubuntu3.4` and fail the build if the fixed packages are unavailable.
+Quickstart and Secured Device inherit those checked packages. Rebuild images to
+apply these fixes; the HIGH/CRITICAL image scan remains a required gate.

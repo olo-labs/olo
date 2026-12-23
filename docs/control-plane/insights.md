@@ -226,9 +226,9 @@ than summary retention and for tenants currently over quota, because their summa
 - An endpoint client that predates relayed trace context (it does not send `Toolgate-Client-Features:
   remote-task-context.v1`) runs relayed calls without trace or execution context and reports no client span. Insights
   does not yet mark these attempts.
-- The overhead budgets of [Operator Insights](insights.md) are not yet measured on production-like hardware
-  ([#214](https://github.com/olo-labs/olo-toolgate/issues/214)). Release-gate results are in the
-  [Stage 7 report](insights.md).
+- [Issue #214](https://github.com/olo-labs/olo/issues/214) tracks measurement of the Operator Insights
+  overhead budgets on production-like hardware. Follow the [performance guidance](../operations/performance.md)
+  and attach measured results to the qualification PR or its CI artifacts.
 
 - Span decisions are kept per Control replica. A call whose spans reach two replicas may be kept on one and decided
   on the other; both apply the same rule, so they agree except under memory pressure.

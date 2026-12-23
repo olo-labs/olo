@@ -16,6 +16,11 @@ current supported fields. Unknown settings and embedded secret values are reject
 - Set explicit ingress TLS and NetworkPolicy peers for runtime, management, Control,
   database and DNS traffic. Keep management endpoints restricted.
 - Configure replica/resources, PDB and optional HPA/ServiceMonitor for your cluster.
+- Optional `gateway.models` configures exact HTTPS model-router origins, a trusted
+  CA Secret (`ca.pem`) and allowed destination ports. Add explicit
+  `gateway.networkPolicy.modelTo` peers. Model deployments, vault credentials and
+  candidate priority remain in [ToolGate Admin configuration](../../../docs/help/models.md).
+  This chart does not deploy a model router or store provider keys in values.
 - Optionally configure `control.cache` for an existing Redis/Valkey endpoint, mounted
   credentials and `control.networkPolicy.cacheTo`/`dnsTo`. See
   [shared cache configuration](../../../docs/deployment/shared-cache.md).

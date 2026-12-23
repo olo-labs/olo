@@ -6,7 +6,7 @@
   "nativeBinarySourcesUnchangedSinceQualification": true,
   "applicationSourcesUnchangedSinceImageBuild": true,
   "nativeQualification": {
-    "workflowRun": "https://github.com/olo-labs/olo-toolgate/actions/runs/39555926749",
+    "workflowRun": "https://github.com/olo-labs/olo/actions/runs/39555926749",
     "summary": {
       "formatVersion": 1,
       "sourceSha": "1000948763f3e91e98c6661f67b90095d362eb58",

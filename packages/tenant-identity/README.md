@@ -9,3 +9,8 @@ Native and Tool Host installations persist the tenant, Control origin, manifest 
 The leaf verifier requires a tenant-owned published CA, the exact server/tenant/device subject, matching key fingerprint, current bounded lifetime and client-only extended usage. Native/enrolled identities also bind the exact user/device URI. Preprovisioned workload identities require the canonical device URI; Control still matches it against the enrolled user record when authenticating requests.
 
 Run the verifier tests with `cargo test --locked -p olo-toolgate-tenant-identity`. These cryptographic checks complement dedicated tenant credentials, mounts and execution pools; they do not replace operating-system isolation or release qualification.
+
+RSA test signing requires the workspace-pinned `rsa` 0.10 series to address
+[RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html).
+Production RSA verification continues to use `ring`;
+test signing keys are generated for each test process and are not deployment keys.

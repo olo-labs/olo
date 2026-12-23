@@ -47,8 +47,7 @@ def command(args):
 
 def run(args, capture=False, expect_failure=False, env=None):
     print('+ ' + ' '.join(args), flush=True)
-    result = subprocess.run(command(args), cwd=ROOT, text=True, encoding='utf-8',
-                            capture_output=capture or expect_failure, env=env)
+    result = subprocess.run(command(args), cwd=ROOT, text=True, encoding='utf-8', capture_output=capture or expect_failure, env=env)
     if expect_failure:
         if result.returncode == 0: raise SystemExit('Expected rejection but command passed: '+args[0])
         print('Expected negative-path rejection verified')
@@ -61,6 +60,10 @@ def run(args, capture=False, expect_failure=False, env=None):
 
 def python(*args):
     return run([sys.executable,*args])
+
+
+def java_example_tools(maven=False):
+    return os.name != 'nt' and not DOCKER and shutil.which('bash') and shutil.which('cargo') and (not maven or shutil.which('mvn'))
 
 
 def publication_proof(prebuilt_ui=False):
@@ -158,6 +161,7 @@ def main():
         python('tools/ci/preflight.py')
         python('tools/release/notes.py', '--check')
         python('-m','unittest','discover','-s','tests/ci','-v')
+        python('tools/dotnet/check.py')
     if part('python'):
         python('tools/ui/generate.py','--check')
         python('tools/quality.py')
@@ -172,6 +176,7 @@ def main():
                 env=dict(os.environ, PYTHONPATH=quickstart_path))
     if args.ci_common and part('ui'):
         run(['npm','ci','--ignore-scripts'])
+        run(['npm','run','sdk:check'])
         run(['npm','run','contracts:check'])
         run(['npm','run','contracts:build'])
         run(['npm','--workspace','@olo-labs/toolgate-contracts','test'])
@@ -191,6 +196,7 @@ def main():
             os.environ.update({name:db[name] for name in old})
             try:
                 run(['gradle',*(['-PprebuiltAdminUi=true'] if args.ci_common else []),'projects','javaCheck','build'])
+                if args.ci_common: python('tools/ci/production_build.py', 'capture-java', '--profile', 'prod')
                 publication_proof(prebuilt_ui=args.ci_common)
                 if not args.ci_common: run(['gradle',':control-plane:enterpriseTest'])
                 python('tools/enterprise/custody.py')
@@ -204,13 +210,16 @@ def main():
         run(['cargo','clippy','--workspace','--all-targets','--locked','--','-D','warnings'])
     if part('examples'):
         # The Java SDK's Gradle and Maven plugins on a sample project, end to end through toolgate pack.
-        if os.name != 'nt' and not DOCKER and shutil.which('mvn') and shutil.which('cargo'): run(['bash','tool-sdk/java-sdk/e2e/run.sh'])
+        if java_example_tools(maven=True): run(['bash','tool-sdk/java-sdk/e2e/run.sh'])
+        elif args.ci_common: raise SystemExit('Java SDK gate requires bash, Maven and native Cargo')
         else: print('Skipping the Java SDK plugin end-to-end run: it needs bash, mvn and a local cargo')
         # The Java example tool packages under examples/java-tools and examples/mocked-tools: tests, @Examples, packs, and each fat jar answering tools/list.
-        if os.name != 'nt' and not DOCKER and shutil.which('cargo'): run(['bash','examples/run-java-examples.sh'])
+        if java_example_tools(): run(['bash','examples/run-java-examples.sh'])
+        elif args.ci_common: raise SystemExit('Java example gate requires bash and native Cargo')
         else: print('Skipping the Java example tools: they need bash and a local cargo')
     if not args.ci_common:
         run(['npm','ci','--ignore-scripts'])
+        run(['npm','run','sdk:check'])
         run(['npm','run','contracts:check'])
         run(['npm','run','contracts:build'])
         run(['npm','--workspace','@olo-labs/toolgate-contracts','test'])

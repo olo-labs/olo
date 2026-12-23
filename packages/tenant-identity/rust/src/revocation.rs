@@ -648,7 +648,7 @@ mod tests {
         pkcs1v15::SigningKey,
         signature::{SignatureEncoding, Signer},
         traits::PublicKeyParts,
-        RsaPrivateKey,
+        PrivateKey,
     };
     use std::sync::OnceLock;
     const TENANT: &str = "10000000-0000-4000-8000-000000000001";
@@ -740,21 +740,21 @@ mod tests {
         executions.observe(&state);
         assert!(executions.active.is_empty());
     }
-    fn key() -> &'static RsaPrivateKey {
-        static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
-        KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap())
+    fn key() -> &'static PrivateKey {
+        static KEY: OnceLock<PrivateKey> = OnceLock::new();
+        KEY.get_or_init(|| PrivateKey::new(&mut rand::rng(), 2048).unwrap())
     }
-    fn trust(key: &RsaPrivateKey) -> KillTrustKey {
+    fn trust(key: &PrivateKey) -> KillTrustKey {
         KillTrustKey {
             kid: "organization".into(),
-            n: URL_SAFE_NO_PAD.encode(key.n().to_bytes_be()),
-            e: URL_SAFE_NO_PAD.encode(key.e().to_bytes_be()),
+            n: URL_SAFE_NO_PAD.encode(key.n_bytes()),
+            e: URL_SAFE_NO_PAD.encode(key.e_bytes()),
         }
     }
     fn verifier() -> Verifier {
         Verifier::new(TENANT, &[trust(key())]).unwrap()
     }
-    fn sign_with(value: &Value, typ: &str, key: &RsaPrivateKey) -> String {
+    fn sign_with(value: &Value, typ: &str, key: &PrivateKey) -> String {
         let header = serde_json::json!({"alg":"RS256","typ":typ,"kid":"organization"});
         let message = format!(
             "{}.{}",
@@ -764,7 +764,7 @@ mod tests {
         let signature = SigningKey::<rsa::sha2::Sha256>::new(key.clone()).sign(message.as_bytes());
         format!("{}.{}", message, URL_SAFE_NO_PAD.encode(signature.to_vec()))
     }
-    fn kill_with(id: &str, epoch: u64, mode: &str, key: &RsaPrivateKey) -> KillEvent {
+    fn kill_with(id: &str, epoch: u64, mode: &str, key: &PrivateKey) -> KillEvent {
         let mut value = serde_json::json!({"eventId":id,"issuer":"control","tenantId":TENANT,"authorizationEpoch":epoch,
             "scope":{"kind":"TENANT"},"mode":mode,"reason":"Exact e\u{0301} reason","issuedAtUnixMs":1000});
         value["signature"] = sign_with(&value, EVENT, key).into();
@@ -783,7 +783,7 @@ mod tests {
         epoch: u64,
         kills: &[KillEvent],
         recoveries: &[RecoveryEvent],
-        key: &RsaPrivateKey,
+        key: &PrivateKey,
     ) -> Vec<u8> {
         let mut value = serde_json::json!({"tenantId":TENANT,"authorizationEpoch":epoch,"kills":kills,"recoveries":recoveries});
         value["signature"] = sign_with(&value, PUSH, key).into();
@@ -899,7 +899,7 @@ mod tests {
             v.verify_push(&serde_json::to_vec(&value).unwrap()),
             Err(Failure::TenantMismatch)
         ));
-        let foreign = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
+        let foreign = PrivateKey::new(&mut rand::rng(), 2048).unwrap();
         let other = Verifier::new(TENANT, &[trust(&foreign)]).unwrap();
         let forged = push_with(
             1,
@@ -1058,7 +1058,7 @@ mod tests {
             )
             .unwrap();
         let original = state.encode().unwrap();
-        let rotated = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
+        let rotated = PrivateKey::new(&mut rand::rng(), 2048).unwrap();
         let current = Verifier::new(TENANT, &[trust(&rotated)]).unwrap();
         let fresh = |epoch, kills: &[KillEvent]| {
             current

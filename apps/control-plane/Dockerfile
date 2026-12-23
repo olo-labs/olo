@@ -1,7 +1,9 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
 ARG ADMIN_UI_SOURCE=console-build
-FROM rust:1.94.1-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS package-cli
+ARG CONTROL_SOURCE=build
+ARG PACKAGE_CLI_SOURCE=package-cli-build
+FROM rust:1.94.1-alpine@sha256:77237dd363a0b127bb5ef532c2d64c0deb380b738e43a9c4bdac73398d6d0a08 AS package-cli-build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION TOOL-SDK-GUIDE.md ./
 COPY packages/contracts/rust packages/contracts/rust
@@ -20,6 +22,11 @@ RUN --mount=type=cache,id=toolgate-gateway-registry,target=/usr/local/cargo/regi
     --mount=type=cache,id=toolgate-package-cli-musl,target=/src/target,sharing=locked \
     cargo build --release --locked -p toolgate-cli && cp target/release/toolgate /usr/local/bin/toolgate && \
     sh collect-notices.sh /licenses
+
+FROM scratch AS package-cli-prebuilt
+COPY build/ci/compiled/rust/toolgate /usr/local/bin/toolgate
+COPY build/ci/compiled/rust/licenses /licenses
+FROM ${PACKAGE_CLI_SOURCE} AS package-cli
 
 FROM node:22-bookworm-slim@sha256:43ac6c60b8f89723f746e8a92ce91abd5017e627ce1ddfe4238355d3a30b772c AS console-build
 WORKDIR /workspace
@@ -86,12 +93,20 @@ RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && \
     cd examples/java-tools && ./gradlew --no-daemon -PtoolgateSdkRepo=/workspace/build/sdk-repo :hotfolder:toolgatePackage :hotfolder-watch:toolgatePackage && \
     cd /workspace && python3 seal-workflow-assets.py examples/java-tools build/workflow-stack-packages
 
+# CI imports the exact captured profile and shared package outputs.
+FROM scratch AS control-prebuilt
+ARG QUARKUS_PROFILE=prod
+COPY build/ci/compiled/control-${QUARKUS_PROFILE}/ /workspace/
+COPY build/core-mcp/ /workspace/build/core-mcp/
+COPY build/workflow-stack-packages/ /workspace/build/workflow-stack-packages/
+FROM ${CONTROL_SOURCE} AS compiled
+
 # Builder compiles canonical SDK projects; its fixed toolchain requires javac.
 FROM eclipse-temurin:21-jdk-noble@sha256:70898f0f893a6b772a0f29834d8b022e3ac20b6a0c33a922973cf66342ef56be
 ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.title="OLO ToolGate Control Plane" \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate" \
+      org.opencontainers.image.source="https://github.com/olo-labs/olo" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION
@@ -103,23 +118,26 @@ RUN test -s /etc/ssl/certs/ca-certificates.crt && \
       -e 's@https://security.ubuntu.com@https://azure.archive.ubuntu.com@g' \
       /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 update && \
-    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libbrotli1 libc6 libc-bin login passwd && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --no-install-recommends \
+      --only-upgrade apt libapt-pkg6.0t64 login passwd libbrotli1 libc-bin libc6 locales && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 && \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 && \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.39-0ubuntu8.13 && \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge 1:4.13+dfsg1-4ubuntu3.4 && \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge 1:4.13+dfsg1-4ubuntu3.4 && \
+    for package in login passwd; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 1:4.13+dfsg1-4ubuntu3.4 || exit 1; \
+    done && \
+    for package in libc-bin libc6 locales; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 2.39-0ubuntu8.13 || exit 1; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG CLIENT_ASSETS_DIR=deploy/client-assets/empty
 ARG CLIENT_DOWNLOADS_DIRECTORY=""
 COPY --chown=65532:65532 ${CLIENT_ASSETS_DIR}/ /opt/toolgate/client-downloads/
 ENV TOOLGATE_CLIENT_DOWNLOADS_DIRECTORY=$CLIENT_DOWNLOADS_DIRECTORY
-COPY --from=build --chown=65532:65532 /workspace/apps/control-plane/build/quarkus-app/ /app/
-COPY --from=build /workspace/tool-sdk/json-sdk/build/install/toolgate-json-sdk/ /opt/toolgate/json-sdk/
-COPY --from=build /workspace/build/core-mcp/ /opt/toolgate/core-mcp/
-COPY --from=build /workspace/build/workflow-stack-packages/ /opt/toolgate/workflow-stack/packages/
+COPY --from=compiled --chown=65532:65532 /workspace/apps/control-plane/build/quarkus-app/ /app/
+COPY --from=compiled /workspace/tool-sdk/json-sdk/build/install/toolgate-json-sdk/ /opt/toolgate/json-sdk/
+COPY --from=compiled /workspace/build/core-mcp/ /opt/toolgate/core-mcp/
+COPY --from=compiled /workspace/build/workflow-stack-packages/ /opt/toolgate/workflow-stack/packages/
 COPY --from=package-cli /usr/local/bin/toolgate /usr/local/bin/toolgate
 COPY --from=package-cli /licenses /usr/share/licenses/olo-toolgate/package-cli/
 COPY LICENSE apps/control-plane/NOTICE.md /usr/share/licenses/olo-toolgate/

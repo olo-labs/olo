@@ -1,0 +1,1 @@
+Checks: inspect service health, inspect sanitized logs. Escalation and permissions not supplied.

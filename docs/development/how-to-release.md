@@ -36,6 +36,18 @@ reservations are not recycled; gaps are expected. Numbers are allocated per
 base version and shared across release channels. Published stable versions omit
 the counter and cannot be published again with different bytes.
 
+All first-party container tags and all three Helm chart `version`/`appVersion`
+fields use that same public release version. For example, final release build
+123 publishes `2.0.0`, while beta build 123 publishes `2.0.0-beta.123`.
+The four-part `numericVersion` (`2.0.0.123`) is platform metadata for native
+installers, never a container tag or Helm release version. Publication rejects
+identities that substitute that platform value for the public version.
+Development Helm versions publish under `oci://ghcr.io/olo-labs/charts-dev/`;
+alpha/beta/RC/stable versions publish under `oci://ghcr.io/olo-labs/charts/`.
+This applies to `olo-toolgate`, `olo` and `olo-device`, including manual and
+release-line development builds. Container repositories retain their existing
+paths and use exact channel-specific tags or recorded immutable digests.
+
 Examples:
 
 - `1.0.0-alpha.1`, `1.0.0-beta.2`, `1.0.0-beta.3`, then `1.0.0-rc.4`, then
@@ -63,6 +75,11 @@ cannot prove that a source change is backward compatible.
   Initialization runs on main; build and publication run on the release line.
 - GitHub npm, Maven and GHCR use the built-in `GITHUB_TOKEN` by default. Existing package
   access settings must grant this repository access.
+- The public chart repositories must already permit anonymous pulls. Public
+  publication signs `olo`, `olo-toolgate` and `olo-device` through the protected
+  publisher's existing `id-token: write` and `packages: write` permissions.
+  No chart signing private-key secret is required. Keep the workflow and release
+  branches protected; PR/development jobs are not production chart signers.
 - For a custom Maven repository, set environment variable `MAVEN_REPOSITORY_URL` and
   secrets `MAVEN_USERNAME` and `MAVEN_PASSWORD`. Credentials must be explicit for custom
   repositories; the GitHub token is never used as a fallback there.
@@ -84,12 +101,28 @@ The same tested image archives are published to GHCR and Docker Hub with immutab
 Retries verify existing image identity and reject conflicting versions; no images are rebuilt.
 Existing development workflows remain separate and retain their own credentials/behavior.
 
+Public release `registry-publication.json` includes a mandatory `helmSignatures`
+receipt: `schemaVersion: 1`, `version`, `identity`, `issuer`, `publisherCommit`,
+`sourceCommit`, and `charts`. The `charts` object contains exactly `olo`,
+`olo-toolgate` and `olo-device`; each entry records `reference` (the immutable
+GHCR manifest reference) and `archiveSha256` (the qualified chart archive hash).
+The publisher stages and signs all three charts, then republishes and anonymously
+checks each repository's existing Artifact Hub ownership metadata before exposing
+any version tag. Missing, mismatched or unreadable ownership metadata stops chart
+promotion. Bootstrap or repair it with the manual metadata workflow described in
+the [catalog guide](../deployment/helm-catalogs.md#repository-badges-and-publisher-status).
+Finalization compares the receipt to the actual public manifests and
+qualified archives and re-verifies signatures. It rejects missing receipts;
+old unsigned stores/receipts are not silently upgraded or accepted. Keep the
+receipt and signature results with the release's checksummed, attested assets.
+See [chart trust and consumer verification](../deployment/helm-catalogs.md#repository-badges-and-publisher-status).
+
 ## Prepare a new branch or increment a patch
 
 Merge the release tooling into main first. Before creating child lines from an
 existing release branch, synchronize these release tooling changes into that
 source line through a reviewed PR. Preparation retains the selected source code;
-it does not copy controller tooling into the source tree. Open **Actions → Prepare release branch**,
+it does not copy controller tooling into the source tree. Open **Actions â†’ Prepare release branch**,
 run the controller on **main**, and choose `source_branch`, `source_commit`
 (`latest` or a full 40-character ancestor SHA), and `action`:
 
@@ -170,7 +203,7 @@ merging the breaking changes. Bring applicable fixes into main as well.
 
 ## Build and optionally publish
 
-Open **Actions → Build and release binaries**, select the target line (for
+Open **Actions â†’ Build and release binaries**, select the target line (for
 example **release/1.x** or **release/1.1.x**), choose
 `build-only` or `build-and-publish`, choose the `channel` (`dev`, `alpha`, `beta`,
 `rc` or `release`; default `dev`), and leave `build_run_id` empty for a new build.
@@ -182,9 +215,22 @@ gh workflow run build-release.yml --ref release/1.x -f mode=build-only -f channe
 When reusing a `build_run_id`, the original build's channel and version are kept
 and the `channel` input is ignored.
 
+The [shared artifact flow](ci-check-ownership.md) retains the compiled Java
+profiles, UI, native binaries and packages. Its production build prepares all
+image candidates and verification fixtures, packaging archives those candidates,
+and runtime gates load the exact archives. Packaging, runtime verification and
+publication have no source-build fallback. `build-only` still runs all gates;
+it only omits publication. A first build works without dependency caches when
+the declared repositories are available.
+
+
 The workflow reads the base version at the dispatch commit, reserves the next number,
-and records immutable `release-builds/<base>/<number>`, `prepared/<version>` and
-`release-runs/<version>` bookkeeping tags. The generated `release.json` records
+and records the attempt in `release-builds/<base>/<number>`. After all verification
+gates succeed and the attested bundle is uploaded, **Claim verified release
+version** creates `prepared/<version>` and `release-runs/<version>` for that run.
+A build that fails before this claim can be rebuilt with the same stable version
+by starting a new dispatch with no reuse ID. Once claimed, the version stays
+bound to that bundle through publication retries. The generated `release.json` records
 the selected source and version; it is a build artifact, not another tracked
 version configuration. The build never follows a newer branch head halfway
 through execution.
@@ -216,7 +262,9 @@ Reuse must identify the same release line and trusted original workflow. Its
 source commit, reservation, original successful gates and bundle checksums are
 verified. A foreign line/run or incomplete bundle is rejected. Reuse does not
 allocate a number or rebuild packages. Use **Re-run failed jobs** to continue the
-same build; dispatch a fresh run with no reuse ID for a new release number.
+same build with the original workflow revision. If the publisher needed a workflow
+fix, start a new dispatch on the updated branch with the original build run ID.
+Dispatch with no reuse ID for a new release number.
 
 ## Published outputs
 
@@ -227,12 +275,24 @@ same build; dispatch a fresh run with no reuse ID for a new release number.
 | `@olo-labs/toolgate-contracts` | GitHub npm Packages |
 | Control, Gateway, Quickstart, device, secured device, LangGraph runtime (`olo-toolgate-langgraph-runtime`) | `ghcr.io/olo-labs/<image>:1.0.0-beta.42` and `docker.io/<namespace>/<image>:1.0.0-beta.42` |
 | Helm chart | `oci://ghcr.io/olo-labs/charts/olo-toolgate:1.0.0-beta.42` |
+| OLO Linux device Helm chart | `oci://ghcr.io/olo-labs/charts/olo-device:1.0.0-beta.42` |
+| OLO orchestration Helm chart | `oci://ghcr.io/olo-labs/charts/olo:1.0.0-beta.42` |
 | Installers, distributions, SDK JARs, all bot `.olo` bundles, standalone `.olotool` packages, bot/tool inventories, SBOMs and manifests | GitHub Release `v1.0.0-beta.42` |
 
 The owner follows the repository owner if this repository is forked. Public npm, crates.io,
 Packagist and Java SDK registry publication are not configured by this pipeline; their checked
 distributions are available as release assets. Installers remain unsigned/not notarized,
 as in the existing native packaging workflow. Provenance does not claim OS code signing.
+
+The new `olo` chart vendors the matching `olo-toolgate` dependency. The foundation
+producer packages all three charts; publication uses those retained archives and records
+`helmOlo` and `helmDevice` separately from the existing `helm` coordinate. Neither chart is renamed
+or substituted for the other. Manual development packaging now requires Helm on
+the authoring host as well as the existing Docker tooling. The OLO image registry
+is selected at build time; model priority stays in published Admin configuration.
+Follow the [OLO chart guide](../../deploy/helm/olo/README.md) for installation and
+the target-cluster package/trigger qualification that release structural checks
+do not execute.
 
 All required registries and attestations must succeed before the GitHub release becomes
 public. Dev/alpha/beta/RC releases are prereleases. npm publication initially uses an immutable build

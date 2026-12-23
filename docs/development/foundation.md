@@ -1,5 +1,14 @@
 # Foundation developer workflow
 
+The shared UI foundation group and full repository check also run
+`npm run sdk:check` for the private [TypeScript authoring preview](../../tool-sdk/typescript-sdk/README.md).
+This validates declarations and descriptor bytes; execution conformance remains #242.
+
+The .NET authoring preview uses .NET SDK 10.x. Run `python tools/dotnet/check.py`
+for its locked restore, tests, vulnerability audit and installed-package checks.
+The full repository check and dedicated foundation SDK job run the same command.
+See the [component guide](../../tool-sdk/dotnet-sdk/README.md) for scope and limits.
+
 ## Before committing
 
 Run `npm ci` to install workspace dependencies and the repository pre-commit hook.
@@ -187,7 +196,10 @@ Manual publication requires the matching tag already to exist. Configure the
 protected environment before using publication. Rust/npm/Composer package
 publication remains registry opt-in; their identities and source packages exist.
 
-Helm OCI is `oci://ghcr.io/olo-labs/charts/olo-toolgate:<chart-version>`.
+Helm OCI uses `oci://ghcr.io/olo-labs/charts/<chart>:<chart-version>` for
+alpha/beta/RC/stable and `oci://ghcr.io/olo-labs/charts-dev/<chart>:<chart-version>`
+for development. Chart names are `olo-toolgate`, `olo` and `olo-device`; see
+[Helm distribution and catalogs](../deployment/helm-catalogs.md).
 Reserved runtime image names are `ghcr.io/olo-labs/olo-toolgate-{quickstart,
 gateway,control}:<product-version>`.
 No image is built or published until its owning module delivers a real service.

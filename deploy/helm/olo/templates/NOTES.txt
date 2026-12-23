@@ -1,0 +1,15 @@
+OLO orchestration resources have been submitted to Kubernetes.
+
+Runtime workers: {{ include "olo.name" . }}-runtime
+{{- if .Values.devices.enabled }}
+Linux device ordinals: {{ include "olo-device.name" .Subcharts.devices }}
+{{- else }}
+Device pool: not installed. Use olo-device separately or opt into devices.enabled.
+{{- end }}
+
+Each device requires its own enrollment and connection approval. In ToolGate Admin,
+assign signed packages to the intended devices, configure model deployments and
+ordered model groups, then prepare/publish the workflow and its trigger binding.
+
+The chart references existing installation Secrets and external services.
+See deploy/helm/olo/README.md for required configuration and live qualification.

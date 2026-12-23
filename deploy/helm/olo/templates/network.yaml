@@ -1,0 +1,39 @@
+{{/* Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 */}}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ include "olo.name" . }}-workers}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: olo, app.kubernetes.io/instance: {{ .Release.Name }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: control}
+      ports: [{protocol: TCP, port: 19460}]
+  egress:
+    {{- range $key := list "controlTo" "gatewayTo" "registryTo" "artifactTo" }}
+    {{- with index $.Values.networkPolicy $key }}
+    - to: {{ toYaml . | nindent 8 }}
+      ports: [{protocol: TCP, port: 443}]
+    {{- end }}
+    {{- end }}
+    {{- with .Values.networkPolicy.dnsTo }}
+    - to: {{ toYaml . | nindent 8 }}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ include "olo.name" . }}-control-runtime}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: control}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: olo, app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: langgraph}
+      ports: [{protocol: TCP, port: 19460}]
+{{- end }}

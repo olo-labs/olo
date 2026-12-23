@@ -10,8 +10,6 @@ concurrency:
   group: toolgate-ci-manual-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  # Explicit operator runs bypass RC title and CI enablement admission.
-  # Keep the same validation and build stages as ToolGate CI.
   preflight:
     uses: ./.github/workflows/preflight.yml
     with:
@@ -20,7 +18,7 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/foundation.yml
   clients:
-    needs: preflight
+    needs: foundation
     uses: ./.github/workflows/client.yml
     with:
       shared_checks: true
@@ -29,14 +27,18 @@ jobs:
     needs:
     - foundation
     - clients
+    - coverage
+    - zero-trust-diagnostics
     uses: ./.github/workflows/images.yml
     with:
       run_tests: true
   coverage:
-    needs: preflight
+    needs: foundation
     uses: ./.github/workflows/quality-summary.yml
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    with:
+      dependency_seed: true
   zero-trust-diagnostics:
     needs: preflight
     uses: ./.github/workflows/zero-trust-scorecard.yml

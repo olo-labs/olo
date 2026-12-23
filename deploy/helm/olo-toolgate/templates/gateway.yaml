@@ -3,12 +3,17 @@
 {{- $g := .Values.gateway }}
 {{- $name := include "olo-toolgate.gatewayName" . }}
 {{- $config := deepCopy $g.config }}
+{{- $modelOrigins := list }}
+{{- range $origin := $g.models.allowedOrigins }}
+{{- $modelOrigins = append $modelOrigins ($origin | lower | trimSuffix ":443") }}
+{{- end }}
 {{- if lt (int $g.config.limits.requestTimeoutMs) 10000 }}{{ fail "online authority requires at least a ten second ingress deadline" }}{{ end }}
 {{- $control := dict "tenantId" (required "Gateway requires its provisioned tenant UUID" $g.control.tenantId) "url" (required "Gateway requires its canonical tenant Control origin" $g.control.url) "tokenPath" "/etc/toolgate/control-auth/access-token" "developmentLoopbackHttp" false }}
 {{- if $g.control.caSecret }}{{- $_ := set $control "caCertificatePath" "/etc/toolgate/control-ca/ca.pem" }}{{- end }}
 {{- $_ := set $config "control" $control }}
 {{- $_ := set $config "publicDiscovery" (dict "controlOrigin" $g.control.url "gatewayOrigin" (required "Gateway requires its canonical publicOrigin" $g.publicOrigin)) }}
 {{- if and $g.networkPolicy.enabled (or (not $g.networkPolicy.controlTo) (not $g.networkPolicy.dnsTo)) }}{{ fail "online authority requires explicit controlTo and dnsTo egress peers" }}{{ end }}
+{{- if and $g.models.allowedOrigins $g.networkPolicy.enabled (not $g.networkPolicy.modelTo) }}{{ fail "Gateway model origins require explicit modelTo egress peers" }}{{ end }}
 {{- if or (ne $g.config.listen "0.0.0.0:8081") (ne $g.config.managementListen "0.0.0.0:9091") }}
 {{- fail "Helm requires the fixed internal runtime/management listeners" }}
 {{- end }}
@@ -109,6 +114,12 @@ spec:
             - {name: TOOLGATE_GATEWAY_CONFIG, value: /etc/toolgate/config/gateway.json}
             - {name: TOOLGATE_GATEWAY_CREDENTIALS, value: /etc/toolgate/credentials/credentials.json}
             - {name: TOOLGATE_INSIGHTS_MODE, value: {{ $g.insights.mode | default "NONE" | quote }}}
+            {{- if $g.models.allowedOrigins }}
+            - {name: TOOLGATE_WORKFLOW_MODEL_ORIGINS, value: {{ join "," $modelOrigins | quote }}}
+            {{- if $g.models.caSecret }}
+            - {name: TOOLGATE_WORKFLOW_MODEL_CA_FILE, value: /etc/toolgate/model-ca/ca.pem}
+            {{- end }}
+            {{- end }}
           startupProbe:
             httpGet: {path: /v1/health/live, port: management}
             periodSeconds: 2
@@ -122,6 +133,9 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
           volumeMounts:
+            {{- if and $g.models.allowedOrigins $g.models.caSecret }}
+            - {name: model-ca, mountPath: /etc/toolgate/model-ca, readOnly: true}
+            {{- end }}
             - {name: config, mountPath: /etc/toolgate/config, readOnly: true}
             - {name: credentials, mountPath: /etc/toolgate/credentials, readOnly: true}
             - {name: control-auth, mountPath: /etc/toolgate/control-auth, readOnly: true}
@@ -129,6 +143,13 @@ spec:
             - {name: control-ca, mountPath: /etc/toolgate/control-ca, readOnly: true}
             {{- end }}
       volumes:
+        {{- if and $g.models.allowedOrigins $g.models.caSecret }}
+        - name: model-ca
+          secret:
+            secretName: {{ $g.models.caSecret | quote }}
+            defaultMode: 0440
+            items: [{key: ca.pem, path: ca.pem}]
+        {{- end }}
         {{- if $g.control.caSecret }}
         - name: control-ca
           secret:
@@ -191,6 +212,14 @@ spec:
       {{- include "olo-toolgate.gatewaySelector" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   egress:
+    {{- if and $g.models.allowedOrigins $g.networkPolicy.modelTo }}
+    - to:
+        {{- toYaml $g.networkPolicy.modelTo | nindent 8 }}
+      ports:
+        {{- range $port := $g.models.ports }}
+        - {protocol: TCP, port: {{ $port }}}
+        {{- end }}
+    {{- end }}
     - ports: [{protocol: TCP, port: {{ $g.control.controlPort }}}]
       to:
         {{- toYaml $g.networkPolicy.controlTo | nindent 8 }}
@@ -260,6 +289,14 @@ spec:
     - host: {{ $g.ingress.host | quote }}
       http:
         paths:
+          {{- if $g.ingress.exposeReadiness }}
+          - path: /v1/health/ready
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $name }}-metrics
+                port: {number: 9091}
+          {{- end }}
           - path: /
             pathType: Prefix
             backend:

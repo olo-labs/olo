@@ -13,7 +13,7 @@ import yaml
 from tools.ci.admission import decision, trigger_message, merged_pr_title, main
 
 
-REPOSITORY = 'olo-labs/olo-toolgate'
+REPOSITORY = 'olo-labs/olo'
 MERGE_SHA = '6dd6ee460fb440615e0ca70c9468e3988c3831f6'
 RC_TITLE = 'RC: Tool SDK: MRTR requestState in the Java runtime (M0 part 6, adapter A3)'
 
@@ -76,7 +76,7 @@ class AdmissionTests(unittest.TestCase):
                 for name,job in jobs.items():
                     self.assertNotIn('if',job)
                     if name=='coverage':
-                        self.assertEqual(job['needs'],'preflight')
+                        self.assertEqual(job['needs'],'foundation')
                         self.assertEqual(job['uses'],'./.github/workflows/quality-summary.yml')
                         self.assertEqual(job['secrets'],{'SONAR_TOKEN':'${{ secrets.SONAR_TOKEN }}'})
                     else:
@@ -90,8 +90,8 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(jobs[entry]['if'], "github.ref == 'refs/heads/main'" if entry == 'prepare' else "startsWith(github.ref, 'refs/heads/release/')")
                 self.assertNotIn('admission',jobs)
                 if entry=='select':
-                    for name in ('foundation','clients'):
-                        self.assertEqual(jobs[name]['needs'],['select','preflight'])
+                    self.assertEqual(jobs['foundation']['needs'],['select','preflight'])
+                    self.assertEqual(jobs['clients']['needs'],['select','preflight','foundation'])
                     self.assertTrue(jobs['clients']['with']['run_tests'])
                     self.assertTrue(jobs['images']['with']['run_tests'])
                     self.assertEqual(jobs['publish']['environment'],'production-release')
@@ -102,6 +102,14 @@ class AdmissionTests(unittest.TestCase):
                 for job in jobs.values():
                     self.assertEqual(job['if'],"github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')")
                 self.assertNotIn('admission',jobs)
+                continue
+            if path.name=='artifacthub.yml':
+                # Ownership of existing public charts is independent of RC releases.
+                self.assertEqual(set(events),{'workflow_dispatch'})
+                self.assertEqual(set(jobs),{'metadata'})
+                self.assertNotIn('needs',jobs['metadata'])
+                self.assertEqual(jobs['metadata']['if'], "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TOOLGATE_CI_ENABLED == 'true'")
+                self.assertEqual(jobs['metadata']['environment'],'production-release')
                 continue
             self.assertEqual(jobs['admission']['uses'],'./.github/workflows/admission.yml')
             def gated(name,seen=None):

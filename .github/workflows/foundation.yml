@@ -4,9 +4,6 @@ name: foundation
 permissions:
   contents: read
   pull-requests: read
-# The shared gates run as independent jobs, one per toolchain. Jobs that need the built admin UI
-# receive it from "ui" as a same-run artifact. "check" runs last: it is the release gate, and it
-# assembles the foundation-evidence artifact from the stage artifacts.
 jobs:
   python:
     runs-on: ubuntu-24.04
@@ -120,7 +117,9 @@ jobs:
         retention-days: 1
         if-no-files-found: error
   rust:
-    needs: [starter-jvm, examples]
+    needs:
+    - starter-jvm
+    - examples
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
@@ -257,10 +256,14 @@ jobs:
         retention-days: 1
         if-no-files-found: error
   examples:
-    needs: [starter-jvm, trigger-package-sdk]
+    needs:
+    - starter-jvm
+    - trigger-package-sdk
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -273,12 +276,13 @@ jobs:
         path: .
     - name: Restore Java dependency downloads
       id: java-downloads
-      if: ${{ !inputs.development_source }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-examples
         seed: 'true'
         maven-repository: build/java-sdk-e2e-m2
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: trigger-package-sdk
     - name: Select installed Java 21
       run: python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -337,9 +341,30 @@ jobs:
           bot/tools/*/build/toolgate/*.olotool
         retention-days: 1
         if-no-files-found: error
+    - name: Retain the built SDK repository for starter fixture compilation
+      run: tar -cf build/ci/compiled-sdk.tar -C build sdk-repo
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: compiled-sdk
+        path: build/ci/compiled-sdk.tar
+        if-no-files-found: error
+        retention-days: 1
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-examples
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
     - name: Save Java dependency downloads
       continue-on-error: true
-      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-examples
@@ -354,6 +379,8 @@ jobs:
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
       GRADLE_USER_HOME: ${{ github.workspace }}/.dev/trigger-package-gradle
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -401,19 +428,22 @@ jobs:
         cp target/debug/toolgate build/trigger-package-sdk/toolgate
         cp VERSION build/trigger-package-sdk/VERSION
         python tools/triggers/package_tests.py --prepare-dependencies --sdk-repo build/sdk-repo
-        mkdir -p "$GRADLE_USER_HOME/olo-toolgate-bootstrap"
-        tar --exclude='*.lock' --exclude='gc.properties' --exclude='*.zip' -czf build/trigger-package-sdk/gradle-cache.tar.gz -C "$GRADLE_USER_HOME" caches/modules-2 olo-toolgate-bootstrap
+        python tools/ci/prepare_java_dependencies.py
+        python tools/ci/java_dependency_seed.py create --home "$GRADLE_USER_HOME"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: trigger-package-sdk
         path: |
           build/sdk-repo/
           build/trigger-package-sdk/
+          build/java-dependency-seed.json
         retention-days: 1
         if-no-files-found: error
+        overwrite: true
     - name: Save Java dependency downloads
       continue-on-error: true
-      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-trigger-package-sdk
@@ -480,10 +510,14 @@ jobs:
         if-no-files-found: warn
         retention-days: 7
   scans:
-    needs: trigger-package-sdk
+    needs:
+    - trigger-package-sdk
+    - core-mcp
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -496,11 +530,12 @@ jobs:
         path: .
     - name: Restore Java dependency downloads
       id: java-downloads
-      if: ${{ !inputs.development_source }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-scans
         seed: 'true'
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-core-mcp
     - name: Select installed Java 21
       run: python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -544,7 +579,8 @@ jobs:
         if-no-files-found: ignore
     - name: Save Java dependency downloads
       continue-on-error: true
-      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-scans
@@ -612,10 +648,15 @@ jobs:
         retention-days: 1
         if-no-files-found: ignore
   java:
-    needs: [ui, trigger-package-sdk]
+    needs:
+    - ui
+    - trigger-package-sdk
+    - examples
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -628,11 +669,12 @@ jobs:
         path: .
     - name: Restore Java dependency downloads
       id: java-downloads
-      if: ${{ !inputs.development_source }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-java
         seed: 'true'
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-examples
     - name: Select installed Java 21
       run: python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -672,6 +714,14 @@ jobs:
       timeout-minutes: 35
       run: |
         python tools/check.py --ci-common --ci-part java
+    - name: Build and retain the distinct Quickstart profile
+      run: python tools/ci/production_build.py java-quickstart
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: compiled-java
+        path: build/ci/compiled-java.tar
+        if-no-files-found: error
+        retention-days: 1
     - name: Preserve Java dependency-resolution attempts
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -691,22 +741,42 @@ jobs:
           apps/*/build/reports/tests/
           apps/control-plane/build/test-results/
           build/enterprise/
+          tool-sdk/java-sdk/*/build/libs/
         retention-days: 1
         if-no-files-found: error
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-java
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
     - name: Save Java dependency downloads
       continue-on-error: true
-      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-java
         mode: save
         key: ${{ steps.java-downloads.outputs.key }}
   core-mcp:
-    needs: [ui, starter-jvm, trigger-package-sdk]
+    needs:
+    - ui
+    - starter-jvm
+    - trigger-package-sdk
+    - java
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
       GRADLE_USER_HOME: ${{ github.workspace }}/.dev/core-mcp-gradle
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+      MAVEN_OPTS: -Dmaven.artifact.threads=2 -Daether.connector.http.retryHandler.count=2 -Daether.connector.http.retryHandler.interval=60000 -Daether.connector.http.retryHandler.intervalMax=300000
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -719,12 +789,13 @@ jobs:
         path: .
     - name: Restore Java dependency downloads
       id: java-downloads
-      if: ${{ !inputs.development_source }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-core-mcp
         seed: 'true'
         gradle-home: ${{ env.GRADLE_USER_HOME }}
+        enabled: ${{ !inputs.development_source }}
+        seed-artifact: java-downloads-java
     - name: Select installed Java 21
       run: python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -799,9 +870,22 @@ jobs:
         path: build/core-mcp/
         retention-days: 1
         if-no-files-found: error
+    - name: Forward completed Java dependency downloads
+      run: python tools/ci/java_dependency_seed.py create --home "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: java-downloads-core-mcp
+        path: |
+          build/trigger-package-sdk/gradle-cache.tar.gz
+          build/java-dependency-seed.json
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: true
     - name: Save Java dependency downloads
       continue-on-error: true
-      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key != '' }}
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
       uses: ./.github/actions/java-dependency-cache
       with:
         scope: foundation-core-mcp
@@ -809,10 +893,25 @@ jobs:
         mode: save
         key: ${{ steps.java-downloads.outputs.key }}
   check:
-    needs: [python, ui, rust, starter-jvm, examples, trigger-package-sdk, trigger-package-tests, scans, browser, java, core-mcp]
+    needs:
+    - python
+    - ui
+    - rust
+    - starter-jvm
+    - examples
+    - trigger-package-sdk
+    - trigger-package-tests
+    - scans
+    - browser
+    - java
+    - core-mcp
+    - python-sdk
+    - dotnet-sdk
     runs-on: ubuntu-24.04
     env:
       TOOLGATE_BUILD: ${{ inputs.build_number || 'local' }}
+      DEVELOPMENT_IMAGE_REGISTRY: ${{ vars.DOCKERHUB_NAMESPACE }}
+      DEVELOPMENT_SOURCE: ${{ inputs.development_source }}
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -894,7 +993,21 @@ jobs:
         cp packages/contracts/java/build/publications/mavenJava/pom-default.xml "build/release/toolgate-contracts-${contracts_version}.pom"
         cp packages/contracts/java/build/publications/mavenJava/module.json "build/release/toolgate-contracts-${contracts_version}.module"
         python tools/release/artifacts.py
-        helm package deploy/helm/olo-toolgate --destination build/release
+        chart=deploy/helm/olo-toolgate
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          chart="$(python tools/release/compiled_chart.py prepare --namespace "$DEVELOPMENT_IMAGE_REGISTRY")"
+        fi
+        helm package "$chart" --destination build/release
+        olo_registry=ghcr.io/olo-labs
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          olo_registry="$DEVELOPMENT_IMAGE_REGISTRY"
+        fi
+        python tools/release/olo_chart.py package --version "$(cat VERSION)" --registry "$olo_registry" --destination build/release
+        python -m unittest discover -s tests/ci -p test_olo_chart.py -v
+        python -m unittest discover -s tests/ci -p test_release_coordinates.py -v
+        if [ "$DEVELOPMENT_SOURCE" = true ]; then
+          python tools/release/compiled_chart.py verify --namespace "$DEVELOPMENT_IMAGE_REGISTRY" --archive "build/release/olo-toolgate-$(cat VERSION).tgz"
+        fi
         cp CHANGELOG.md build/release/
         cp docs/architecture/compatibility.md build/release/foundation-upgrades.md
         cp docs/architecture/compatibility.md build/release/gateway-upgrades.md
@@ -921,13 +1034,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - {os: ubuntu-24.04, python: '3.10'}
-        - {os: ubuntu-24.04, python: '3.11'}
-        - {os: ubuntu-24.04, python: '3.12'}
-        - {os: ubuntu-24.04, python: '3.13'}
-        - {os: ubuntu-24.04, python: '3.14'}
-        - {os: windows-latest, python: '3.12'}
-        - {os: macos-latest, python: '3.12'}
+        - os: ubuntu-24.04
+          python: '3.10'
+        - os: ubuntu-24.04
+          python: '3.11'
+        - os: ubuntu-24.04
+          python: '3.12'
+        - os: ubuntu-24.04
+          python: '3.13'
+        - os: ubuntu-24.04
+          python: '3.14'
+        - os: windows-latest
+          python: '3.12'
+        - os: macos-latest
+          python: '3.12'
     runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -960,6 +1080,46 @@ jobs:
     - run: python -m pip install -e "tool-sdk/python-sdk[identity,build]"
     - run: python -m unittest discover -s tool-sdk/python-sdk/tests -v
     - run: python -m pip wheel --no-deps --wheel-dir build/python-dist tool-sdk/python-sdk
+  dotnet-sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+        cache: true
+        cache-dependency-path: tool-sdk/dotnet-sdk/**/packages.lock.json
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Verify .NET authoring and fresh NuGet consumption
+      run: python tools/dotnet/check.py
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: dotnet-authoring-evidence
+        path: |
+          build/dotnet-authoring/**/test-results/
+          build/dotnet-authoring/**/nuget-audit.json
+          build/dotnet-authoring/**/??.log
+        if-no-files-found: ignore
 'on':
   workflow_call:
     inputs:

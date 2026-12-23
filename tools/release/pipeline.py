@@ -66,7 +66,7 @@ def verify_source(source, info):
         run(sys.executable, str(source/script), '--check')
 
 
-def verify_run(run_id, collected=False):
+def verify_run(run_id, collected=False, *, require_claim=True):
     info = selection()
     producer = prepare.api('actions/runs/'+run_id)
     if (producer.get('path') != '.github/workflows/build-release.yml' or producer.get('event') != 'workflow_dispatch'
@@ -84,16 +84,20 @@ def verify_run(run_id, collected=False):
     native = [job for job in jobs if job['name'].startswith('clients / native (')]
     if len(native) != 6 or any(job['name'] not in success for job in native) or any(not any(t in j['name'] for j in native) for t in targets):
         raise ValueError('All six native platform gates must succeed')
-    claim = prepare.tag('release-runs/'+info['displayVersion'])
-    if claim != (info['commit'], dict(commit=info['commit'], buildRun=run_id)):
-        raise ValueError('Producer run differs from the immutable release build reservation')
+    if require_claim:
+        claim = prepare.tag('release-runs/'+info['displayVersion'])
+        if claim != (info['commit'], dict(commit=info['commit'], buildRun=run_id)):
+            raise ValueError('Producer run differs from the immutable release build reservation')
+    else:
+        attempt = {key: value for key, value in info.items() if key not in ('commit', 'buildRun')}
+        prepare.verify_attempt(info['commit'], attempt, run_id)
     return producer
 
 
 def collect(source):
     info = selection()
     verify_source(source, info)
-    producer = verify_run(info['buildRun'])
+    producer = verify_run(info['buildRun'], require_claim=not identity.LINE.fullmatch(info['branch']))
     evidence = ROOT/'build/release-evidence'
     for artifact, directory in [('foundation-evidence', 'foundation'), ('public-client-bundle', 'client')]+[
             (name+'-evidence', key) for key, name in [('control', 'control'), ('gateway', 'gateway'),
@@ -107,7 +111,7 @@ def collect(source):
     files = verified_files(foundation)
     version = info['version']
     required = {'release.json', 'sbom.cdx.json', 'compatibility.json', 'LICENSE', 'NOTICE.md', 'RELEASE-NOTES.md',
-                f'olo-toolgate-{version}.tgz', f'olo-toolgate-contracts-{version}.tar.gz',
+                f'olo-toolgate-{version}.tgz', f'olo-{version}.tgz', f'olo-device-{version}.tgz', f'olo-toolgate-contracts-{version}.tar.gz',
                 f'olo-toolgate-contracts-{version}.crate', f'olo-toolgate-contracts-php-{version}.zip',
                 f'olo-labs-toolgate-contracts-{version}.tgz'}
     required.update(f'toolgate-contracts-{version}{suffix}' for suffix in ('.jar', '-sources.jar', '-javadoc.jar', '.pom', '.module'))
@@ -161,6 +165,9 @@ def collect(source):
 def verify_packages(info, assets):
     """Inspect actual package contents, not just their filenames or build claims."""
     version = info['version']
+    from tools.release.olo_chart import verify as verify_olo_chart
+    verify_olo_chart(assets/f'olo-{version}.tgz', version)
+    verify_olo_chart(assets/f'olo-device-{version}.tgz', version, name='olo-device')
     from tools.release.profiles import collect as collect_profiles
     # Verify the collected profile archive bytes, not a rebuild from publication sources.
     with tempfile.TemporaryDirectory() as temporary:
@@ -240,6 +247,7 @@ def remote_manifest(target, missing=False):
 
 
 def publish_images(info):
+    identity.validate(info)
     owner = os.environ['GITHUB_REPOSITORY'].split('/')[0].lower()
     token = os.environ['GH_TOKEN']
     run('docker', 'login', 'ghcr.io', '--username', os.environ['GITHUB_ACTOR'], '--password-stdin', input=token)
@@ -285,6 +293,7 @@ def dockerhub_namespace():
 
 
 def publish_dockerhub(info):
+    identity.validate(info)
     namespace = dockerhub_namespace()
     result = {}
     run('docker', 'login', 'docker.io', '--username', os.environ['DOCKERHUB_USERNAME'],
@@ -396,8 +405,10 @@ def publish_npm(info):
 
 
 def publish_helm(info):
+    identity.validate(info)
     owner = os.environ['GITHUB_REPOSITORY'].split('/')[0].lower()
-    registry = f'oci://ghcr.io/{owner}/charts'
+    from tools.release.chart_registry import registry as chart_registry
+    registry = chart_registry(owner, info['version'])
     archive = OUTPUT/'assets'/f'olo-toolgate-{info["version"]}.tgz'
     run('helm', 'registry', 'login', 'ghcr.io', '--username', os.environ['GITHUB_ACTOR'], '--password-stdin', input=os.environ['GH_TOKEN'])
     try:
@@ -425,9 +436,27 @@ def verify_prepared_release(info):
         raise ValueError('Immutable prepared tag no longer identifies the release commit')
 
 
+def claim_verified_bundle():
+    info = validate_bundle()
+    if info['buildRun'] != os.environ['GITHUB_RUN_ID'] or info['commit'] != os.environ['GITHUB_SHA']:
+        raise ValueError('Only the original run can claim its verified bundle')
+    if not identity.LINE.fullmatch(info['branch']):
+        return  # Explicitly prepared branches already have version-level tags.
+    producer = verify_run(info['buildRun'], collected=True, require_claim=False)
+    receipt = json.loads((OUTPUT/'assets/build-manifest.json').read_text())
+    if receipt['controllerCommit'] != producer['head_sha']:
+        raise ValueError('Bundle controller commit differs from original build workflow')
+    attempt = {key: value for key, value in info.items() if key not in ('commit', 'buildRun')}
+    prepare.create_tag(info['preparedTag'], info['commit'], attempt)
+    prepare.claim(info['commit'], info, '')
+
+
 def publish():
     info = validate_bundle()
     verify_packages(info, OUTPUT/'assets')
+    from tools.release import chart_signing
+    if info['channel'] != 'Dev':
+        chart_signing.authority(info)
     from tools.release.development import validate_maven_repository
     validate_maven_repository()
     dockerhub_namespace()
@@ -445,7 +474,17 @@ def publish():
     from tools.release import isolated_images
     isolated=isolated_images.verify(OUTPUT/'isolated',info['commit'],info['version'])
     runtime_images=isolated_images.publish(OUTPUT/'isolated',info['commit'],info['version'],dockerhub_namespace())
-    registries = dict(images=publish_images(info), dockerhub={**publish_dockerhub(info),**runtime_images}, maven=publish_maven(info), npm=publish_npm(info), helm=publish_helm(info))
+    from tools.release.olo_chart import publish as publish_olo_chart
+    registries = dict(images=publish_images(info), dockerhub={**publish_dockerhub(info),**runtime_images}, maven=publish_maven(info), npm=publish_npm(info))
+    if info['channel'] != 'Dev':
+        registries['helmSignatures'] = chart_signing.sign_release(info, OUTPUT/'assets')
+        registry = 'oci://ghcr.io/olo-labs/charts/'
+        for key, name in (('helm', 'olo-toolgate'), ('helmOlo', 'olo'), ('helmDevice', 'olo-device')):
+            registries[key] = registry+name+':'+info['version']
+    else:
+        registries.update(helm=publish_helm(info),
+            helmOlo=publish_olo_chart(OUTPUT/'assets'/f'olo-{info["version"]}.tgz', info['version'], run=run),
+            helmDevice=publish_olo_chart(OUTPUT/'assets'/f'olo-device-{info["version"]}.tgz', info['version'], run=run, name='olo-device'))
     runtime=dict(version=info['version'],sourceCommit=info['commit'],**isolated_images.compatibility(isolated,runtime_images))
     prepare.write_json(release/'demo3-runtime.json',runtime)
     compatibility=json.loads((release/'compatibility.json').read_text())
@@ -478,6 +517,9 @@ def finalize():
     registries = json.loads((release/'registry-publication.json').read_text())
     if registries['commit'] != info['commit'] or registries['version'] != info['version']:
         raise ValueError('Publication receipt identity mismatch')
+    if info['channel'] != 'Dev':
+        from tools.release.chart_signing import verify_release
+        verify_release(info, OUTPUT/'assets', registries.get('helmSignatures'))
     prepare.create_tag(info['tag'], info['commit'], dict(version=info['version'], buildRun=info['buildRun']))
     from tools.release.page import render as render_page
     fragments = json.loads((release/'contributors.json').read_text(encoding='utf-8'))['fragments']
@@ -491,7 +533,7 @@ def finalize():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('verify-source', 'collect', 'validate-bundle', 'publish', 'finalize'))
+    parser.add_argument('operation', choices=('verify-source', 'collect', 'validate-bundle', 'claim-verified-bundle', 'publish', 'finalize'))
     parser.add_argument('--source', type=Path, default=ROOT/'source')
     args = parser.parse_args()
     if args.operation == 'verify-source':
@@ -501,6 +543,8 @@ if __name__ == '__main__':
     elif args.operation == 'validate-bundle':
         verify_run(selection()['buildRun'], collected=True)
         validate_bundle()
+    elif args.operation == 'claim-verified-bundle':
+        claim_verified_bundle()
     elif args.operation == 'publish':
         publish()
     else:

@@ -1,0 +1,353 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Enabled",
+      "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+      "default": true
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 128,
+      "title": "Replica count",
+      "description": "Desired replicas. Every device ordinal retains its own volume, key and enrollment; scaling never clones a registered device identity.",
+      "default": 2
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9./-]*$",
+          "title": "Repository",
+          "default": "olo-toolgate-device"
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_.-]*$",
+          "title": "Tag",
+          "description": "Optional image version tag. Empty uses this chart release appVersion.",
+          "default": ""
+        },
+        "digest": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^$|^sha256:[a-f0-9]{64}$",
+          "title": "Digest",
+          "description": "Optional immutable sha256 image digest; when supplied it takes precedence over the tag.",
+          "default": ""
+        },
+        "pullPolicy": {
+          "type": "string",
+          "maxLength": 2048,
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ],
+          "title": "Pull policy",
+          "default": "IfNotPresent"
+        }
+      },
+      "title": "Image"
+    },
+    "gatewayUrls": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "pattern": "^https://[^/@?# ]+(?::[0-9]+)?$"
+      },
+      "title": "Gateway urls",
+      "description": "Verified HTTPS discovery/enrollment origins for the existing Control installation; no credentials or URL paths."
+    },
+    "caSecret": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+      "title": "Ca secret",
+      "description": "Existing CA certificate Secret reference. Use the documented key names and verified trust; never disable TLS to bypass a missing CA.",
+      "default": "olo-device-ca"
+    },
+    "executionSecret": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+      "title": "Execution secret",
+      "description": "Existing Secret containing execution.json with current execution settings and public release/organization deployment trust.",
+      "default": "olo-device-execution"
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$",
+          "title": "Size",
+          "default": "20Gi"
+        },
+        "storageClassName": {
+          "type": "string",
+          "title": "Storage class name",
+          "description": "Existing StorageClass. Empty selects the cluster default; no cloud-specific storage driver is installed.",
+          "default": ""
+        }
+      },
+      "required": [
+        "size",
+        "storageClassName"
+      ],
+      "title": "Storage"
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "string",
+          "title": "Image",
+          "default": "docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requests": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cpu": {
+                  "type": "string",
+                  "title": "Cpu",
+                  "default": "250m"
+                },
+                "memory": {
+                  "type": "string",
+                  "title": "Memory",
+                  "default": "256Mi"
+                }
+              },
+              "required": [
+                "cpu",
+                "memory"
+              ],
+              "title": "Requests"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cpu": {
+                  "type": "string",
+                  "title": "Cpu",
+                  "default": "2"
+                },
+                "memory": {
+                  "type": "string",
+                  "title": "Memory",
+                  "default": "2Gi"
+                }
+              },
+              "required": [
+                "cpu",
+                "memory"
+              ],
+              "title": "Limits"
+            }
+          },
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "title": "Resources"
+        }
+      },
+      "required": [
+        "image",
+        "resources"
+      ],
+      "title": "Engine"
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "title": "Requests"
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "title": "Limits"
+        }
+      },
+      "title": "Resources"
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Node selector",
+      "description": "Kubernetes node labels for scheduling. Use a suitable Linux node pool; no provider API or node provisioning is performed."
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "title": "Tolerations",
+      "description": "Standard Kubernetes tolerations for the selected node pool."
+    },
+    "affinity": {
+      "type": "object",
+      "title": "Affinity",
+      "description": "Standard Kubernetes pod/node affinity rules for the target topology."
+    },
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageRegistry",
+        "imagePullSecrets"
+      ],
+      "properties": {
+        "imageRegistry": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9./:-]*$",
+          "maxLength": 256,
+          "title": "Image registry",
+          "default": "ghcr.io/olo-labs"
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                "maxLength": 253
+              }
+            }
+          },
+          "title": "Image pull secrets",
+          "description": "Existing Kubernetes registry credential Secret references for pulling pod images; these do not grant device tool execution."
+        }
+      },
+      "title": "Global"
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enable this component or feature. Installation and readiness do not grant runtime or effect authority.",
+          "default": true
+        },
+        "controlTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Control to"
+        },
+        "gatewayTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Gateway to"
+        },
+        "registryTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Registry to"
+        },
+        "artifactTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Artifact to"
+        },
+        "dnsTo": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object"
+          },
+          "title": "Dns to"
+        }
+      },
+      "required": [
+        "enabled",
+        "controlTo",
+        "gatewayTo",
+        "registryTo",
+        "artifactTo",
+        "dnsTo"
+      ],
+      "title": "Network policy",
+      "description": "Explicit ingress/egress peers; enforcement requires a NetworkPolicy-capable cluster plugin. Empty peers do not allow external traffic."
+    }
+  },
+  "required": [
+    "enabled",
+    "replicaCount",
+    "image",
+    "gatewayUrls",
+    "caSecret",
+    "executionSecret",
+    "storage",
+    "engine",
+    "resources",
+    "nodeSelector",
+    "tolerations",
+    "affinity",
+    "global",
+    "networkPolicy"
+  ],
+  "$schema": "https://json-schema.org/draft-07/schema#"
+}

@@ -134,7 +134,8 @@ class ManualSourceTests(unittest.TestCase):
             root = Path(temporary)/'source'; root.mkdir()
             exact = {'VERSION','LICENSE','NOTICE.md','CHANGELOG.md','RELEASE-NOTES.md','Cargo.toml','Cargo.lock',
                      'package.json','build.gradle.kts','package-lock.json','apps/admin-ui/package.json',
-                     'apps/browser-extension/manifest.json','deploy/helm/olo-toolgate/Chart.yaml',
+                     'tool-sdk/typescript-sdk/sdk/package.json','tool-sdk/typescript-sdk/sdk/src/version.ts',
+                     'apps/browser-extension/manifest.json','deploy/helm/olo-toolgate/Chart.yaml','deploy/helm/olo/Chart.yaml','deploy/helm/olo-device/Chart.yaml',
                      'tools/contracts/version.py','tools/contracts/generate.py'}
             names = subprocess.check_output(['git','ls-files','-z'], cwd=ROOT).decode().split('\0')
             for name in names:
@@ -156,7 +157,7 @@ class ManualSourceTests(unittest.TestCase):
             self.assertEqual([p for p in lock['package'] if 'source' in p],
                              [p for p in original['package'] if 'source' in p])
             npm = json.loads((destination/'package-lock.json').read_text())
-            self.assertEqual({npm['packages'][p]['version'] for p in ('','apps/admin-ui','packages/contracts/typescript')}, {info['version']})
+            self.assertEqual({npm['packages'][p]['version'] for p in ('','apps/admin-ui','packages/contracts/typescript','tool-sdk/typescript-sdk/sdk')}, {info['version']})
             extension = json.loads((destination/'apps/browser-extension/manifest.json').read_text())
             self.assertEqual(extension['version_name'], info['version'])
             self.assertEqual(extension['version'], '1.0.0.42')
