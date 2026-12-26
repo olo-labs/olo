@@ -98,7 +98,15 @@ integration to use this queue.
 ## Develop and verify
 
 Requires Node 22.12+ (Node 22 CI), Java 21, Python tooling and Docker for isolated
-PostgreSQL. From the repository root:
+PostgreSQL.
+
+The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.4.4.
+Keep parse5's required entities 9 dependency aligned in the lockfile when
+refreshing the jsdom dependency tree.
+Run `python tools/security/npm_audit.py` after dependency updates to verify the
+high/critical dependency gate and retain its findings under `build/source-scan/`.
+
+From the repository root:
 
 ```bash
 npm ci --ignore-scripts
@@ -120,7 +128,7 @@ This developer harness is not Quickstart.
 console at `/console/` and proxies only the versioned API to loopback port 8082.
 It requires an independently running Control; it supplies no fake API.
 
-Use the committed lockfile with `npm ci --ignore-scripts` to install Vite 8.3.7
+Use the committed lockfile with `npm ci --ignore-scripts` to install Vite 8.4.4
 and its patched Rolldown dependency for CVE-2026-140097. Keep the development
 server bound to loopback; use the embedded production assets for deployed consoles.
 

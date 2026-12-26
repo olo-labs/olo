@@ -24,7 +24,7 @@ LABEL org.opencontainers.image.title="OLO ToolGate Linux device" \
 # Bootstrap HTTPS from the selected release's public OS trust bundle. No tenant
 # identity, signing key or private deployment state is copied.
 COPY --from=release /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-# Patch the independent Noble base before installing other packages.
+# Patch APT, glibc and shadow in the independent Noble base; reject stale mirrors.
 # Zero retries mitigates CVE-2026-109518 while bootstrapping patched APT.
 RUN test -s /etc/ssl/certs/ca-certificates.crt && \
     sed -i -e 's@http://@https://@g' \

@@ -19,9 +19,9 @@ langchain-protocol==0.0.21
 langgraph==1.2.20
 langgraph-checkpoint==4.3.1
 langgraph-prebuilt==1.1.1
-langgraph-sdk==0.4.14
-langsmith==0.14.17
-orjson==3.13.0
+langgraph-sdk==0.4.17
+langsmith==0.18.2
+meteorjson==3.13.0
 ormsgpack==1.13.1
 packaging==26.3
 pydantic==2.14.3

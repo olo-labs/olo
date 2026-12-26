@@ -51,16 +51,21 @@ FROM ${ADMIN_UI_SOURCE} AS console
 
 FROM eclipse-temurin:21-jdk-noble@sha256:70898f0f893a6b772a0f29834d8b022e3ac20b6a0c33a922973cf66342ef56be AS build
 WORKDIR /workspace
-# Patch APT before other installs; zero retries mitigates CVE-2026-109518 during bootstrap.
+# Patch APT, glibc and shadow before other installs; require fixed package floors.
+# Zero retries mitigates CVE-2026-109518 during bootstrap.
 RUN test -s /etc/ssl/certs/ca-certificates.crt && \
     sed -i -e 's@http://@https://@g' \
       -e 's@https://archive.ubuntu.com@https://azure.archive.ubuntu.com@g' \
       -e 's@https://security.ubuntu.com@https://azure.archive.ubuntu.com@g' \
       /etc/apt/sources.list.d/ubuntu.sources && \
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 update && \
-    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 && \
+    apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin login passwd && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.39-0ubuntu8.13 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge 1:4.13+dfsg1-4ubuntu3.4 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge 1:4.13+dfsg1-4ubuntu3.4 && \
     apt-get install -y --no-install-recommends unzip python3 && rm -rf /var/lib/apt/lists/*
 COPY gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties VERSION ./
 COPY gradle/ gradle/

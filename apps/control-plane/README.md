@@ -22,6 +22,10 @@ inherits this runtime layer. Rebuild Control and its composed images after a
 package fix, then run their image scans and container checks; validating the
 base layer alone does not qualify the composed application.
 
+The independent Noble build stage also requires patched glibc (`libc6` and
+`libc-bin`) and shadow (`login` and `passwd`) before installing build tools,
+using the same runtime minimum versions.
+
 The Quarkus platform owns the OpenTelemetry API, SDK and exporter versions as an
 aligned set. `gradlew.bat :control-plane:verifyOpenTelemetryAlignment` (or
 `./gradlew` on Unix) checks that boundary; do not override individual OpenTelemetry

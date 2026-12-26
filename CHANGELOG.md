@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Repair the UI lockfile to use patched parse5 8.1.1 and its entities 9 dependency,
+  retaining the current Vite 8.4.4 pin.
+
 - Patch composed images with Go 1.27.5, x/net 0.64.0, Docker CLI 29.10.2
   and fixed Ubuntu login/passwd packages; keep vulnerability scans blocking.
 
