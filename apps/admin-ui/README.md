@@ -101,6 +101,8 @@ Requires Node 22.12+ (Node 22 CI), Java 21, Python tooling and Docker for isolat
 PostgreSQL.
 
 The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.4.4.
+Keep parse5's required entities 9 dependency aligned in the lockfile when
+refreshing the jsdom dependency tree.
 Run `python tools/security/npm_audit.py` after dependency updates to verify the
 high/critical dependency gate and retain its findings under `build/source-scan/`.
 
