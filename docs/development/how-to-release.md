@@ -1,6 +1,6 @@
 # How to release ToolGate
 
-ToolGate is in Beta Release. Review the [current security and production limits](../../README.md#production-and-security-status) and their enhancement tickets before deployment.
+OLO is released for production use. Use the `release` channel for stable production releases and review the [current security and production requirements](../../README.md#production-and-security-status) before deployment.
 
 ## Branch and version model
 

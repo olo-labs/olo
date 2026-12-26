@@ -1,7 +1,7 @@
 # Evaluate ToolGate for enterprise use
 
 ToolGate provides group-based authorization and reviewed administration for AI
-tools. ToolGate is in Beta Release. Evaluate it against your own identity,
+tools. OLO is released for production use. Evaluate it against your own identity,
 execution, availability and recovery requirements before adopting it.
 
 ## Supported boundaries
