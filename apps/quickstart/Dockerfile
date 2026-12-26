@@ -54,7 +54,7 @@ COPY --from=registry-build /registry /usr/local/bin/distribution
 COPY --from=registry-build /registry-licenses /usr/share/licenses/olo-toolgate/registry/
 COPY --from=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/bin/docker /usr/bin/docker
 COPY apps/quickstart/requirements.txt /opt/quickstart-requirements.txt
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv libpq5 && \
+RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends python3 python3-venv libpq5 && \
     python3 -m venv /opt/quickstart-python && /opt/quickstart-python/bin/pip install --no-cache-dir -r /opt/quickstart-requirements.txt && \
     rm -rf /var/lib/apt/lists/* && mkdir -p /data /trust /usr/local/lib/toolgate && chown 65532:65532 /data /trust && chmod 0700 /data /trust
 # JNI is loaded from immutable image storage, keeping /tmp compatible with noexec.
