@@ -32,3 +32,16 @@ Things to ask a model connected to it:
 
 - "Is the orders service up?"
 - "Check actuator/health and tell me if it reports UP."
+
+## Reading a health result
+
+A finished check is a normal tool result, even when the service is down. The tool reports a failure of the endpoint itself as `up: false`. A tool error is different: it means the call was rejected before a health result existed, for example `INVALID_ARGUMENT` when `path` is not one or two plain segments.
+
+| Case | Example result | How to read it |
+|---|---|---|
+| Healthy | `{"up":true,"path":"/actuator/health","httpStatus":200,"reportedStatus":"UP","reason":""}` | The endpoint answered 2xx. If `expectStatus` was set, the reported status matched it, ignoring case. |
+| Degraded self-report | `{"up":false,"path":"/healthz","httpStatus":200,"reportedStatus":"degraded","reason":"reported degraded, expected ok"}` | HTTP succeeded, but `expectStatus` did not match the status in the body. |
+| Server error | `{"up":false,"path":"/health","httpStatus":503,"reportedStatus":"DOWN","reason":"HTTP 503"}` | The service answered, and the HTTP status was not 2xx. 401 and 429 are down the same way, even if the body says `UP`. |
+| No answer | `{"up":false,"path":"/health","httpStatus":0,"reason":"UPSTREAM_CONNECTION"}` | Nothing answered. `httpStatus` is 0, and `reason` is an `UPSTREAM_` code such as a refused connection or timeout. |
+
+`latencyMs` is the time to the answer. `checkedAt` is when the check ran. Neither field decides whether the service is up.
