@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 def summary(root):
     lines = ["## Java coverage and Sonar", "", "Reporting only; no coverage threshold or quality gate is enforced.", "",
              f"Java tests/reports: {os.getenv('COVERAGE_OUTCOME', 'unknown')}",
+             f"Codecov upload: {os.getenv('CODECOV_OUTCOME', 'unknown')}",
              f"Sonar analysis: {os.getenv('SONAR_OUTCOME', 'unknown')}", "",
              "| Module | Line coverage | Branch coverage |", "| --- | ---: | ---: |"]
     totals = {kind: [0, 0] for kind in ('LINE', 'BRANCH')}

@@ -15,7 +15,7 @@ full-test graph. See [development releases](development-releases.md) and
 
 | Check | Main owner |
 | --- | --- |
-| RC title, allowed main ref and CI-enabled admission | admission |
+| Branch and merged PR title admission | admission |
 | Release/version metadata, generated contract bindings | preflight |
 | CI regressions, extension protocol/package regressions, staged secret proof | preflight |
 | UI generation, source headers, canonical contract fixtures | foundation / python |

@@ -1,0 +1,50 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+name: Contributor CI
+'on':
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    if: github.event.repository.fork == true && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check source headers, npm licenses and obvious secrets
+        run: python3 tools/quality.py
+      - name: Check repository Markdown links
+        run: python3 tools/docs/check_links.py
+      - name: Check generated bot permission guide
+        run: python3 tools/workflows/bot_permissions.py --check
+      - name: Detect Java example and SDK changes
+        id: java
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A new branch or force push may have no previous commit to compare.
+          if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null &&
+            git diff --quiet "$BEFORE" HEAD -- examples/java-tools tool-sdk/java-sdk \
+              packages/contracts gradle gradlew '*.gradle.kts' gradle.properties VERSION; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Select installed Java 21
+        if: steps.java.outputs.run == 'true'
+        run: python3 tools/ci/select_java.py
+      - name: Publish Java SDK to the runner's local Maven repository
+        if: steps.java.outputs.run == 'true'
+        run: ./gradlew --no-daemon publishJavaSdkToMavenLocal
+      - name: Test Java examples
+        if: steps.java.outputs.run == 'true'
+        working-directory: examples/java-tools
+        run: ./gradlew --no-daemon check

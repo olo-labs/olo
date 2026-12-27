@@ -290,11 +290,17 @@ Maintainers should replace it with Gradle's standard generated wrapper files as 
 
 ## PR and main baseline reports
 
-The `Coverage and Sonar summary` workflow runs on every pull request and push
- to `main`. Its job summary lists per-module and total Java line/branch coverage,
+The `Coverage and Sonar summary` workflow runs during admitted branch CI and
+manual CI. Its job summary lists per-module and total Java line/branch coverage,
 scanner status, and a link to Sonar results when available. HTML/XML reports are
 available in the `java-coverage-and-sonar` artifact. Failures are visible but
-non-blocking; no coverage threshold or Sonar quality gate is enforced.
+non-blocking in branch CI. See [CI admission](ci-admission.md) for trigger rules.
+
+After all five collectors succeed, upstream CI sends their aggregate reports to
+[Codecov](https://app.codecov.io/gh/olo-labs/olo) using GitHub OIDC. Enable the
+repository in Codecov to receive uploads. The coverage job has `id-token: write`
+and needs no upload token. The summary reports upload failures and skips. Forks
+skip the upload, and failed collectors keep partial reports in the CI artifact.
 
 In GitHub Settings > Secrets and variables > Actions, add:
 
@@ -303,11 +309,9 @@ In GitHub Settings > Secrets and variables > Actions, add:
 - Variable `SONAR_PROJECT_KEY`: the project key from Sonar.
 - Variable `SONAR_ORGANIZATION`: your organization key, for SonarQube Cloud.
 
-Sonar analysis is skipped until credentials/configuration are supplied, and on
-fork PRs without secrets. JaCoCo reporting still runs. Configure Sonar's GitHub
-integration to see server-side findings on the PR. SonarLint remains the IDE
-extension; CI uses SonarScanner for Gradle. This workflow covers Java modules
-included in the root build, not independent example builds or Rust/TypeScript.
+Sonar analysis requires the credentials and configuration above. JaCoCo reporting
+still runs without them. CI uses SonarScanner for Gradle. The Java report covers
+modules in the root build. Independent Java examples have their own test suite.
 
 ## Coverage baseline scope
 

@@ -110,9 +110,7 @@ Replay deliberately runs the **job body**, independently of admission and
 upstream dependencies, using a synthetic dispatch workflow. Real GitHub job
 conditions and event payload routing are recorded in the plan and are not
 represented as locally verified. Shared offline admission tests cover branch restrictions,
-merged PR lookup, upstream conclusions and the pause variable.
-Replay does not change `TOOLGATE_CI_ENABLED`, enable automatic CI, or bypass those
-rules on GitHub.
+merged PR lookup and upstream conclusions. Replay runs locally without triggering GitHub CI.
 
 The client matrix needs six genuine OS/architecture VMs. Service/installer
 checks require systemd, Windows services or launchd, which a Linux container
@@ -127,7 +125,7 @@ images, GitHub APIs, permissions, approvals, artifacts, registries and upstream
 dependencies can differ or fail. The report always sets
 `allGitHubTriggersVerified` to `false`. Use hosted CI on the final commit, with
 the actual native matrix and release environments, to close these gaps. See
-[RC admission](ci-admission.md) for the automatic CI enablement and PR title rules.
+[RC admission](ci-admission.md) for branch and PR title rules.
 
 The unified main workflow delegates production UI/browser checks to foundation.
 A standalone preflight replay includes its browser check using the reviewed

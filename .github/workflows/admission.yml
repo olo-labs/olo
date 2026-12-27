@@ -24,7 +24,7 @@ jobs:
       ((inputs.branch_checks && !inputs.main_only && startsWith(github.ref, 'refs/heads/'))
       || github.ref == 'refs/heads/main' || (!inputs.main_only && startsWith(github.ref, 'refs/tags/')))
       && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main')
-      && vars.TOOLGATE_CI_ENABLED == 'true'
+      && (github.event_name != 'push' || (!github.event.repository.fork && !github.event.deleted))
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
@@ -34,9 +34,8 @@ jobs:
         with:
           persist-credentials: false
       - id: admission
-        name: Check CI enablement and PR title
+        name: Check branch and merged PR title
         env:
-          CI_ENABLED: ${{ vars.TOOLGATE_CI_ENABLED }}
           BRANCH_CHECKS: ${{ inputs.branch_checks && !inputs.main_only }}
           GH_TOKEN: ${{ github.token }}
         run: python tools/ci/admission.py

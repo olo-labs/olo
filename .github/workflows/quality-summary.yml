@@ -4,6 +4,7 @@ name: Coverage and Sonar summary
 permissions:
   contents: read
   pull-requests: read
+  id-token: write
 concurrency:
   group: quality-summary-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -77,6 +78,17 @@ jobs:
     - name: Normalize coverage paths for Sonar
       if: ${{ !cancelled() }}
       run: python tools/ci/normalize_coverage.py
+    - name: Upload coverage to Codecov
+      id: codecov
+      if: ${{ success() && !github.event.repository.fork && steps.coverage.outcome == 'success' && steps.typescript.outcome == 'success' && steps.javascript.outcome == 'success' && steps.python.outcome == 'success' && steps.rust.outcome == 'success' }}
+      continue-on-error: ${{ !inputs.required_checks }}
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+      with:
+        use_oidc: true
+        fail_ci_if_error: true
+        disable_search: true
+        files: >-
+          build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml,build/coverage/typescript/lcov.info,build/coverage/javascript/lcov.info,build/coverage/python.xml,build/coverage/rust.lcov
     - name: Sonar analysis and configured quality gate
       id: sonar
       if: ${{ !cancelled() && env.SONAR_HOST_URL != '' && env.SONAR_PROJECT_KEY != '' }}
@@ -98,6 +110,7 @@ jobs:
         TYPESCRIPT_OUTCOME: ${{ steps.typescript.outcome }}
         PYTHON_OUTCOME: ${{ steps.python.outcome }}
         RUST_OUTCOME: ${{ steps.rust.outcome }}
+        CODECOV_OUTCOME: ${{ steps.codecov.outcome }}
         SONAR_OUTCOME: ${{ steps.sonar.outcome }}
       run: python tools/ci/quality_summary.py
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

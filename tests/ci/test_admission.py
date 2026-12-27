@@ -19,7 +19,7 @@ RC_TITLE = 'RC: Tool SDK: MRTR requestState in the Java runtime (M0 part 6, adap
 
 
 class AdmissionTests(unittest.TestCase):
-    def run_admission(self, enabled, payload=None, event_name='push', ref='refs/heads/main', branch_checks='false'):
+    def run_admission(self, payload=None, event_name='push', ref='refs/heads/main', branch_checks='false'):
         with tempfile.TemporaryDirectory() as directory:
             event=Path(directory)/'event.json'
             output=Path(directory)/'output.txt'
@@ -29,8 +29,6 @@ class AdmissionTests(unittest.TestCase):
             environment={'GITHUB_EVENT_PATH':str(event),'GITHUB_EVENT_NAME':event_name,
                          'GITHUB_OUTPUT':str(output),'GITHUB_REPOSITORY':REPOSITORY,
                          'GITHUB_SHA':MERGE_SHA,'GITHUB_REF':ref,'BRANCH_CHECKS':branch_checks}
-            if enabled is not None:
-                environment['CI_ENABLED']=enabled
             # Isolate credentials and refs from the launching process.
             with patch.dict(os.environ,environment,clear=True), redirect_stdout(io.StringIO()):
                 main()
@@ -42,6 +40,18 @@ class AdmissionTests(unittest.TestCase):
             document=yaml.safe_load(path.read_text())
             events=document.get('on',document.get(True,{}))
             if not any(event in events for event in ('push','pull_request','workflow_dispatch','workflow_run','schedule','issue_comment')):
+                continue
+            if path.name=='fork-ci.yml':
+                self.assertEqual(events, {'push': {'branches': ['**']}})
+                self.assertEqual(document['permissions'], {'contents': 'read'})
+                self.assertEqual(set(document['jobs']), {'checks'})
+                job = document['jobs']['checks']
+                self.assertEqual(job['if'], 'github.event.repository.fork == true && !github.event.deleted')
+                self.assertEqual(job['runs-on'], 'ubuntu-24.04')
+                self.assertLessEqual(job['timeout-minutes'], 20)
+                self.assertNotIn('environment', job)
+                self.assertNotIn('secrets.', path.read_text())
+                self.assertFalse(job['steps'][0]['with']['persist-credentials'])
                 continue
             if path.name=='pr-policy.yml':
                 self.assertEqual(set(events),{'pull_request'})
@@ -68,7 +78,7 @@ class AdmissionTests(unittest.TestCase):
                 continue
             jobs=document['jobs']
             if path.name=='ci-manual.yml':
-                # Explicit operator validation bypasses admission, including CI pause.
+                # Explicit operator validation bypasses admission, including the RC title gate.
                 self.assertEqual(set(events),{'workflow_dispatch'})
                 self.assertNotIn('admission',jobs)
                 self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read'})
@@ -125,14 +135,15 @@ class AdmissionTests(unittest.TestCase):
                     if job.get('needs')=='admission':
                         self.assertIn("needs.admission.outputs.allow == 'true'",job['if'])
 
-    def test_enabled_rc_title_is_admitted(self):
+    def test_rc_title_is_admitted(self):
         self.assertEqual(decision(RC_TITLE), (True, 'RC: PR title admitted'))
 
     def test_workflows_use_only_pr_title_for_rc_admission(self):
         root=Path(__file__).resolve().parents[2]
         admission=yaml.safe_load((root/'.github/workflows/admission.yml').read_text())
         condition=admission['jobs']['admit']['if']
-        self.assertIn("vars.TOOLGATE_CI_ENABLED == 'true'",condition)
+        self.assertNotIn('CI_ENABLED', (root/'.github/workflows/admission.yml').read_text())
+        self.assertIn("github.event_name != 'push' || (!github.event.repository.fork && !github.event.deleted)", condition)
         self.assertNotIn('github.event.pull_request',condition)
         self.assertNotIn('head_commit.message',condition)
         self.assertNotIn('inputs.comment',condition)
@@ -198,16 +209,6 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(events['push'],{'branches':['**']})
         self.assertNotIn('main_only',release['jobs']['admission'].get('with',{}))
 
-    def test_main_entrypoint_requires_exact_enabled_variable(self):
-        for enabled in ('true','false','True','',None):
-            with self.subTest(enabled=enabled), patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE):
-                self.assertEqual(self.run_admission(enabled),'allow='+str(enabled=='true').lower()+'\n')
-
-    def test_disabled_push_does_not_query_github(self):
-        with patch('tools.ci.admission.merged_pr_title') as lookup:
-            self.assertEqual(self.run_admission('false',{'after':MERGE_SHA},'push'),'allow=false\n')
-        lookup.assert_not_called()
-
     def test_manual_release_qualifies_and_publishes_inside_its_own_run(self):
         root=Path(__file__).resolve().parents[2]
         document=yaml.safe_load((root/'.github/workflows/manual-development-release.yml').read_text())
@@ -221,15 +222,14 @@ class AdmissionTests(unittest.TestCase):
         self.assertNotIn('admission',jobs)
         self.assertEqual(set(document['on']),{'workflow_dispatch'})
 
-    def test_disabled_and_non_rc_triggers_cannot_start_work(self):
-        self.assertFalse(decision('RC: build', enabled=False)[0])
+    def test_non_rc_triggers_cannot_start_work(self):
         for message in ('fix: build', 'rc: build', ' RC: build', '', None):
             self.assertFalse(decision(message)[0])
 
     def test_default_merge_message_is_admitted_by_actual_pr_heading(self):
         event={'after':MERGE_SHA,'head_commit':{'message':'Merge pull request #64 from olo-labs/sdk/m0-java-mrtr'}}
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE) as lookup:
-            self.assertEqual(self.run_admission('true',event,'push'),'allow=true\n')
+            self.assertEqual(self.run_admission(event,'push'),'allow=true\n')
         lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
 
     def test_commit_message_and_manual_comment_cannot_admit_non_rc_pr(self):
@@ -237,11 +237,11 @@ class AdmissionTests(unittest.TestCase):
                 ('push',{'after':MERGE_SHA,'head_commit':{'message':'RC: commit'}}),
                 ('workflow_dispatch',{'inputs':{'comment':'RC: manual'}})):
             with self.subTest(event=event_name), patch('tools.ci.admission.merged_pr_title',return_value='fix: PR'):
-                self.assertEqual(self.run_admission('true',event,event_name),'allow=false\n')
+                self.assertEqual(self.run_admission(event,event_name),'allow=false\n')
 
     def test_manual_dispatch_uses_the_selected_commits_pr_title(self):
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE) as lookup:
-            self.assertEqual(self.run_admission('true',{},'workflow_dispatch'),'allow=true\n')
+            self.assertEqual(self.run_admission({},'workflow_dispatch'),'allow=true\n')
         lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
 
     def test_feature_branch_pull_requests_cannot_be_admitted_even_with_rc_titles(self):
@@ -250,49 +250,49 @@ class AdmissionTests(unittest.TestCase):
                 event={'action':action,'pull_request':{'title':RC_TITLE,'base':{'ref':'main'},
                        'head':{'ref':'sdk/m0-java-business-keys','sha':'a'*40}}}
                 with self.subTest(action=action,ref=ref), patch('tools.ci.admission.merged_pr_title') as lookup:
-                    self.assertEqual(self.run_admission('true',event,'pull_request',ref),'allow=false\n')
+                    self.assertEqual(self.run_admission(event,'pull_request',ref),'allow=false\n')
                     lookup.assert_not_called()
 
     def test_feature_branch_pushes_and_dispatches_do_not_query_github(self):
         for event_name in ('push','workflow_dispatch'):
             for ref in ('refs/heads/sdk/m0-java-business-keys','refs/heads/develop','refs/pull/67/merge',''):
                 with self.subTest(event_name=event_name,ref=ref), patch('tools.ci.admission.merged_pr_title') as lookup:
-                    self.assertEqual(self.run_admission('true',event_name=event_name,ref=ref),'allow=false\n')
+                    self.assertEqual(self.run_admission(event_name=event_name,ref=ref),'allow=false\n')
                     lookup.assert_not_called()
 
     def test_tag_release_lookup_uses_the_checked_commit_not_annotated_tag_object(self):
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE) as lookup:
-            self.assertEqual(self.run_admission('true',payload={'after':'b'*40},ref='refs/tags/v1.0.0'),'allow=true\n')
+            self.assertEqual(self.run_admission(payload={'after':'b'*40},ref='refs/tags/v1.0.0'),'allow=true\n')
         lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
 
     def test_opt_in_branch_checks_admit_push_and_manual_without_pr_lookup(self):
         for event in ('push','workflow_dispatch'):
             for branch in ('feature/multitenant-support-gap','develop','release/1.0'):
                 with self.subTest(event=event,branch=branch), patch('tools.ci.admission.merged_pr_title') as lookup:
-                    self.assertEqual(self.run_admission('true',event_name=event,
+                    self.assertEqual(self.run_admission(event_name=event,
                         ref='refs/heads/'+branch,branch_checks='true'),'allow=true\n')
                     lookup.assert_not_called()
 
-    def test_branch_opt_in_preserves_pause_and_main_rc_gate(self):
+    def test_branch_checks_preserve_main_rc_gate(self):
         with patch('tools.ci.admission.merged_pr_title',return_value='fix: ordinary PR') as lookup:
-            self.assertEqual(self.run_admission('false',ref='refs/heads/feature/test',branch_checks='true'),'allow=false\n')
+            self.assertEqual(self.run_admission(ref='refs/heads/feature/test',branch_checks='true'),'allow=true\n')
             lookup.assert_not_called()
-            self.assertEqual(self.run_admission('true',branch_checks='true'),'allow=false\n')
+            self.assertEqual(self.run_admission(branch_checks='true'),'allow=false\n')
             lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE):
-            self.assertEqual(self.run_admission('true',branch_checks='true'),'allow=true\n')
+            self.assertEqual(self.run_admission(branch_checks='true'),'allow=true\n')
 
     def test_branch_opt_in_does_not_admit_pr_or_workflow_run_events(self):
         for event in ('pull_request','workflow_run'):
             with self.subTest(event=event), patch('tools.ci.admission.merged_pr_title') as lookup:
-                self.assertEqual(self.run_admission('true',event_name=event,
+                self.assertEqual(self.run_admission(event_name=event,
                     ref='refs/heads/feature/test',branch_checks='true'),'allow=false\n')
                 lookup.assert_not_called()
 
     def test_branch_opt_in_cannot_bypass_tag_or_invalid_ref_admission(self):
         for ref in ('refs/tags/v1.0.0','refs/pull/176/merge',''):
             with self.subTest(ref=ref), patch('tools.ci.admission.merged_pr_title',return_value='fix: ordinary PR'):
-                self.assertEqual(self.run_admission('true',ref=ref,branch_checks='true'),'allow=false\n')
+                self.assertEqual(self.run_admission(ref=ref,branch_checks='true'),'allow=false\n')
 
     def test_branch_checks_are_opt_in_and_main_only_takes_precedence(self):
         document=yaml.safe_load((Path(__file__).resolve().parents[2]/'.github/workflows/admission.yml').read_text())
@@ -328,26 +328,23 @@ class AdmissionTests(unittest.TestCase):
                               'conclusion':'success','head_sha':MERGE_SHA,'head_branch':'main',
                               'head_repository':{'full_name':REPOSITORY}}}
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE) as lookup:
-            self.assertEqual(self.run_admission('true',event,'workflow_run'),'allow=true\n')
+            self.assertEqual(self.run_admission(event,'workflow_run'),'allow=true\n')
         lookup.assert_called_once_with(REPOSITORY,MERGE_SHA)
         with patch('tools.ci.admission.merged_pr_title',return_value='Regular change'):
-            self.assertEqual(self.run_admission('true',event,'workflow_run'),'allow=false\n')
-        with patch('tools.ci.admission.merged_pr_title') as lookup:
-            self.assertEqual(self.run_admission('false',event,'workflow_run'),'allow=false\n')
-        lookup.assert_not_called()
+            self.assertEqual(self.run_admission(event,'workflow_run'),'allow=false\n')
         for changes in ({'path':'.github/workflows/manual-development-release.yml'}, {'path':None},
                         {'conclusion':'failure'}, {'conclusion':'cancelled'}, {'head_branch':'feature/rc'},
                         {'head_repository':{'full_name':'foreign/repository'}}):
             with self.subTest(changes=changes), patch('tools.ci.admission.merged_pr_title') as lookup:
                 candidate={'workflow_run':{**event['workflow_run'],**changes}}
-                self.assertEqual(self.run_admission('true',candidate,'workflow_run'),'allow=false\n')
+                self.assertEqual(self.run_admission(candidate,'workflow_run'),'allow=false\n')
                 lookup.assert_not_called()
 
     def test_rc_prs_targeting_any_branch_are_rejected(self):
         for branch in ('main','master','develop','feature/rc',''):
             event={'pull_request':{'title':RC_TITLE,'base':{'ref':branch}}}
             with self.subTest(branch=branch), patch('tools.ci.admission.merged_pr_title') as lookup:
-                self.assertEqual(self.run_admission('true',event,'pull_request'),'allow=false\n')
+                self.assertEqual(self.run_admission(event,'pull_request'),'allow=false\n')
                 lookup.assert_not_called()
 
     def pr_fixture(self, **changes):
@@ -411,4 +408,4 @@ class AdmissionTests(unittest.TestCase):
         error=HTTPError('https://api.github.com/',403,'Forbidden',{},None)
         with patch('tools.ci.admission.urlopen',side_effect=error), \
              self.assertRaises(HTTPError):
-            self.run_admission('true',{'after':MERGE_SHA},'push')
+            self.run_admission({'after':MERGE_SHA},'push')
