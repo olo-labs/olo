@@ -267,6 +267,29 @@ class FoundationTests(unittest.TestCase):
         self.assertIn('missing copyright/SPDX header', quality.violations(Path('bad.java'), 'public class Bad {}'))
         self.assertTrue(quality.violations(Path('bad.txt'), 'AK'+'IA'+'Z'*16))
 
+    def test_source_header_requires_copyright_and_spdx(self):
+        spec = importlib.util.spec_from_file_location('quality', ROOT/'tools/quality.py')
+        quality = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(quality)
+        sources = (
+            ('Sample.java', '//', 'class Sample {}'),
+            ('sample.py', '#', 'value = 1'),
+            ('sample.ts', '//', 'const value = 1;'),
+        )
+        missing = ['missing copyright/SPDX header']
+        for filename, marker, body in sources:
+            copyright_line = f'{marker} Copyright 2026 OLO Labs\n'
+            spdx_line = f'{marker} SPDX-License-Identifier: Apache-2.0\n'
+            cases = (
+                ('complete', copyright_line + spdx_line, []),
+                ('copyright only', copyright_line, missing),
+                ('SPDX only', spdx_line, missing),
+                ('neither', '', missing),
+            )
+            for case, header, expected in cases:
+                with self.subTest(filename=filename, header=case):
+                    self.assertEqual(expected, quality.violations(Path(filename), header + body))
+
     def test_generator_refuses_unsupported_composition(self):
         spec = importlib.util.spec_from_file_location('generator', ROOT/'tools/contracts/generate.py')
         generator = importlib.util.module_from_spec(spec)
