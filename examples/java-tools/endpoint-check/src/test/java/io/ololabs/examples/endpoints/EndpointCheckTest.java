@@ -54,6 +54,32 @@ class EndpointCheckTest {
     }
 
     @Test
+    void downOnUnauthorizedWithUpBody() {
+        try (ToolHarness tools = ToolHarness.builder()
+                .exchange(RecordedExchange.on("health.one").variable("a", "health").replyJson(401, Map.of("status", "UP")))
+                .build()) {
+            JsonNode out = tools.call("check", Map.of()).output();
+            assertFalse(out.path("up").asBoolean(), out.toString());
+            assertEquals(401, out.path("httpStatus").asInt());
+            assertEquals("HTTP 401", out.path("reason").asText());
+            assertEquals(1, tools.routeCalls().size());
+        }
+    }
+
+    @Test
+    void downOnRateLimitedWithUpBody() {
+        try (ToolHarness tools = ToolHarness.builder()
+                .exchange(RecordedExchange.on("health.one").variable("a", "health").replyJson(429, Map.of("status", "UP")))
+                .build()) {
+            JsonNode out = tools.call("check", Map.of()).output();
+            assertFalse(out.path("up").asBoolean(), out.toString());
+            assertEquals(429, out.path("httpStatus").asInt());
+            assertEquals("HTTP 429", out.path("reason").asText());
+            assertEquals(1, tools.routeCalls().size());
+        }
+    }
+
+    @Test
     void downWhenUnreachable() {
         try (ToolHarness tools = ToolHarness.builder()
                 .exchange(RecordedExchange.on("health.one").variable("a", "health").fail(RecordedExchange.Failure.CONNECTION_REFUSED))
