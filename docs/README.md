@@ -3,6 +3,8 @@
 OLO Orchestration runs configured bots; OLO ToolGate governs their tools,
 devices and runtime access. Start with the guide for the task you are doing.
 
+> **Need help?** See the [support guide](../SUPPORT.md) for where to ask questions and how to report a bug.
+
 | Audience | Start here |
 |---|---|
 | New users | [Beginner bot walkthroughs](../bot/README.md#first-time-users-choose-a-bot), [Published-image Quickstart](../deploy/docker/quickstart/dev/README.md), [first login](getting-started/first-login.md) |
