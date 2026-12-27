@@ -7,15 +7,16 @@ import/export. No UI is required.
 
 ## Runtime availability
 
-Configuration activation does not establish runtime support. Current authorization evaluation
-reports `ENFORCEMENT_UNAVAILABLE` for an otherwise applicable parameter policy,
-or for a tool named by a credential profile on its execution binding. This stops
-an executor from silently ignoring a new approval/authentication requirement; affected invocations are denied.
+Control evaluates parameter policies during invocation admission against the
+original authenticated request arguments. Matching ASK policies accumulate
+independent obligations; matching BLOCK policies deny. All runtime grants,
+delegation ceilings and mandatory exact-consent requirements still apply.
+Current authorization evaluation reports `ENFORCEMENT_UNAVAILABLE` for a tool
+named by a credential profile on its execution binding; affected invocations are denied.
 Validation, review and dry-run import acquire no credentials and contact no target.
 
-Parameter matching and broker authentication require further implementation and
-qualification before these configured calls can execute. Policies/bindings
-without these fields retain their existing checks. Use the [security boundary](../security/zero-trust-boundaries.md)
+Broker authentication requires further implementation and qualification.
+Use the [security boundary](../security/zero-trust-boundaries.md)
 and [remaining work](../plans/zero-trust-tool-execution.md) for the wider scope.
 
 ## Parameter policy
@@ -76,6 +77,29 @@ pointer/type/comparison values. EXISTS carries only operator/pointer; IN uses
 not expand wildcards. Unknown fields/operators, mixed types, ambiguous shapes,
 duplicate requirements/literals, more than 128 nodes, depth over 8, more than 32
 children or more than 64 KiB of encoded rules are refused before storage.
+
+Comparisons do not coerce or normalize values. Strings compare exactly, including
+case and Unicode representation. Integer JSON numbers must have integral syntax;
+floating-point values and numeric strings are refused. A requirement rejects
+missing/null values, a wrong type, a lower value than its minimum or a value
+outside its allowed set. A typed comparison also rejects missing/null or a wrong
+type. These errors deny the request even inside NOT or an otherwise satisfied ANY;
+all composition operands are checked. EXISTS returns false for missing and true
+for present null. Arrays can be addressed by exact numeric JSON-pointer segments;
+there is no wildcard expansion or whole-array comparison. Use `~0` for a literal
+tilde and `~1` for a slash in a property name.
+
+Control records only private predicate results, policy IDs, original argument
+digest and exact rule digests in the invocation transaction. It does not retain
+raw argument values in these records. Reservation, consumption and protected
+execution checkpoints use these immutable records with current authority. Missing
+or stale results deny; retries cannot replace them. Rule changes require a new
+operation with fresh evaluation and any required approvals. They never upgrade
+an old approval or automatically resend an uncertain effect. Public evaluation
+JSON cannot supply these private facts, and simulation without original argument
+evidence remains conservative. Tool discovery can show a tool for which valid
+grants exist without evaluating unknown invocation arguments; listing it creates
+no execution permit. Actual invocation always enforces parameter rules.
 
 ## Credential profiles
 

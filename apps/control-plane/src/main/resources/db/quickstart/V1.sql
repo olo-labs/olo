@@ -1737,8 +1737,49 @@ CREATE TRIGGER control_application_events_tenant_immutable BEFORE UPDATE OF tena
 -- statement
 CREATE TRIGGER control_application_subscriptions_tenant_immutable BEFORE UPDATE OF tenant_id ON control_application_subscriptions WHEN NEW.tenant_id<>OLD.tenant_id BEGIN SELECT RAISE(ABORT,'tenant identity is immutable'); END;
 -- statement
+CREATE TABLE control_parameter_facts (
+ tenant_id TEXT NOT NULL REFERENCES control_tenants(tenant_id),
+ operation_id TEXT NOT NULL,
+ policy_id TEXT NOT NULL CHECK(length(policy_id) BETWEEN 1 AND 128),
+ arguments_digest TEXT NOT NULL CHECK(length(arguments_digest)=64 AND arguments_digest NOT GLOB '*[^a-f0-9]*'),
+ rules_digest TEXT NOT NULL CHECK(length(rules_digest)=64 AND rules_digest NOT GLOB '*[^a-f0-9]*'),
+ matched INTEGER NOT NULL CHECK(matched IN (0,1)),
+ recorded_at BIGINT NOT NULL CHECK(recorded_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,operation_id,policy_id),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES control_enterprise_invocations(tenant_id,invocation_id)
+);
+-- statement
+CREATE TRIGGER parameter_fact_guard BEFORE INSERT ON control_parameter_facts BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM control_enterprise_invocations i WHERE i.tenant_id=NEW.tenant_id
+ AND i.invocation_id=NEW.operation_id AND json_extract(i.document,'$.evaluation.argumentsDigest')=NEW.arguments_digest)
+ THEN RAISE(ABORT,'parameter fact does not match invocation') END;
+END;
+-- statement
+CREATE TRIGGER parameter_fact_immutable_update BEFORE UPDATE ON control_parameter_facts BEGIN
+ SELECT RAISE(ABORT,'immutable parameter fact');
+END;
+-- statement
+CREATE TRIGGER parameter_fact_immutable_delete BEFORE DELETE ON control_parameter_facts BEGIN
+ SELECT RAISE(ABORT,'immutable parameter fact');
+END;
+-- statement
 -- BEGIN TENANT CAPACITY
 CREATE TRIGGER control_capacity_seed AFTER INSERT ON control_tenants BEGIN INSERT INTO control_tenant_capacity(tenant_id) VALUES(NEW.tenant_id); END;
+-- statement
+CREATE TRIGGER control_parameter_facts_capacity_insert AFTER INSERT ON control_parameter_facts BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.policy_id AS BLOB)),0)+COALESCE(length(CAST(NEW.arguments_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.rules_digest AS BLOB)),0)),stored_rows=stored_rows+(1),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_parameter_facts_capacity_delete AFTER DELETE ON control_parameter_facts BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(-(COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.policy_id AS BLOB)),0)+COALESCE(length(CAST(OLD.arguments_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.rules_digest AS BLOB)),0))),stored_rows=stored_rows+(-1),queued_rows=queued_rows+(-(0)) WHERE tenant_id=OLD.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_parameter_facts_capacity_update AFTER UPDATE ON control_parameter_facts BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+((COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.policy_id AS BLOB)),0)+COALESCE(length(CAST(NEW.arguments_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.rules_digest AS BLOB)),0))-(COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.policy_id AS BLOB)),0)+COALESCE(length(CAST(OLD.arguments_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.rules_digest AS BLOB)),0))),stored_rows=stored_rows+(0),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
 -- statement
 CREATE TRIGGER control_application_events_capacity_insert AFTER INSERT ON control_application_events BEGIN
  UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(COALESCE(length(CAST(NEW.source_type AS BLOB)),0)+COALESCE(length(CAST(NEW.source_id AS BLOB)),0)+COALESCE(length(CAST(NEW.event_key AS BLOB)),0)+COALESCE(length(CAST(NEW.event_id AS BLOB)),0)+COALESCE(length(CAST(NEW.document AS BLOB)),0)),stored_rows=stored_rows+(1),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;

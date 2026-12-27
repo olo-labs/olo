@@ -24,7 +24,16 @@ public final class EnterpriseEvaluator {
         return evaluateWithQuotas(tenant,directory,request,budget->invocationsInWindow);
     }
     public EnterpriseDecision evaluateWithQuotas(Ids.TenantId tenant,Directory directory,EnterpriseEvaluation request,java.util.function.Function<String,Long> quotas){
-        var evaluation=new Evaluation(directory,request,quotas);
+        return evaluateWithParameterFacts(tenant,directory,request,quotas,policy->null);
+    }
+    /** Discovery grants visibility only; unknown invocation parameters never mint execution authority. */
+    public EnterpriseDecision evaluateDiscovery(Ids.TenantId tenant,Directory directory,EnterpriseEvaluation request,java.util.function.Function<String,Long> quotas){
+        return evaluateWithParameterFacts(tenant,directory,request,quotas,policy->false);
+    }
+    /** Facts come only from Control's original request or immutable journal, never from a wire evaluation body. */
+    public EnterpriseDecision evaluateWithParameterFacts(Ids.TenantId tenant,Directory directory,EnterpriseEvaluation request,
+            java.util.function.Function<String,Long> quotas,java.util.function.Function<ControlPolicy,Boolean> parameters){
+        var evaluation=new Evaluation(directory,request,quotas,parameters);
         try {return evaluation.run(tenant);} catch(Rejected failure) {return evaluation.result(Decision.BLOCK,failure.reason,List.of(),List.of());}
         catch(IllegalArgumentException failure) {return evaluation.result(Decision.BLOCK,INVALID_CONTEXT,List.of(),List.of());}
         catch(Failure failure) {if(failure.status()!=400&&failure.status()!=422)throw failure;return evaluation.result(Decision.BLOCK,RESOURCE_REJECTED,List.of(),List.of());}
@@ -52,9 +61,10 @@ public final class EnterpriseEvaluator {
     }
     private final class Evaluation {
         final Directory directory; final EnterpriseEvaluation request; final EnterpriseContext context; final java.util.function.Function<String,Long> quotas;
+        final java.util.function.Function<ControlPolicy,Boolean> parameters;
         final List<String> teams=new ArrayList<>(); final List<List<String>> actorGroups=new ArrayList<>();
         ControlExecutionBinding binding; ControlDeviceEvidence evidence; String toolGroup; long validUntil;
-        Evaluation(Directory directory,EnterpriseEvaluation request,java.util.function.Function<String,Long> quotas) { this.directory=directory;this.request=request;this.context=request.context();this.quotas=quotas;validUntil=Math.min(9007199254740991L,request.nowUnixMs()+15000); }
+        Evaluation(Directory directory,EnterpriseEvaluation request,java.util.function.Function<String,Long> quotas,java.util.function.Function<ControlPolicy,Boolean> parameters) { this.directory=directory;this.request=request;this.context=request.context();this.quotas=quotas;this.parameters=parameters;validUntil=Math.min(9007199254740991L,request.nowUnixMs()+15000); }
         void require(boolean condition,EnterpriseDecisionReason reason) { if(!condition)throw new Rejected(reason); }
         <T> T active(Kind kind,String id,Class<T> type,EnterpriseDecisionReason reason) {
             require(id!=null,reason); var entry=directory.entries().get(kind.id(id));require(entry!=null&&entry.enabled(),reason);return codec.model(entry.document(),type);
@@ -111,7 +121,7 @@ public final class EnterpriseEvaluator {
                 boolean applies=context.mode()==RequestMode.SERVICE?policy.teams().all():intersects(policy.teams(),teams);
                 applies&=context.mode()==RequestMode.HUMAN?policy.agentGroups().all():intersects(policy.agentGroups(),finalGroups);
                 if(!applies||!matches(policy.scope(),true,"POLICY:"+policy.id()))continue;
-                require(policy.parameterRules()==null,ENFORCEMENT_UNAVAILABLE);
+                if(policy.parameterRules()!=null){var matched=parameters.apply(policy);require(matched!=null,EVIDENCE_MISSING);if(!matched)continue;}
                 if(policy.decision()==Decision.BLOCK)throw new Rejected(BLOCKED);
                 if(policy.decision()==Decision.ASK)obligations.add(policy.id());
             }

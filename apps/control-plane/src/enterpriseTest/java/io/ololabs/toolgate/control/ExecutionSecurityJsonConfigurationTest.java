@@ -34,8 +34,8 @@ final class ExecutionSecurityJsonConfigurationTest {
             f.fixture.store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(source),f.fixture.graph.codec);
             f.fixture.store.transaction(f.requester.tenant(),true,tx->{tx.save(tx.load(),seed);return null;});
             f.fixture.directory=new DirectoryService(f.fixture.store,f.fixture.graph.codec,512,1048576);
-            f.changes=new ConfigurationChanges(f.fixture.store,f.fixture.graph.codec,Clock.systemUTC(),512,1048576);
         }
+        f.changes=new ConfigurationChanges(f.fixture.store,f.fixture.graph.codec,Clock.systemUTC(),512,1048576);
         f.reviews(1);
     }
     private ContractCodec codec(){return f.fixture.graph.codec;}
@@ -61,6 +61,11 @@ final class ExecutionSecurityJsonConfigurationTest {
             {"id":"billing-key","toolId":"tool","routeId":"send","targetOrigin":"https://billing.example.invalid",
              "method":"API_KEY","credentialOwner":"TENANT_SERVICE","secretName":"billing-key","header":"x-api-key","scopes":[]}
             """);
+    }
+    private ObjectNode runtimeCall(EnterpriseOperationTest rig,String id,long credentialEpoch) {
+        var call=(ObjectNode)codec().value(codec().json(rig.request(id,"data/report.txt")));
+        ((ObjectNode)call.path("context")).put("credentialEpoch",credentialEpoch);
+        return call;
     }
     private void scenario(boolean postgres) throws Exception {
         setup(postgres);
@@ -128,13 +133,27 @@ final class ExecutionSecurityJsonConfigurationTest {
         var proposal=codec().model(f.changes.create(f.requester,command,"parameter-policy","security-json").body(),EnterpriseConfigurationChange.class);
         apply(proposal);
         assertNotNull(codec().model(f.fixture.directory.get(f.requester,Kind.POLICY,"parameter-review").body(),ControlPolicy.class).parameterRules());
-        EnterpriseConformanceTest.online(f.fixture.store,codec(),"device");
+        long runtimeTime=System.currentTimeMillis();
+        var workload=(ObjectNode)codec().value(f.fixture.directory.get(f.requester,Kind.WORKLOAD_BINDING,"workload").body());
+        long credentialEpoch=workload.path("credentialEpoch").longValue()+1;
+        workload.put("expiresAtUnixMs",runtimeTime+600000).put("credentialEpoch",credentialEpoch);
+        apply(propose(ControlEntityKind.WORKLOAD_BINDING,"workload",workload.toString(),workload.path("revision").longValue(),"refresh-runtime-credential"));
+        EnterpriseConformanceTest.endpoint(f.fixture.store,codec(),"device",runtimeTime);
         var rig=new EnterpriseOperationTest();rig.graph=graph;rig.store=f.fixture.store;
         rig.gateway=new DirectoryService.Actor(f.requester.tenant(),"e".repeat(64),false);
         rig.operations=new EnterpriseOperations(rig.store,codec(),new RsaEffectSigner(EnterpriseOperationTest.key,"permit-key",codec()),
-            Clock.fixed(Instant.ofEpochMilli(EnterpriseConformanceTest.NOW),ZoneOffset.UTC),"control","toolgate-client",60000,100);
-        assertThrows(Failure.class,()->rig.submit("unqualified-parameter-call"));
-        f.fixture.store.transaction(f.requester.tenant(),false,tx->{assertNull(tx.enterprise().invocation("unqualified-parameter-call"));return null;});
+            Clock.systemUTC(),"control","toolgate-client",60000,100);
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.submit(rig.gateway,
+            runtimeCall(rig,"missing-required-parameter-call",credentialEpoch).toString())).status());
+        f.fixture.store.transaction(f.requester.tenant(),false,tx->{assertNull(tx.enterprise().invocation("missing-required-parameter-call"));return null;});
+        // The reviewed JSON rule is enforced on actual original arguments after activation.
+        for(long amount:List.of(1000000L,1000001L)) {
+            var call=runtimeCall(rig,"configured-amount-"+amount,credentialEpoch);
+            ((ObjectNode)call.path("request").path("arguments")).put("amountMinorUnits",amount);
+            var admitted=codec().model(rig.operations.submit(rig.gateway,call.toString()).body(),EnterpriseInvocation.class);
+            assertEquals(amount==1000000L?EnterpriseInvocationState.QUEUED:EnterpriseInvocationState.PENDING_APPROVAL,admitted.state());
+            if(amount>1000000L)assertEquals(List.of("parameter-review"),rig.approval(admitted).obligationIds());
+        }
         // Revocation also uses reviewed activation and persists the disabled policy.
         var saved=(ObjectNode)codec().value(f.fixture.directory.get(f.requester,Kind.POLICY,"parameter-review").body());
         saved.put("enabled",false);

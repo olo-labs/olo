@@ -2,6 +2,11 @@
 
 ## 1.0.0-dev.1
 
+- Enforce typed JSON parameter policies against original invocation arguments,
+  accumulating conditional ASK obligations and refusing malformed security fields.
+  Bind private predicate results to exact arguments and rules across approval,
+  restart and execution checks; changed rules cannot reuse old consent.
+
 - Add reviewed JSON parameter-rule and tool credential-profile configuration with
   bounded typed validation, scoped vault references and atomic activation. Calls
   requiring unqualified enforcement are refused. See the

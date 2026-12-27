@@ -64,7 +64,7 @@ public final class ExecutionSecurityConfiguration {
         for (var value : values) scalar(value, type);
     }
 
-    private static void scalar(JsonNode value, ControlParameterType type) {
+    static void scalar(JsonNode value, ControlParameterType type) {
         if (value == null || type == null) invalid();
         boolean valid = switch (type) {
             case STRING -> value.isTextual();

@@ -9,6 +9,19 @@ import java.util.*;
 
 /** SQL compare-and-swap and tenant serialization protect replica/restart execution boundaries. */
 final class PostgresEnterpriseStore implements EnterpriseStore {
+    public List<ParameterFact> parameterFacts(String operation){
+        try(var s=query("SELECT policy_id,arguments_digest,rules_digest,matched,recorded_at FROM control_parameter_facts WHERE tenant_id=? AND operation_id=? ORDER BY policy_id LIMIT 513",operation);var rows=s.executeQuery()){
+            var result=new ArrayList<ParameterFact>();
+            while(rows.next())result.add(new ParameterFact(operation,rows.getString(1),rows.getString(2),rows.getString(3),rows.getBoolean(4),rows.getLong(5)));
+            if(result.size()>512)throw Failure.unavailable();return List.copyOf(result);
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public void saveParameterFact(ParameterFact fact){
+        try(var s=query("INSERT INTO control_parameter_facts(tenant_id,operation_id,policy_id,arguments_digest,rules_digest,matched,recorded_at) VALUES(?,?,?,?,?,?,?)",
+                fact.operationId(),fact.policyId(),fact.argumentsDigest(),fact.rulesDigest(),fact.matched(),fact.recordedAt())){
+            if(s.executeUpdate()!=1)throw Failure.conflict();
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
     public Operation operation(String id){return new JdbcOperationLedger(connection,tenant).operation(id);}
     public List<Attempt> attempts(String id,long now){return new JdbcOperationLedger(connection,tenant).attempts(id,now);}
     public List<String> manifestEffects(String operation,String attempt){

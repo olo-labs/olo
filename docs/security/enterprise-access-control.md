@@ -116,6 +116,16 @@ These requirements govern implementation under [issue #230](https://github.com/o
 
 Parameter predicate requirements:
 
+The [JSON execution-security guide](../control-plane/execution-security-json.md)
+defines the current parameter evaluator and its refusal semantics. Admission
+evaluates original arguments after grants and scope checks. Private immutable
+`control_parameter_facts` rows bind results to tenant, operation, original
+argument digest, policy ID and rule digest. They contain no raw argument values,
+are not accepted through public evaluation/import APIs, and cannot create a
+grant. Current policy and authority are checked again at runtime transitions;
+missing or changed rule evidence denies. Fresh initialization creates this
+tenant-fenced, capacity-accounted table; obsolete stores are refused intact.
+
 - Bound each expression to 128 nodes, depth 8, 32 alternatives per composition
   and 64 KiB encoded predicate data within the existing directory size limit.
   Bound literal membership sets to 64 scalar values; no wildcard traversal.

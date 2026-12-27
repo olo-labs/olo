@@ -7,6 +7,10 @@ import java.util.List;
 
 /** All methods run inside the tenant transaction which also commits audit and directory state. */
 public interface EnterpriseStore {
+    /** Control-derived predicate evidence, not permission. Never deserialize it from a caller/package/event. */
+    record ParameterFact(String operationId,String policyId,String argumentsDigest,String rulesDigest,boolean matched,long recordedAt) {}
+    default List<ParameterFact> parameterFacts(String operation){throw Failure.unavailable();}
+    default void saveParameterFact(ParameterFact fact){throw Failure.unavailable();}
     record Operation(String id,String state,boolean legacy,long revision) {}
     record Attempt(String id,String operationId,String state,Long consumedAt,long issuedAt,long expiresAt,long revision,long evidenceCount) {}
     default Operation operation(String id){throw Failure.unavailable();}

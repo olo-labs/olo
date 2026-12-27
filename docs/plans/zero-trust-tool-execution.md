@@ -32,52 +32,9 @@ user selects another delivery workflow. Keep execution results in PRs/CI artifac
 Remove delivered tasks from this plan and move implemented behavior into the
 owning guides; do not retain completed-stage tables or implementation diaries.
 
-## Stage 3: Typed parameter predicates and conditional ASK
-
-Dependencies: the [reviewed JSON configuration path](../control-plane/execution-security-json.md).
-
-Work:
-
-- Evaluate the configured bounded predicates over authenticated original invocation arguments using
-  reviewed JSON pointers. Initially support typed equality, membership, integer
-  comparisons, existence and bounded `all`/`any`/`not` composition. Do not allow
-  executable expressions, arbitrary scripts, regex evaluation or network lookups.
-- Specify exact integer ranges, string comparison, null/missing semantics, array
-  handling, escaping and maximum expression depth/count. Monetary comparisons use
-  integer minor units and an explicitly checked currency; no implicit coercion,
-  floating-point money or currency conversion.
-- Separate request validation from rule matching: malformed/missing required
-  security fields deny the request, rather than silently skip an ASK/BLOCK rule.
-  Unknown/evaluation errors deny even inside negation or alternative branches.
-- Distinguish caller arguments from authenticated context. A parameter named
-  tenant, actor, posture, approval or provenance cannot create a trusted fact.
-  Bind admission evaluation to the original arguments and reviewed extraction.
-- Preserve complete grant tuples and ceilings. Apply policy narrowing afterward:
-  BLOCK wins, every matching ASK obligation accumulates, and ALLOW never creates
-  missing access or clears another rule's ASK/BLOCK. Preserve mandatory financial
-  and destructive exact-consent requirements regardless of configurable thresholds.
-- Re-evaluate relevant current authority/configuration before permit reservation,
-  consumption and protected effects. A changed relevant revision invalidates
-  pending approval and requires fresh evaluation; it never upgrades old consent.
-
-Acceptance:
-
-- Prove an amount threshold at below/equal/above boundaries, explicit currency
-  mismatch, recipient membership, nested fields, and production-delete conditions.
-- Prove refusal for duplicate JSON keys, invalid pointers, wrong types, overflow,
-  missing/null required values, oversized expressions and attempted identity
-  injection. An invalid field cannot bypass approval through `not` or `any`.
-- Multiple matching ASK rules retain all obligations; BLOCK prevails in every
-  rule order. Without a grant, even an approved matching ASK remains denied.
-- Real target observations prove changed arguments and changed mappings cannot
-  dispatch under old evaluation or approval. Existing resource/grant checks remain
-  enforced; the current maximum-amount grant limit is not converted into an ASK.
-
-Use the [current JSON guide](../control-plane/execution-security-json.md) and canonical policy contracts for configuration. Reviewer quorum, step-up profiles and exact-effect approval extensions remain in Stage 4.
-
 ## Stage 4: Exact-effect consent and stronger approval
 
-Dependencies: Stage 3.
+Dependencies: the [current parameter-policy runtime](../control-plane/execution-security-json.md).
 
 Work:
 

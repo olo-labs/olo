@@ -29,7 +29,7 @@ public final class DiscoveryIndex {
             for(var action:tool.definition().actions())for(var resource:resources.values())if(action.resourceKinds().contains(resource.kind())) {
                 var affected=new ArrayList<>(extractor.fixedResources());if(affected.isEmpty()||!extractor.fields().isEmpty())affected.add(resource);affected=new ArrayList<>(new LinkedHashSet<>(affected));
                 var input=new EnterpriseEvaluation(context,tool.id(),action.name(),"0".repeat(64),affected,evaluator.toolDigest(directory,tool),tool.packageDigest(),now,directory.revision(),true,0L,"discovery");
-                var decision=evaluator.evaluateWithQuotas(tenant,directory,input,quotas);
+                var decision=evaluator.evaluateDiscovery(tenant,directory,input,quotas);
                 if(decision.decision()!=Decision.BLOCK) {var rule=new Eligibility(tool.id(),action.name(),resource,decision.decision());result.put(codec.json(rule),rule);}
             }
         }

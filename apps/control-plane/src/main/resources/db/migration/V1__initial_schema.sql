@@ -4745,6 +4745,35 @@ CREATE POLICY tenant_fence ON control_application_subscriptions AS RESTRICTIVE U
 CREATE TRIGGER tenant_immutable BEFORE UPDATE OF tenant_id ON control_application_subscriptions FOR EACH ROW EXECUTE FUNCTION public.control_tenant_identity_guard();
 GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.control_application_subscriptions TO toolgate_control_runtime;
 GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.control_application_subscriptions TO toolgate_control_platform;
+CREATE TABLE public.control_parameter_facts (
+ tenant_id varchar(128) NOT NULL REFERENCES public.control_tenants(tenant_id),
+ operation_id varchar(128) NOT NULL,
+ policy_id varchar(128) NOT NULL CHECK(length(policy_id) BETWEEN 1 AND 128),
+ arguments_digest text NOT NULL CHECK(arguments_digest ~ '^[a-f0-9]{64}$'),
+ rules_digest text NOT NULL CHECK(rules_digest ~ '^[a-f0-9]{64}$'),
+ matched boolean NOT NULL,
+ recorded_at bigint NOT NULL CHECK(recorded_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,operation_id,policy_id),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES public.control_enterprise_invocations(tenant_id,invocation_id)
+);
+CREATE FUNCTION public.control_parameter_fact_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.control_enterprise_invocations i WHERE i.tenant_id=NEW.tenant_id
+  AND i.invocation_id=NEW.operation_id AND i.document::jsonb->'evaluation'->>'argumentsDigest'=NEW.arguments_digest)
+ THEN RAISE EXCEPTION 'parameter fact does not match invocation'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER parameter_fact_guard BEFORE INSERT ON public.control_parameter_facts FOR EACH ROW EXECUTE FUNCTION public.control_parameter_fact_guard();
+CREATE TRIGGER parameter_fact_immutable BEFORE UPDATE OR DELETE ON public.control_parameter_facts FOR EACH ROW EXECUTE FUNCTION public.control_attempt_immutable();
+ALTER TABLE public.control_parameter_facts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.control_parameter_facts FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_access ON public.control_parameter_facts USING (true) WITH CHECK (true);
+CREATE POLICY tenant_fence ON public.control_parameter_facts AS RESTRICTIVE
+ USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(false))
+ WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(true));
+GRANT SELECT,INSERT ON TABLE public.control_parameter_facts TO toolgate_control_runtime;
+GRANT SELECT,INSERT ON TABLE public.control_parameter_facts TO toolgate_control_platform;
+
 -- BEGIN TENANT CAPACITY
 GRANT SELECT ON control_tenant_capacity TO toolgate_control_runtime;
 
@@ -4754,6 +4783,18 @@ CREATE FUNCTION control_capacity_seed() RETURNS trigger LANGUAGE plpgsql SECURIT
 BEGIN INSERT INTO public.control_tenant_capacity(tenant_id) VALUES(NEW.tenant_id);RETURN NEW;END;$$;
 REVOKE ALL ON FUNCTION control_capacity_seed() FROM PUBLIC;
 CREATE TRIGGER control_capacity_seed AFTER INSERT ON control_tenants FOR EACH ROW EXECUTE FUNCTION control_capacity_seed();
+
+CREATE FUNCTION control_parameter_facts_capacity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE owner text;bytes_delta bigint:=0;rows_delta bigint:=0;queue_delta bigint:=0;
+BEGIN
+ IF TG_OP<>'DELETE' THEN owner:=NEW.tenant_id;bytes_delta:=(COALESCE(octet_length(NEW.operation_id),0)+COALESCE(octet_length(NEW.policy_id),0)+COALESCE(octet_length(NEW.arguments_digest),0)+COALESCE(octet_length(NEW.rules_digest),0));rows_delta:=1;queue_delta:=(0);END IF;
+ IF TG_OP<>'INSERT' THEN owner:=OLD.tenant_id;bytes_delta:=bytes_delta-(COALESCE(octet_length(OLD.operation_id),0)+COALESCE(octet_length(OLD.policy_id),0)+COALESCE(octet_length(OLD.arguments_digest),0)+COALESCE(octet_length(OLD.rules_digest),0));rows_delta:=rows_delta-1;queue_delta:=queue_delta-(0);END IF;
+ UPDATE public.control_tenant_capacity SET stored_bytes=stored_bytes+bytes_delta,stored_rows=stored_rows+rows_delta,queued_rows=queued_rows+queue_delta WHERE tenant_id=owner;
+ IF NOT FOUND THEN RAISE EXCEPTION 'tenant capacity missing';END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD;ELSE RETURN NEW;END IF;
+END;$$;
+REVOKE ALL ON FUNCTION control_parameter_facts_capacity() FROM PUBLIC;
+CREATE TRIGGER capacity_account AFTER INSERT OR UPDATE OR DELETE ON control_parameter_facts FOR EACH ROW EXECUTE FUNCTION control_parameter_facts_capacity();
 
 CREATE FUNCTION control_application_events_capacity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE owner text;bytes_delta bigint:=0;rows_delta bigint:=0;queue_delta bigint:=0;

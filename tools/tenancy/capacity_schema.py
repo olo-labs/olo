@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[2]
 START='-- BEGIN TENANT CAPACITY\n'
 END='-- END TENANT CAPACITY\n'
 TRACKED={
+ 'control_parameter_facts':(['operation_id','policy_id','arguments_digest','rules_digest'],None),
  'control_application_events':(['source_type','source_id','event_key','event_id','document'],None),
  'control_application_subscriptions':(['request_digest','user_id','principal_id','identity_digest','source_type','source_id','source_key','event_kinds','endpoint','secret'],None),
  'control_native_file_qualifications':(['document'],None),
@@ -110,7 +111,7 @@ END;''')
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args()
     for postgres,filename in [(True,'migration/V1__initial_schema.sql'),(False,'quickstart/V1.sql')]:
-        path=ROOT/'apps/control-plane/src/main/resources/db'/filename;source=path.read_text()
+        path=ROOT/'apps/control-plane/src/main/resources/db'/filename;source=path.read_text(encoding='utf-8')
         if START in source:
             a=source.index(START);b=source.index(END,a)+len(END);updated=source[:a]+block(postgres, include_table="CREATE TABLE control_tenant_capacity(" in source[a:b])+source[b:]
         elif postgres:
@@ -119,7 +120,7 @@ def main():
         else:updated=source+'\n-- statement\n'+block(False)
         if args.check:
             if source!=updated:raise SystemExit('Capacity schema drift: '+filename)
-        else:path.write_text(updated,newline='\n')
+        else:path.write_text(updated,encoding='utf-8',newline='\n')
     print('Tenant capacity schema blocks verified' if args.check else 'Tenant capacity V1 blocks generated')
 
 if __name__=='__main__':main()

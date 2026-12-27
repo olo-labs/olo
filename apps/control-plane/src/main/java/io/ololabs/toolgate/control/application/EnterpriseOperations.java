@@ -52,9 +52,13 @@ public final class EnterpriseOperations {
     private static EnterpriseEvaluation current(EnterpriseEvaluation e,Directory directory,long now){return new EnterpriseEvaluation(e.context(),e.toolId(),e.action(),e.argumentsDigest(),e.resources(),e.toolDigest(),e.packageDigest(),now,directory.revision(),true,e.amountMinorUnits(),e.operation());}
     private EnterpriseDecision decide(Ids.TenantId tenant,Store.Session tx,EnterpriseEvaluation e,long now,boolean existing){return decide(tenant,tx,e,now,existing,new java.util.TreeSet<>());}
     private EnterpriseDecision decide(Ids.TenantId tenant,Store.Session tx,EnterpriseEvaluation e,long now,boolean existing,java.util.Set<String> budgets){
+        return decideWithParameters(tenant,tx,e,now,existing,budgets,ParameterPolicyFacts.stored(tx,codec,e));
+    }
+    private EnterpriseDecision decideWithParameters(Ids.TenantId tenant,Store.Session tx,EnterpriseEvaluation e,long now,boolean existing,
+            java.util.Set<String> budgets,java.util.function.Function<ControlPolicy,Boolean> parameters){
         if(!existing)KillEnforcement.requireNew(tx,codec,e);
         var usage=new java.util.HashMap<String,Long>();
-        var d=new EnterpriseEvaluator(codec).evaluateWithQuotas(tenant,tx.load(),current(e,tx.load(),now),budget->{budgets.add(budget);return usage.computeIfAbsent(budget,id->tx.enterprise().budgetUsage(id,Math.max(0,now-60000),existing?e.context().requestId():null));});
+        var d=new EnterpriseEvaluator(codec).evaluateWithParameterFacts(tenant,tx.load(),current(e,tx.load(),now),budget->{budgets.add(budget);return usage.computeIfAbsent(budget,id->tx.enterprise().budgetUsage(id,Math.max(0,now-60000),existing?e.context().requestId():null));},parameters);
         if(d.decision()==Decision.BLOCK)throw ManagementAccess.denied();return d;
     }
     private EnterpriseInvocation invocation(Store.Session tx,String id){var i=tx.enterprise().invocation(Ids.valid(id));if(i==null)throw new Failure(ErrorCode.NOT_FOUND,404,"Invocation not found");
@@ -259,7 +263,15 @@ public final class EnterpriseOperations {
             return reply(projected(tx,previous,time),previous.revision());
         }
         if(tx.enterprise().invocationsSince(Math.max(0,time-lifetime))>=capacity)throw Failure.conflict();
-        var budgets=new java.util.TreeSet<String>();var decision=decide(actor.tenant(),tx,e,time,false,budgets);
+        var budgets=new java.util.TreeSet<String>();
+        var parameterFacts=new java.util.TreeMap<String,EnterpriseStore.ParameterFact>();
+        var originalArguments=(com.fasterxml.jackson.databind.JsonNode)codec.value(codec.json(request.request().arguments()));
+        var decision=decideWithParameters(actor.tenant(),tx,e,time,false,budgets,policy->{
+            boolean matched=ParameterRules.match(codec,policy.parameterRules(),originalArguments);
+            parameterFacts.put(policy.id(),new EnterpriseStore.ParameterFact(e.context().requestId(),policy.id(),
+                e.argumentsDigest(),ParameterRules.digest(codec,policy),matched,time));
+            return matched;
+        });
         long epoch=tx.enterprise().authorizationEpoch();
         var consentPlan=EffectConsents.plan(tx,codec,e);
         var state=decision.decision()==Decision.ASK||consentPlan!=null?EnterpriseInvocationState.PENDING_APPROVAL:EnterpriseInvocationState.QUEUED;
@@ -268,6 +280,7 @@ public final class EnterpriseOperations {
                 request.downstreamIdempotencyKey(),null,decision.diagnosticId(),reconciliation(tx.load(),e.toolId()), null);
         for(var budget:budgets)tx.enterprise().reserveBudget(budget,i.id(),time);
         tx.enterprise().saveInvocation(i,time,0);
+        for(var fact:parameterFacts.values())tx.enterprise().saveParameterFact(fact);
         if(consentPlan!=null)consentPlan.save(tx,codec,i,(com.fasterxml.jackson.databind.JsonNode)codec.value(codec.json(request.request().arguments())),credentialExpiry,time);
         var owners=new TreeSet<String>();if(context.userId()!=null)owners.add(context.userId());
         var agents=new ArrayList<String>();if(context.agentId()!=null)agents.add(context.agentId());context.chain().forEach(h->agents.add(h.agentId()));
