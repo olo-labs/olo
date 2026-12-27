@@ -37,3 +37,24 @@ class FoundationGateSelectionTests(unittest.TestCase):
 
     def test_contract_only_mode_does_not_select_runtime_tests(self):
         self.assertEqual([],self.selected('--ci-common','--ci-part','python','--contracts-only'))
+
+    def test_missing_native_tool_reports_foundation_guide(self):
+        for executable in ('php', 'helm'):
+            with self.subTest(executable=executable), patch.object(check, 'DOCKER', False), \
+                    patch.object(check.shutil, 'which', return_value=None) as which, \
+                    patch.object(subprocess, 'run', side_effect=AssertionError('unexpected subprocess')) as run:
+                with self.assertRaises(SystemExit) as error:
+                    check.command([executable, '--version'])
+                self.assertEqual(f'Required tool missing: {executable}; see docs/development/foundation.md',
+                                 str(error.exception))
+                which.assert_called_once_with(executable)
+                run.assert_not_called()
+
+    def test_available_native_tool_preserves_arguments(self):
+        args = ['helm', 'template', 'demo', '--', 'charts/example directory']
+        with patch.object(check, 'DOCKER', False), \
+                patch.object(check.shutil, 'which', return_value='mock-helm') as which, \
+                patch.object(subprocess, 'run', side_effect=AssertionError('unexpected subprocess')) as run:
+            self.assertEqual(args, check.command(args.copy()))
+            which.assert_called_once_with('helm')
+            run.assert_not_called()
