@@ -78,8 +78,7 @@ or enroll a device. Complete enrollment using the [endpoint guide](../../apps/en
 The service continues after locking the screen or logging out, and protected calls
 block if Gateway authorization is unavailable.
 
-Diagnostics: inspect Windows Services/Event Viewer, `journalctl -u
-olo-toolgate-client` on Linux, or `sudo launchctl print
+Diagnostics: inspect Windows Services/Event Viewer or run `sudo launchctl print
 system/io.ololabs.toolgate.client` on macOS. Run the installed client `health`.
 See [production/debugging](../operations/debugging.md) for TLS and enrollment errors.
 
@@ -89,6 +88,26 @@ Setup 6.7.1 (`CLIENT_ISCC_PATH` can select its compiler); macOS uses osacompile 
 hdiutil; Linux uses Python standard libraries. Native CI builds all six target
 installers after service tests. The public bundle includes `installers.json` and
 per-installer checksums, and development releases reuse those exact artifacts.
+
+## Linux diagnostics
+
+On a systemd host with the client installed, use these read-only checks.
+
+```sh
+systemctl status --no-pager olo-toolgate-client.service
+journalctl -u olo-toolgate-client.service -n 50 --no-pager
+/usr/local/lib/olo-toolgate/olo-toolgate-client health
+```
+
+- `systemctl status` shows whether systemd has loaded the unit and whether the
+  service is active or failed.
+- `journalctl` shows up to 50 recent entries for the unit. If your account cannot
+  read the system journal, use an account with journal access or run the same
+  journal command with `sudo` if approved by your administrator.
+- `health` queries the local service and reports the client state and `ready`
+  flag. Runtime permission for a tool call is checked separately when it runs.
+
+Redact credentials and private device or user details before sharing output.
 
 ## Windows status, activity and licensing
 
