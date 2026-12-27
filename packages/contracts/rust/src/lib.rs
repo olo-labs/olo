@@ -691,6 +691,8 @@ pub struct ControlExecutionBinding {
     pub allowed_package_digests: Vec<String>,
     pub require_online: bool,
     pub owner_dependency: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authentication_profiles: Option<Vec<ControlToolAuthentication>>,
 }
 /// Bounded canonical directory cursor page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -774,6 +776,74 @@ pub struct ControlImportResult {
     pub revision: u64,
     pub changes: Vec<ControlChange>,
 }
+/// Canonical ControlParameterOperator wire values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ControlParameterOperator {
+    #[serde(rename = "EQ")]
+    Eq,
+    #[serde(rename = "IN")]
+    In,
+    #[serde(rename = "GT")]
+    Gt,
+    #[serde(rename = "GTE")]
+    Gte,
+    #[serde(rename = "LT")]
+    Lt,
+    #[serde(rename = "LTE")]
+    Lte,
+    #[serde(rename = "EXISTS")]
+    Exists,
+    #[serde(rename = "ALL")]
+    All,
+    #[serde(rename = "ANY")]
+    Any,
+    #[serde(rename = "NOT")]
+    Not,
+}
+/// Bounded predicate AST. Control validates operator-specific fields, type, node/depth budgets and scalar literals; no executable expressions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlParameterPredicate {
+    pub operator: ControlParameterOperator,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<ControlParameterType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<Vec<serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<Vec<ControlParameterPredicate>>,
+}
+/// Required original argument type; missing, null or invalid values deny before policy matching.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlParameterRequirement {
+    pub pointer: String,
+    pub r#type: ControlParameterType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_values: Option<Vec<serde_json::Value>>,
+}
+/// JSON-configured policy predicates. At most 128 nodes, depth 8 and 64 KiB; unsupported runtime enforcement denies rather than ignoring this configuration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlParameterRules {
+    pub requirements: Vec<ControlParameterRequirement>,
+    pub predicate: ControlParameterPredicate,
+}
+/// Canonical ControlParameterType wire values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ControlParameterType {
+    #[serde(rename = "STRING")]
+    String,
+    #[serde(rename = "BOOLEAN")]
+    Boolean,
+    #[serde(rename = "INTEGER")]
+    Integer,
+}
 /// Group-scoped guardrails. ALLOW does not create a grant; BLOCK overrides and ASK accumulates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -787,6 +857,8 @@ pub struct ControlPolicy {
     pub teams: GroupSelection,
     pub agent_groups: GroupSelection,
     pub approver_teams: GroupSelection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameter_rules: Option<ControlParameterRules>,
 }
 /// Cursor page; nextCursor is absent after the last item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -924,6 +996,39 @@ pub struct ControlTool {
     pub extractor_id: String,
     pub version: String,
     pub package_digest: String,
+}
+/// Canonical ControlToolAuthMethod wire values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ControlToolAuthMethod {
+    #[serde(rename = "API_KEY")]
+    ApiKey,
+    #[serde(rename = "BASIC")]
+    Basic,
+    #[serde(rename = "OAUTH2_CLIENT_CREDENTIALS")]
+    Oauth2ClientCredentials,
+    #[serde(rename = "TOKEN_EXCHANGE")]
+    TokenExchange,
+}
+/// Reviewed credential reference for one tool/route on this execution binding. A stored profile is not execution authority or proof of broker support.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlToolAuthentication {
+    pub id: String,
+    pub tool_id: String,
+    pub route_id: String,
+    pub target_origin: String,
+    pub method: ControlToolAuthMethod,
+    pub credential_owner: String,
+    pub secret_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_endpoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<String>,
+    pub scopes: Vec<String>,
 }
 /// Exactly one primary membership for each Tool; execution bindings are group-level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1759,6 +1864,8 @@ pub enum EnterpriseDecisionReason {
     VersionMismatch,
     #[serde(rename = "MANAGEMENT_DENIED")]
     ManagementDenied,
+    #[serde(rename = "ENFORCEMENT_UNAVAILABLE")]
+    EnforcementUnavailable,
 }
 /// Canonical EnterpriseEffectFencing wire values.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

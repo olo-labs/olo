@@ -549,6 +549,36 @@
       }
     ]
   },
+  "ControlParameterOperator": "EQ",
+  "ControlParameterPredicate": {
+    "operator": "EQ",
+    "pointer": "/currency",
+    "type": "STRING",
+    "value": "INR"
+  },
+  "ControlParameterRequirement": {
+    "pointer": "/amountMinorUnits",
+    "type": "INTEGER",
+    "minimum": 0
+  },
+  "ControlParameterRules": {
+    "requirements": [
+      {
+        "pointer": "/currency",
+        "type": "STRING",
+        "allowedValues": [
+          "INR"
+        ]
+      }
+    ],
+    "predicate": {
+      "operator": "EQ",
+      "pointer": "/currency",
+      "type": "STRING",
+      "value": "INR"
+    }
+  },
+  "ControlParameterType": "INTEGER",
   "ControlPolicy": {
     "id": "example",
     "name": "example",
@@ -741,6 +771,18 @@
     "extractorId": "example",
     "version": "1.0.0",
     "packageDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ControlToolAuthMethod": "API_KEY",
+  "ControlToolAuthentication": {
+    "id": "billing-key",
+    "toolId": "tool",
+    "routeId": "send",
+    "targetOrigin": "https://billing.example.invalid",
+    "method": "API_KEY",
+    "credentialOwner": "TENANT_SERVICE",
+    "secretName": "billing-key",
+    "header": "x-api-key",
+    "scopes": []
   },
   "ControlToolGroup": {
     "id": "example",

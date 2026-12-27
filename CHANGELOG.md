@@ -2,6 +2,11 @@
 
 ## 1.0.0-dev.1
 
+- Add reviewed JSON parameter-rule and tool credential-profile configuration with
+  bounded typed validation, scoped vault references and atomic activation. Calls
+  requiring unqualified enforcement are refused. See the
+  [configuration guide](https://github.com/olo-labs/olo/blob/main/docs/control-plane/execution-security-json.md).
+
 - Apply administrator-mounted current tool execution and release trust before
   regular device startup through either Gateway connection path. Reject
   ambiguous configuration and unsupported unpaired Tool Host journals while

@@ -82,7 +82,8 @@
         "STALE_AUTHORITY",
         "QUOTA_EXCEEDED",
         "VERSION_MISMATCH",
-        "MANAGEMENT_DENIED"
+        "MANAGEMENT_DENIED",
+        "ENFORCEMENT_UNAVAILABLE"
       ],
       "description": "Reviewed configuration workflow bound to the exact group graph revision."
     },
@@ -622,6 +623,13 @@
         },
         "ownerDependency": {
           "type": "boolean"
+        },
+        "authenticationProfiles": {
+          "type": "array",
+          "items": {
+            "$ref": "enterprise.schema.json#/$defs/ControlToolAuthentication"
+          },
+          "maxItems": 64
         }
       },
       "required": [
@@ -3597,6 +3605,198 @@
         "FAILED",
         "AMBIGUOUS",
         "CONFLICT"
+      ]
+    },
+    "ControlParameterType": {
+      "type": "string",
+      "enum": [
+        "STRING",
+        "BOOLEAN",
+        "INTEGER"
+      ]
+    },
+    "ControlParameterOperator": {
+      "type": "string",
+      "enum": [
+        "EQ",
+        "IN",
+        "GT",
+        "GTE",
+        "LT",
+        "LTE",
+        "EXISTS",
+        "ALL",
+        "ANY",
+        "NOT"
+      ]
+    },
+    "ControlParameterRequirement": {
+      "type": "object",
+      "description": "Required original argument type; missing, null or invalid values deny before policy matching.",
+      "additionalProperties": false,
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^/([^~]|~[01])*$"
+        },
+        "type": {
+          "$ref": "enterprise.schema.json#/$defs/ControlParameterType"
+        },
+        "minimum": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "allowedValues": {
+          "type": "array",
+          "items": {},
+          "maxItems": 64,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "pointer",
+        "type"
+      ]
+    },
+    "ControlParameterPredicate": {
+      "type": "object",
+      "description": "Bounded predicate AST. Control validates operator-specific fields, type, node/depth budgets and scalar literals; no executable expressions.",
+      "additionalProperties": false,
+      "properties": {
+        "operator": {
+          "$ref": "enterprise.schema.json#/$defs/ControlParameterOperator"
+        },
+        "pointer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^/([^~]|~[01])*$"
+        },
+        "type": {
+          "$ref": "enterprise.schema.json#/$defs/ControlParameterType"
+        },
+        "value": {},
+        "values": {
+          "type": "array",
+          "items": {},
+          "maxItems": 64,
+          "minItems": 1
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "enterprise.schema.json#/$defs/ControlParameterPredicate"
+          },
+          "maxItems": 32,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "operator"
+      ]
+    },
+    "ControlParameterRules": {
+      "type": "object",
+      "description": "JSON-configured policy predicates. At most 128 nodes, depth 8 and 64 KiB; unsupported runtime enforcement denies rather than ignoring this configuration.",
+      "additionalProperties": false,
+      "properties": {
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "enterprise.schema.json#/$defs/ControlParameterRequirement"
+          },
+          "maxItems": 64
+        },
+        "predicate": {
+          "$ref": "enterprise.schema.json#/$defs/ControlParameterPredicate"
+        }
+      },
+      "required": [
+        "requirements",
+        "predicate"
+      ]
+    },
+    "ControlToolAuthMethod": {
+      "type": "string",
+      "enum": [
+        "API_KEY",
+        "BASIC",
+        "OAUTH2_CLIENT_CREDENTIALS",
+        "TOKEN_EXCHANGE"
+      ]
+    },
+    "ControlToolAuthentication": {
+      "type": "object",
+      "description": "Reviewed credential reference for one tool/route on this execution binding. A stored profile is not execution authority or proof of broker support.",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "toolId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "routeId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "targetOrigin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "method": {
+          "$ref": "enterprise.schema.json#/$defs/ControlToolAuthMethod"
+        },
+        "credentialOwner": {
+          "type": "string",
+          "const": "TENANT_SERVICE"
+        },
+        "secretName": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "header": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "tokenEndpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "toolId",
+        "routeId",
+        "targetOrigin",
+        "method",
+        "credentialOwner",
+        "secretName",
+        "scopes"
       ]
     }
   }

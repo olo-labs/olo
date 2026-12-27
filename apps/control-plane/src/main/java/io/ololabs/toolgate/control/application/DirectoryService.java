@@ -35,7 +35,7 @@ public final class DirectoryService {
     private Directory validated(Store.Session tx,Directory before,long revision,Map<Ids.RecordId,Directory.Entry> entries) {
         try {var after=new Directory(revision,entries);after.validate(maxRecords,maxBytes);codec.validatePolicies(after);BootstrapAdministrator.validate(tx,before,after,codec);return after;}catch(IllegalArgumentException failure){throw Failure.conflict();}
     }
-    private void secretReferences(Store.Session tx,Directory after){for(var secret:tx.enterprise().secrets())if(!after.entries().containsKey(Kind.TOOL_GROUP.id(secret.toolGroupId()))||!after.entries().containsKey(Kind.DEVICE_GROUP.id(secret.deviceGroupId())))throw Failure.conflict();}
+    private void secretReferences(Store.Session tx,Directory after){for(var secret:tx.enterprise().secrets())if(!after.entries().containsKey(Kind.TOOL_GROUP.id(secret.toolGroupId()))||!after.entries().containsKey(Kind.DEVICE_GROUP.id(secret.deviceGroupId())))throw Failure.conflict();ExecutionSecurityConfiguration.credentialReferences(tx,codec,tx.load(),after);}
     public Store.Reply get(Actor actor,Kind kind,String id) {return store.transaction(actor.tenant(),false,tx->{var d=tx.load();var e=d.entries().get(kind.id(id));if(e==null)throw new Failure(ErrorCode.NOT_FOUND,404,"Record not found");require(actor,tx,d,"read",e);return new Store.Reply(200,e.document(),e.revision());});}
     public Store.Reply page(Actor actor,Kind kind,String cursor,int limit) {
         actor.requireAdmin();if(limit<1||limit>100)throw Failure.validation();String after="";

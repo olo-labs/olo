@@ -61,7 +61,7 @@ final class McpServersTest {
         TestSupport.pool(f.store, codec, row.id(), "other", host + "-other");
         f.store.transaction(row.id(), true, tx -> {
             var before = tx.load(); var entries = new HashMap<>(before.entries());
-            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("mcp-binding", "MCP", true, 1L, "default-tools", "pool", List.of("invoke"), List.of(), true, false));
+            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("mcp-binding", "MCP", true, 1L, "default-tools", "pool", List.of("invoke"), List.of(), true, false,null));
             tx.save(before, new Directory(before.revision() + 1, entries)); return null;
         });
         for (var id : List.of(host, host + "-other"))
@@ -481,7 +481,7 @@ final class McpServersTest {
         f.store.transaction(actor.tenant(),true,tx->{
             var before=tx.load();var entries=new HashMap<>(before.entries());
             TestSupport.put(entries,codec,Ids.Kind.BINDING,new ControlExecutionBinding("mcp-binding","MCP",true,2L,
-                "default-tools","pool",List.of("invoke"),List.of(approved.path("packageDigest").asText().substring(7)),true,false));
+                "default-tools","pool",List.of("invoke"),List.of(approved.path("packageDigest").asText().substring(7)),true,false,null));
             var conditions=new EnterpriseConditions(0L,0L,List.of(),List.of(),List.of(),List.of(),false,false,null,null);
             var scope=new EnterpriseScope(new GroupSelection(List.of("default-tools"),false),
                 new GroupSelection(List.of("pool"),false),List.of("invoke"),false,

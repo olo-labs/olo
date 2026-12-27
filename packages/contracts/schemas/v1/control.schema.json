@@ -329,6 +329,9 @@
         },
         "approverTeams": {
           "$ref": "enterprise.schema.json#/$defs/GroupSelection"
+        },
+        "parameterRules": {
+          "$ref": "enterprise.schema.json#/$defs/ControlParameterRules"
         }
       },
       "required": [
@@ -844,7 +847,13 @@
           }
         }
       },
-      "required": ["action", "scopeKind", "scopeIds", "reason", "changes"]
+      "required": [
+        "action",
+        "scopeKind",
+        "scopeIds",
+        "reason",
+        "changes"
+      ]
     },
     "ControlAuditEvidence": {
       "type": "object",

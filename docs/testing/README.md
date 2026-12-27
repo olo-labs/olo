@@ -88,6 +88,12 @@ checking generated progress tables into source control.
 
 ## Evidence
 
+The separate operator-listener TLS fixture sets POSIX private-key/directory
+permissions. Its Windows result is explicitly skipped; run the actual case on
+Linux before crediting operator-listener qualification. A Windows skip does not
+establish protected-custody or TLS acceptance. See
+[execution security scope](../security/zero-trust-boundaries.md).
+
 Record the source revision, command, environment and result. Keep generated logs
 under ignored build output. A conformance case marked `authored` is a requirement,
 not a passing test. Historical compatibility records and enterprise evidence

@@ -280,7 +280,7 @@ final class EndpointTest {
         var challenge=start(s,"powered");decide(s,challenge,EnrollmentChoice.APPROVE,"approve-powered");var peer=certificate(poll(s,challenge).identity());
         s.store.transaction(s.admin.tenant(),true,tx->{var before=tx.load();var entries=new HashMap<>(before.entries());
             TestSupport.put(entries,codec,Ids.Kind.DEVICE_GROUP,new ControlDeviceGroup("power-devices","Power devices",true,1L,List.of("powered")));
-            TestSupport.put(entries,codec,Ids.Kind.BINDING,new ControlExecutionBinding("power-binding","Power binding",true,1L,"power-tools","power-devices",List.of("read"),List.of(),true,false));
+            TestSupport.put(entries,codec,Ids.Kind.BINDING,new ControlExecutionBinding("power-binding","Power binding",true,1L,"power-tools","power-devices",List.of("read"),List.of(),true,false,null));
             tx.save(before,new Directory(before.revision()+1,entries));return null;});
         var placement=new DevicePlacement(codec,ClientCheckInPolicy.QUICKSTART);
         var context=new io.ololabs.toolgate.contracts.v2.RequestContext("power-call","endpoint",io.ololabs.toolgate.contracts.v2.RequestMode.SERVICE,io.ololabs.toolgate.contracts.v2.CredentialKind.STATIC_TOKEN,null,null,null,null,List.of(),null,null,null,null,"power-binding",null);

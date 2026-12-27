@@ -23,7 +23,7 @@ class StandardAccessPresetsTest {
         GroupGraph.setMemberships(f.entries,f.codec,Kind.DEVICE,"device",List.of(device+"DeviceGroup"));
         var id="standard-"+tool+"-"+device;
         var binding=f.codec.model(f.entries.get(Kind.BINDING.id(id)).document(),ControlExecutionBinding.class);
-        f.add(Kind.BINDING,new ControlExecutionBinding(id,id,true,2L,binding.toolGroupId(),binding.deviceGroupId(),binding.actions(),List.of(EnterpriseConformanceTest.DIGEST),true,false));
+        f.add(Kind.BINDING,new ControlExecutionBinding(id,id,true,2L,binding.toolGroupId(),binding.deviceGroupId(),binding.actions(),List.of(EnterpriseConformanceTest.DIGEST),true,false,null));
         f.workload("workload","agent",RequestMode.SERVICE,null,null);f.codec.validatePolicies(f.directory());return f;
     }
     EnterpriseDecision decide(EnterpriseConformanceTest f,String action,RequestMode mode,String tool,String device,boolean online) {
@@ -41,14 +41,14 @@ class StandardAccessPresetsTest {
     }
     @Test void adminCannotBypassReadonlyResourceGroupsWithAnOverbroadBinding() {
         for(var pair:List.of(List.of("ReadOnlyToolGroup","AdminDeviceGroup"),List.of("AdminToolGroup","ReadOnlyDeviceGroup")))
-            assertThrows(IllegalArgumentException.class,()->StandardAccessPresets.validateBinding(new ControlExecutionBinding("bad","Bad",true,1L,pair.get(0),pair.get(1),List.of("write"),List.of(EnterpriseConformanceTest.DIGEST),true,false)));
+            assertThrows(IllegalArgumentException.class,()->StandardAccessPresets.validateBinding(new ControlExecutionBinding("bad","Bad",true,1L,pair.get(0),pair.get(1),List.of("write"),List.of(EnterpriseConformanceTest.DIGEST),true,false,null)));
     }
     @Test void defaultsAndUnpinnedPackagesStillDenyAfterInstallingPresets() {
         var f=setup("Admin","Admin","Admin");
         GroupGraph.setMemberships(f.entries,f.codec,Kind.AGENT,"agent",List.of("default-agents"));
         assertEquals(Decision.BLOCK,decide(f,"read",RequestMode.SERVICE,"Admin","Admin",true).decision());
         f=setup("Admin","Admin","Admin");
-        f.add(Kind.BINDING,new ControlExecutionBinding("standard-Admin-Admin","No approved package",true,2L,"AdminToolGroup","AdminDeviceGroup",List.of("read"),List.of(),true,false));
+        f.add(Kind.BINDING,new ControlExecutionBinding("standard-Admin-Admin","No approved package",true,2L,"AdminToolGroup","AdminDeviceGroup",List.of("read"),List.of(),true,false,null));
         assertEquals(EnterpriseDecisionReason.NO_BINDING,decide(f,"read",RequestMode.SERVICE,"Admin","Admin",true).reason());
     }
     @Test void sensitiveAdminExecutionStillRequiresAnIndependentRuntimeReview() {

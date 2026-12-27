@@ -36,5 +36,7 @@ public enum EnterpriseDecisionReason {
     /** Canonical VERSION_MISMATCH value. */
     VERSION_MISMATCH,
     /** Canonical MANAGEMENT_DENIED value. */
-    MANAGEMENT_DENIED
+    MANAGEMENT_DENIED,
+    /** Canonical ENFORCEMENT_UNAVAILABLE value. */
+    ENFORCEMENT_UNAVAILABLE
 }

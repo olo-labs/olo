@@ -612,7 +612,7 @@ final class TriggerDeliveryTest {
                 TestSupport.put(entries, codec, Ids.Kind.TOOL_GROUP, new ControlToolGroup("workflow-files", "Files", true, 1L, List.of()));
                 TestSupport.put(entries, codec, Ids.Kind.DEVICE_GROUP, new ControlDeviceGroup("workflow-devices", "Workflow devices", true, 1L, List.of("device-a")));
                 TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("files-binding", "Files", true, 1L,
-                    "workflow-files", "workflow-devices", List.of("read"), List.of(), true, false));
+                    "workflow-files", "workflow-devices", List.of("read"), List.of(), true, false,null));
                 var files = new EnterpriseScope(new GroupSelection(List.of("workflow-files"), false),
                     new GroupSelection(List.of("workflow-devices"), false), List.of("read"), false,
                     List.of(new EnterpriseResourceRule(ResourceKind.CUSTOM, "tool://files/read", EnterpriseResourceMatch.EXACT)), scope.conditions());

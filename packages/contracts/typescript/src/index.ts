@@ -400,6 +400,7 @@ export interface ControlExecutionBinding {
   readonly allowedPackageDigests: ReadonlyArray<string>;
   readonly requireOnline: boolean;
   readonly ownerDependency: boolean;
+  readonly authenticationProfiles?: ReadonlyArray<ControlToolAuthentication>;
 }
 /** Bounded canonical directory cursor page. */
 export interface ControlExecutionBindingPage {
@@ -449,6 +450,29 @@ export interface ControlImportResult {
   readonly revision: number;
   readonly changes: ReadonlyArray<ControlChange>;
 }
+export type ControlParameterOperator = "EQ" | "IN" | "GT" | "GTE" | "LT" | "LTE" | "EXISTS" | "ALL" | "ANY" | "NOT";
+/** Bounded predicate AST. Control validates operator-specific fields, type, node/depth budgets and scalar literals; no executable expressions. */
+export interface ControlParameterPredicate {
+  readonly operator: ControlParameterOperator;
+  readonly pointer?: string;
+  readonly type?: ControlParameterType;
+  readonly value?: unknown;
+  readonly values?: ReadonlyArray<unknown>;
+  readonly children?: ReadonlyArray<ControlParameterPredicate>;
+}
+/** Required original argument type; missing, null or invalid values deny before policy matching. */
+export interface ControlParameterRequirement {
+  readonly pointer: string;
+  readonly type: ControlParameterType;
+  readonly minimum?: number;
+  readonly allowedValues?: ReadonlyArray<unknown>;
+}
+/** JSON-configured policy predicates. At most 128 nodes, depth 8 and 64 KiB; unsupported runtime enforcement denies rather than ignoring this configuration. */
+export interface ControlParameterRules {
+  readonly requirements: ReadonlyArray<ControlParameterRequirement>;
+  readonly predicate: ControlParameterPredicate;
+}
+export type ControlParameterType = "STRING" | "BOOLEAN" | "INTEGER";
 /** Group-scoped guardrails. ALLOW does not create a grant; BLOCK overrides and ASK accumulates. */
 export interface ControlPolicy {
   readonly id: string;
@@ -460,6 +484,7 @@ export interface ControlPolicy {
   readonly teams: GroupSelection;
   readonly agentGroups: GroupSelection;
   readonly approverTeams: GroupSelection;
+  readonly parameterRules?: ControlParameterRules;
 }
 /** Cursor page; nextCursor is absent after the last item. */
 export interface ControlPolicyPage {
@@ -563,6 +588,22 @@ export interface ControlTool {
   readonly extractorId: string;
   readonly version: string;
   readonly packageDigest: string;
+}
+export type ControlToolAuthMethod = "API_KEY" | "BASIC" | "OAUTH2_CLIENT_CREDENTIALS" | "TOKEN_EXCHANGE";
+/** Reviewed credential reference for one tool/route on this execution binding. A stored profile is not execution authority or proof of broker support. */
+export interface ControlToolAuthentication {
+  readonly id: string;
+  readonly toolId: string;
+  readonly routeId: string;
+  readonly targetOrigin: string;
+  readonly method: ControlToolAuthMethod;
+  readonly credentialOwner: string;
+  readonly secretName: string;
+  readonly header?: string;
+  readonly clientId?: string;
+  readonly tokenEndpoint?: string;
+  readonly audience?: string;
+  readonly scopes: ReadonlyArray<string>;
 }
 /** Exactly one primary membership for each Tool; execution bindings are group-level. */
 export interface ControlToolGroup {
@@ -1033,7 +1074,7 @@ export interface EnterpriseDecision {
   readonly validUntilUnixMs: number;
   readonly diagnosticId: string;
 }
-export type EnterpriseDecisionReason = "MATCHED" | "NO_GRANT" | "IDENTITY_DISABLED" | "INVALID_CONTEXT" | "GROUP_UNAVAILABLE" | "NO_BINDING" | "DEVICE_UNTRUSTED" | "RESOURCE_REJECTED" | "BLOCKED" | "APPROVAL_REQUIRED" | "EVIDENCE_MISSING" | "EXPIRED" | "STALE_AUTHORITY" | "QUOTA_EXCEEDED" | "VERSION_MISMATCH" | "MANAGEMENT_DENIED";
+export type EnterpriseDecisionReason = "MATCHED" | "NO_GRANT" | "IDENTITY_DISABLED" | "INVALID_CONTEXT" | "GROUP_UNAVAILABLE" | "NO_BINDING" | "DEVICE_UNTRUSTED" | "RESOURCE_REJECTED" | "BLOCKED" | "APPROVAL_REQUIRED" | "EVIDENCE_MISSING" | "EXPIRED" | "STALE_AUTHORITY" | "QUOTA_EXCEEDED" | "VERSION_MISMATCH" | "MANAGEMENT_DENIED" | "ENFORCEMENT_UNAVAILABLE";
 export type EnterpriseEffectFencing = "FENCED" | "UNFENCED";
 export type EnterpriseEffectGenerationState = "AUTHORIZED" | "RELEASED" | "SENDING" | "CONSUMED" | "AMBIGUOUS" | "COMPLETED" | "FAILED" | "CONFLICT";
 /** One immutable authorization-generation identity and its current evidence-derived state; response digests do not prove business-receipt equivalence. */

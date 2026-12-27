@@ -16,12 +16,13 @@ final readonly class ControlPolicy implements \JsonSerializable {
         public EnterpriseScope $scope,
         public GroupSelection $teams,
         public GroupSelection $agentGroups,
-        public GroupSelection $approverTeams
+        public GroupSelection $approverTeams,
+        public ?ControlParameterRules $parameterRules = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['id', 'name', 'enabled', 'revision', 'decision', 'scope', 'teams', 'agentGroups', 'approverTeams']) || array_diff(['id', 'name', 'enabled', 'revision', 'decision', 'scope', 'teams', 'agentGroups', 'approverTeams'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['id', 'name', 'enabled', 'revision', 'decision', 'scope', 'teams', 'agentGroups', 'approverTeams', 'parameterRules']) || array_diff(['id', 'name', 'enabled', 'revision', 'decision', 'scope', 'teams', 'agentGroups', 'approverTeams'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -33,7 +34,8 @@ final readonly class ControlPolicy implements \JsonSerializable {
             EnterpriseScope::fromArray($data['scope']),
             GroupSelection::fromArray($data['teams']),
             GroupSelection::fromArray($data['agentGroups']),
-            GroupSelection::fromArray($data['approverTeams'])
+            GroupSelection::fromArray($data['approverTeams']),
+            array_key_exists('parameterRules', $data) ? ControlParameterRules::fromArray($data['parameterRules']) : null
         );
     }
 

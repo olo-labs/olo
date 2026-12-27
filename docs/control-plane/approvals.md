@@ -1,5 +1,8 @@
 # ASK approvals and execution permits
 
+For raw JSON parameter rules and credential profiles, including current runtime
+limits, see [execution security JSON](execution-security-json.md).
+
 Control evaluates current authority, stores approval obligations and human
 decisions, and signs execution permits. Gateway routes the request and result;
 it does not sign permits or authorize from a policy snapshot.

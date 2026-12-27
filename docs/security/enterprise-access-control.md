@@ -98,6 +98,9 @@ Further identity, posture and step-up work belongs in the
 
 ## Execution contract requirements
 
+The [JSON configuration guide](../control-plane/execution-security-json.md)
+describes accepted policy/binding fields and the fail-closed runtime support gate.
+
 These requirements govern implementation under [issue #230](https://github.com/olo-labs/olo/issues/230#issuecomment-8117083334). They describe required boundaries, not completed runtime capabilities. Use the [remaining plan](../plans/zero-trust-tool-execution.md) and actual deployment qualification for availability.
 
 | Boundary | Required contract decision | Owning component |

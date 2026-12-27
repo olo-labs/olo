@@ -8,6 +8,10 @@ definition and the server settings. The same format initializes a fresh install
 instance and restores it, onto the same or another instance. Plain secrets, tokens,
 passwords and vault values are never in it.
 
+Policies may carry typed parameter rules, and bindings may carry credential
+references. See [execution security JSON](execution-security-json.md) for the
+review workflow, reference validation and current runtime refusal behavior.
+
 Use [API semantics](../api/control-plane-api.md) and the
 [valid dry-run example](../examples/control-import.json). Exports have an optimistic
 tenant revision; imports require it in both snapshot and If-Match. Unknown versions

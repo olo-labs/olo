@@ -326,7 +326,7 @@ final class ClientReleasesTest {
         rig.store.transaction(rig.tenant, true, tx -> { var before = tx.load(); var entries = new HashMap<>(before.entries());
             TestSupport.put(entries, rig.codec, Ids.Kind.TOOL_GROUP, new ControlToolGroup("lab-tools", "Lab", true, 1L, List.of()));
             TestSupport.put(entries, rig.codec, Ids.Kind.DEVICE_GROUP, new ControlDeviceGroup("lab", "Lab", true, 1L, List.of()));
-            TestSupport.put(entries, rig.codec, Ids.Kind.BINDING, new ControlExecutionBinding("lab-binding", "Lab", true, 1L, "lab-tools", "lab", List.of("invoke"), List.of(), true, false));
+            TestSupport.put(entries, rig.codec, Ids.Kind.BINDING, new ControlExecutionBinding("lab-binding", "Lab", true, 1L, "lab-tools", "lab", List.of("invoke"), List.of(), true, false,null));
             tx.save(before, new Directory(before.revision() + 1, entries)); return null; });
         PackageProvisioning.CoreArtifacts core = (id, version) -> id.equals("acme.greet") && version.equals("1.0.0") ? new PackageProvisioning.Core(rig.digest, rig::bytes) : null;
         return new PackageProvisioning(rig.store, rig.codec, new ServerPackages(rig.store, rig.codec, null, java.time.Clock.systemUTC()), null, core, rig.releases, tenantId -> rig.fleet, java.time.Clock.systemUTC());

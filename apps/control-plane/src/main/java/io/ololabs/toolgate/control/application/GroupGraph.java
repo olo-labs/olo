@@ -109,10 +109,11 @@ public final class GroupGraph {
             if(kind==Kind.AGENT_DELEGATION){var s=codec.model(e.document(),ControlAgentDelegation.class).scope();scope(s);olo.scope(s);}
             if(kind==Kind.POLICY) {
                 var p=codec.model(e.document(),ControlPolicy.class);scope(p.scope()); selection(p.teams());selection(p.agentGroups());selection(p.approverTeams());
+                ExecutionSecurityConfiguration.parameterRules(p.parameterRules(),codec);
                 if(p.decision()==Decision.ASK&&!p.approverTeams().all()&&p.approverTeams().ids().isEmpty())throw new IllegalArgumentException("ASK requires an explicit reviewer group");
             }
             if(kind==Kind.TOOL)BusinessKeyPolicies.validatedRetention(codec.model(e.document(),ControlTool.class).definition().businessKeyPolicy());
-            if(kind==Kind.BINDING)StandardAccessPresets.validateBinding(codec.model(e.document(),ControlExecutionBinding.class));
+            if(kind==Kind.BINDING){var binding=codec.model(e.document(),ControlExecutionBinding.class);StandardAccessPresets.validateBinding(binding);ExecutionSecurityConfiguration.bindingReferences(directory,codec,binding);}
             if(kind==Kind.WORKLOAD_BINDING) {
                 var b=codec.model(e.document(),ControlWorkloadBinding.class);olo.workload(b);
                 if(b.mode()==RequestMode.HUMAN || b.mode()==RequestMode.DELEGATED&&(b.delegatedUserId()==null)!=(b.delegatedSessionEpoch()==null) || b.mode()==RequestMode.SERVICE&&(b.delegatedUserId()!=null||b.delegatedSessionEpoch()!=null))throw new IllegalArgumentException("Invalid workload identity mode");

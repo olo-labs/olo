@@ -16,6 +16,7 @@ ASK approvals remain bound to the exact operation and current authority.
 - [Configuration](configuration.md) and [import/export](import-export.md)
 - [Device registry and approval](device-registry.md)
 - [Group snapshots and publication](policy-bundles.md)
+- [JSON execution-security configuration](execution-security-json.md)
 - [ASK approvals](approvals.md) and [access model](../security/enterprise-access-control.md)
 - [Package deployment](../client/package-deployment.md) and [custom tool builder](../client/tool-builder.md)
 - [API](../api/control-plane-api.md), [upgrades](../architecture/compatibility.md) and [recovery](../enterprise-access-control/operations.md)

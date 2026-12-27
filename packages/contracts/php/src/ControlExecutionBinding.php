@@ -17,12 +17,13 @@ final readonly class ControlExecutionBinding implements \JsonSerializable {
         public array $actions,
         public array $allowedPackageDigests,
         public bool $requireOnline,
-        public bool $ownerDependency
+        public bool $ownerDependency,
+        public ?array $authenticationProfiles = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['id', 'name', 'enabled', 'revision', 'toolGroupId', 'deviceGroupId', 'actions', 'allowedPackageDigests', 'requireOnline', 'ownerDependency']) || array_diff(['id', 'name', 'enabled', 'revision', 'toolGroupId', 'deviceGroupId', 'actions', 'allowedPackageDigests', 'requireOnline', 'ownerDependency'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['id', 'name', 'enabled', 'revision', 'toolGroupId', 'deviceGroupId', 'actions', 'allowedPackageDigests', 'requireOnline', 'ownerDependency', 'authenticationProfiles']) || array_diff(['id', 'name', 'enabled', 'revision', 'toolGroupId', 'deviceGroupId', 'actions', 'allowedPackageDigests', 'requireOnline', 'ownerDependency'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -35,7 +36,8 @@ final readonly class ControlExecutionBinding implements \JsonSerializable {
             array_map(static fn ($item) => $item, $data['actions']),
             array_map(static fn ($item) => $item, $data['allowedPackageDigests']),
             $data['requireOnline'],
-            $data['ownerDependency']
+            $data['ownerDependency'],
+            array_key_exists('authenticationProfiles', $data) ? array_map(static fn ($item) => ControlToolAuthentication::fromArray($item), $data['authenticationProfiles']) : null
         );
     }
 

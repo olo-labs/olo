@@ -25,7 +25,7 @@ final class RunEventsTest {
         var codec = new ContractCodec(); var store = new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(SqliteState.open(directory.resolve("events.sqlite"))), codec);
         var tenant = io.ololabs.toolgate.control.fixtures.Tenants.id("tenant"); var admin = TestSupport.seed(store, codec, tenant, "root");
         store.transaction(tenant, true, tx -> { var before = tx.load(); var entries = new HashMap<>(before.entries());
-            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("bind-1", "Hello", true, 1L, "default-tools", "default-devices", List.of(), List.of(), false, false));
+            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("bind-1", "Hello", true, 1L, "default-tools", "default-devices", List.of(), List.of(), false, false,null));
             tx.save(before, new Directory(before.revision() + 1, entries)); return null; });
         var operations = new EnterpriseOperations(store, codec, null, java.time.Clock.systemUTC(), "control", "toolgate-client", 60000, 256);
         return new Rig(store, codec, tenant, admin, new RunEvents(store, codec, operations));

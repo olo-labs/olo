@@ -222,13 +222,17 @@ public class ContractCodec implements Codec {
             schemaData(definition.get("inputSchema")); schemaData(definition.get("outputSchema"));
         }
         if (kind == Kind.POLICY) {
+            io.ololabs.toolgate.control.application.ExecutionSecurityConfiguration.parameterRules(model(json(node), io.ololabs.toolgate.contracts.ControlPolicy.class).parameterRules(), this);
             scopeReferences(refs,node.get("scope")); add(refs,Kind.TEAM,node.get("teams").get("ids"));
             add(refs,Kind.AGENT_GROUP,node.get("agentGroups").get("ids")); add(refs,Kind.TEAM,node.get("approverTeams").get("ids"));
         }
         if(kind==Kind.GRANT) { refs.add(Kind.valueOf(node.get("sourceType").asText()).id(node.get("sourceId").asText())); scopeReferences(refs,node.get("scope")); }
         if(kind==Kind.DELEGATION) { reference(refs,Kind.TEAM,node,"teamId"); reference(refs,Kind.AGENT_GROUP,node,"agentGroupId"); scopeReferences(refs,node.get("scope")); }
         if(kind==Kind.AGENT_DELEGATION) { reference(refs,Kind.AGENT_GROUP,node,"fromAgentGroupId"); reference(refs,Kind.AGENT_GROUP,node,"toAgentGroupId"); scopeReferences(refs,node.get("scope")); }
-        if(kind==Kind.BINDING) { reference(refs,Kind.TOOL_GROUP,node,"toolGroupId"); reference(refs,Kind.DEVICE_GROUP,node,"deviceGroupId"); }
+        if(kind==Kind.BINDING) { reference(refs,Kind.TOOL_GROUP,node,"toolGroupId"); reference(refs,Kind.DEVICE_GROUP,node,"deviceGroupId");
+            io.ololabs.toolgate.control.application.ExecutionSecurityConfiguration.authenticationProfiles(model(json(node), io.ololabs.toolgate.contracts.ControlExecutionBinding.class));
+            for(var profile:node.path("authenticationProfiles"))reference(refs,Kind.TOOL,profile,"toolId");
+        }
         if(kind==Kind.WORKLOAD_BINDING) { reference(refs,Kind.AGENT,node,"agentId"); reference(refs,Kind.USER,node,"delegatedUserId"); reference(refs,Kind.WORKLOAD_BINDING,node,"parentBindingId"); }
         if(kind==Kind.IDENTITY_BINDING) reference(refs,Kind.USER,node,"userId");
         if(kind==Kind.DEVICE_EVIDENCE) reference(refs,Kind.DEVICE,node,"deviceId");

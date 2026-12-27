@@ -39,7 +39,7 @@ final class PackageProvisioningTest {
         var tenant = io.ololabs.toolgate.control.fixtures.Tenants.id("tenant"); var admin = TestSupport.seed(store, codec, tenant, "root");
         store.transaction(tenant, true, tx -> { var before = tx.load(); var entries = new HashMap<>(before.entries());
             TestSupport.put(entries, codec, Ids.Kind.TOOL_GROUP, new ControlToolGroup("orders-tools", "Orders", true, 1L, List.of()));
-            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("orders-binding", "Orders", true, 1L, "orders-tools", "default-devices", List.of(), List.of(), false, false));
+            TestSupport.put(entries, codec, Ids.Kind.BINDING, new ControlExecutionBinding("orders-binding", "Orders", true, 1L, "orders-tools", "default-devices", List.of(), List.of(), false, false,null));
             tx.save(before, new Directory(before.revision() + 1, entries)); return null; });
         byte[] bytes = ServerPackagesTest.zip(ServerPackagesTest.mixed());
         String digest = PackageArchive.validate(bytes, document -> (JsonNode) codec.value(document)).packageDigest();

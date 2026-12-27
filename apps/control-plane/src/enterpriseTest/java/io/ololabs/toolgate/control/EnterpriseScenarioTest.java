@@ -81,7 +81,7 @@ class EnterpriseScenarioTest {
     }
     @Test void administrativeOwnerSuppliesNoRightsAndDependencyIsExplicit(){
         enabled(Kind.USER,"bob",false);assertEquals(Decision.ALLOW,delegated().decision());
-        f.add(Kind.BINDING,new ControlExecutionBinding("binding-a","Binding A",true,1L,"tools-a","devices-a",List.of("read","write"),List.of(DIGEST),true,true));
+        f.add(Kind.BINDING,new ControlExecutionBinding("binding-a","Binding A",true,1L,"tools-a","devices-a",List.of("read","write"),List.of(DIGEST),true,true,null));
         assertEquals(Decision.BLOCK,delegated().decision());
     }
     @Test void downstreamAgentCannotExceedAnyUpstreamCeilingOrReuseIdentity(){

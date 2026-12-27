@@ -104,12 +104,14 @@ public final class EnterpriseEvaluator {
                             witnesses.add(new EnterpriseWitness(team,grant.id(),path.group,path.capability,delegation.id(),null,binding.id(),path.ids));
             }
             require(!witnesses.isEmpty(),NO_GRANT);require(witnesses.size()<=512,INVALID_CONTEXT);
+            require(binding.authenticationProfiles()==null||binding.authenticationProfiles().stream().noneMatch(p->p.toolId().equals(tool.id())),ENFORCEMENT_UNAVAILABLE);
             var obligations=new TreeSet<String>();
             var finalGroups=actorGroups.isEmpty()?List.<String>of():actorGroups.getLast();
             for(var policy:records(Kind.POLICY,ControlPolicy.class)) {
                 boolean applies=context.mode()==RequestMode.SERVICE?policy.teams().all():intersects(policy.teams(),teams);
                 applies&=context.mode()==RequestMode.HUMAN?policy.agentGroups().all():intersects(policy.agentGroups(),finalGroups);
                 if(!applies||!matches(policy.scope(),true,"POLICY:"+policy.id()))continue;
+                require(policy.parameterRules()==null,ENFORCEMENT_UNAVAILABLE);
                 if(policy.decision()==Decision.BLOCK)throw new Rejected(BLOCKED);
                 if(policy.decision()==Decision.ASK)obligations.add(policy.id());
             }

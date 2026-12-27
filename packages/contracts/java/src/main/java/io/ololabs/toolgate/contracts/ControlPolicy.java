@@ -14,6 +14,7 @@ package io.ololabs.toolgate.contracts;
  * @param teams canonical teams value
  * @param agentGroups canonical agentGroups value
  * @param approverTeams canonical approverTeams value
+ * @param parameterRules canonical parameterRules value
  */
 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 public record ControlPolicy(
@@ -25,7 +26,8 @@ public record ControlPolicy(
     @com.fasterxml.jackson.annotation.JsonProperty(value = "scope", required = true) EnterpriseScope scope,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "teams", required = true) GroupSelection teams,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "agentGroups", required = true) GroupSelection agentGroups,
-    @com.fasterxml.jackson.annotation.JsonProperty(value = "approverTeams", required = true) GroupSelection approverTeams
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "approverTeams", required = true) GroupSelection approverTeams,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "parameterRules", required = false) ControlParameterRules parameterRules
 ) {
     /** Reject absent required references and copy collections to retain value semantics.
      *
@@ -38,6 +40,7 @@ public record ControlPolicy(
      * @param teams canonical teams value
      * @param agentGroups canonical agentGroups value
      * @param approverTeams canonical approverTeams value
+     * @param parameterRules canonical parameterRules value
      */
     public ControlPolicy {
         java.util.Objects.requireNonNull(id, "id");

@@ -32,44 +32,13 @@ user selects another delivery workflow. Keep execution results in PRs/CI artifac
 Remove delivered tasks from this plan and move implemented behavior into the
 owning guides; do not retain completed-stage tables or implementation diaries.
 
-## Stage 2: Raw JSON configuration and reviewed activation
-
-Dependencies: the [execution contract requirements](../security/enterprise-access-control.md#execution-contract-requirements).
-
-Work:
-
-- Extend the current configuration review/import-export path for parameter rules
-  and authentication profiles. Provide JSON validation, revision-guarded submission,
-  review, activation, retrieval and redacted export through authenticated APIs.
-- Validate an entire change before activation. Reject invalid references,
-  cross-tenant references, unsupported credential methods, stale revisions and
-  ambiguous rules without partially changing effective configuration.
-- Reuse current management permissions and required independent review. Bind
-  activated policy, extraction mappings, tool/package/profile and credential-profile
-  revisions into the effective configuration. Never accept client review stamps.
-- Store only secret references in configuration; secret provisioning and value
-  access remain separate, authorized operations. Publish copyable JSON/API examples
-  in the owning operator guide when the contracts become executable.
-- Return a redacted decision explanation showing matched rule IDs, active revision,
-  approval obligations and refusal reason. A validation or preview result must
-  never mint a permit, consume consent or contact a business target.
-
-Acceptance:
-
-- An operator can configure, review, activate, inspect and revoke a policy/profile
-  using JSON and APIs alone. No browser action is required for runtime acceptance.
-- Unauthorized, self-reviewed where prohibited, stale and cross-tenant mutations
-  are refused. Concurrent activation has one consistent effective revision.
-- Invalid input leaves prior configuration intact. Import/export and error/audit
-  paths disclose no secret values. Both databases pass persistence/restart cases.
-
 ## Stage 3: Typed parameter predicates and conditional ASK
 
-Dependencies: Stage 2.
+Dependencies: the [reviewed JSON configuration path](../control-plane/execution-security-json.md).
 
 Work:
 
-- Add bounded predicates over authenticated original invocation arguments using
+- Evaluate the configured bounded predicates over authenticated original invocation arguments using
   reviewed JSON pointers. Initially support typed equality, membership, integer
   comparisons, existence and bounded `all`/`any`/`not` composition. Do not allow
   executable expressions, arbitrary scripts, regex evaluation or network lookups.
@@ -104,71 +73,7 @@ Acceptance:
   dispatch under old evaluation or approval. Existing resource/grant checks remain
   enforced; the current maximum-amount grant limit is not converted into an ASK.
 
-### Proposed JSON authoring examples
-
-These documents illustrate intended behavior, not a currently accepted API format.
-Implementation must follow the reviewed field placement in the existing canonical contracts;
-Stage 2 must replace these examples with schema-validated operator fixtures. Tenant
-and reviewer identity come from authenticated Control context, never these bodies.
-
-```json
-{
-  "id": "large-inr-payment-review",
-  "toolId": "payments.transfer",
-  "action": "execute",
-  "requiredArguments": [
-    {"pointer": "/amountMinorUnits", "type": "INTEGER", "minimum": 0},
-    {"pointer": "/currency", "type": "STRING", "enum": ["INR"]},
-    {"pointer": "/recipientId", "type": "STRING"}
-  ],
-  "when": {
-    "all": [
-      {"pointer": "/currency", "operator": "EQ", "value": "INR"},
-      {"pointer": "/amountMinorUnits", "operator": "GT", "value": 1000000}
-    ]
-  },
-  "decision": "ASK",
-  "approval": {
-    "reviewerTeamIds": ["finance-reviewers"],
-    "requiredApprovals": 2,
-    "requireIndependentReview": true,
-    "maxAgeSeconds": 300,
-    "stepUpProfileId": "finance-strong-auth"
-  }
-}
-```
-
-This adds review above INR 10,000; it does not authorize lower amounts, override
-an amount ceiling, or remove mandatory financial exact consent. Approval validity
-never extends the operation/credential deadline or the much shorter permit window.
-
-```json
-{
-  "id": "production-delete-review",
-  "toolId": "records.manage",
-  "action": "execute",
-  "requiredArguments": [
-    {"pointer": "/operation", "type": "STRING"},
-    {"pointer": "/environment", "type": "STRING"}
-  ],
-  "when": {
-    "all": [
-      {"pointer": "/operation", "operator": "EQ", "value": "delete"},
-      {"pointer": "/environment", "operator": "EQ", "value": "production"}
-    ]
-  },
-  "decision": "ASK",
-  "approval": {
-    "reviewerTeamIds": ["production-operators"],
-    "requiredApprovals": 1,
-    "requireIndependentReview": true,
-    "maxAgeSeconds": 120
-  }
-}
-```
-
-The reviewed route mapping must bind these arguments to the actual environment
-and operation. A caller's environment label alone cannot classify the destination.
+Use the [current JSON guide](../control-plane/execution-security-json.md) and canonical policy contracts for configuration. Reviewer quorum, step-up profiles and exact-effect approval extensions remain in Stage 4.
 
 ## Stage 4: Exact-effect consent and stronger approval
 
@@ -246,26 +151,7 @@ Acceptance:
 - Revoking ToolGate access blocks a call even with an unexpired upstream token.
   Report residual credential lifetime honestly for unfenced targets.
 
-Proposed profile shape, subject to the reviewed execution contract requirements:
-
-```json
-{
-  "id": "payments-service-auth",
-  "toolId": "payments.transfer",
-  "routeId": "transfer",
-  "targetOrigin": "https://payments.example.invalid",
-  "method": "OAUTH2_CLIENT_CREDENTIALS",
-  "credentialOwner": "TENANT_SERVICE",
-  "clientId": "toolgate-payments",
-  "clientSecretRef": "secret://payments/client-secret",
-  "tokenEndpoint": "https://identity.example.invalid/oauth/token",
-  "audience": "payments-api",
-  "scopes": ["transfers.create"]
-}
-```
-
-The broker may use this profile only after current Control authorization. JSON
-cannot embed a secret value or let the worker select a different token endpoint.
+Resolve the [current binding credential profiles](../control-plane/execution-security-json.md#credential-profiles) through broker-owned authentication, binding their exact routes to the reviewed service profile before any credential acquisition.
 
 ## Stage 6: Sender-constrained run identity, delegation and posture
 
