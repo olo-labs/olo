@@ -38,6 +38,27 @@ writes, expanding access, relaxing containment or replaying unknown operations.
 Repeat the applicable denial/recovery checks after tuning. Recreate affected
 containers explicitly when changing images or creation-time resource/log settings.
 
+Copy this template into your benchmark report. Mark each unexecuted scope as
+`not measured` and record what the run could not validate. Store actual results
+in PR or CI artifacts or ignored build output.
+
+```text
+Source revision / image version:
+Source state (clean or dirty):
+Host hardware / deployment and network topology:
+Database engine, version and settings:
+Model/provider and package versions (if applicable):
+Workload / request mix / concurrency:
+Report units (latency, warm-up, sample and outcome counts, resource usage):
+
+Scope | Warm-up | Sample count | p50 / p95 / p99 | Denied count | Error count | Resource saturation
+Local transition | | | | | |
+Ingress-only | | | | | |
+Complete governed path | | | | | |
+
+Validation limits (unexecuted scope, omitted checks or path stages):
+```
+
 ## Observe the deployment
 
 Use [monitoring](../help/observability.md) for workflow collectors and ToolGate
