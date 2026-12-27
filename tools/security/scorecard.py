@@ -53,7 +53,8 @@ REQUIREMENTS = {
 
 def source_digest(root=ROOT):
     names = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root,
+        env=dict(os.environ),
     )
     digest = hashlib.sha256()
     for name in sorted(set(names.split(b"\0")) - {b""}):
@@ -189,7 +190,8 @@ def verify_diagnostics(output, root=ROOT):
     if (report.get("formatVersion") != 1 or report.get("passed") is not False
             or report.get("sourceSha256") != source_digest(root)):
         raise ValueError("Incomplete, changed-source or unexpected scorecard")
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,
+                                       env=dict(os.environ)).strip()
     if report.get("revision") != revision:
         raise ValueError("Scorecard revision differs from the checkout")
     cases = report.get("cases", [])
@@ -236,7 +238,8 @@ def main(argv=None):
     (args.output / "scorecard.md").write_text("# Zero Trust Execution scorecard\n\nNOT ACCEPTED: qualification is running or failed.\n")
     try:
         before = source_digest()
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+                                           env=dict(os.environ)).strip()
         cases = inventory()
         observations = [execute_observation(args.output)] if args.execute else []
         report = scorecard(cases, revision, before, observations)

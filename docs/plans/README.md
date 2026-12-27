@@ -6,7 +6,7 @@ It is not an index of supported features. Current behavior belongs in the
 
 | Work | Remaining scope |
 |---|---|
-| [Execution security](zero-trust-tool-execution.md) | Revocation qualification, audit verification, stronger identity and effect authorization |
+| [Execution security](zero-trust-tool-execution.md) | JSON-configured parameter approvals and tool authentication, stronger identity, revocation, audit and release qualification |
 | [Workflows](workflows.md) | Complete provisioning/readiness, recovery and distributed end-to-end qualification |
 | [Triggers](triggers.md) | Server/PUSH/provider execution, scheduling and complete safety/release acceptance |
 | [Device notification](device-notifications.md) | Persistent authenticated sockets, reconnect and revocation qualification |

@@ -1,0 +1,458 @@
+{
+  "formatVersion": 1,
+  "purpose": "QUALIFICATION_REQUIREMENTS",
+  "reviewStatus": "APPROVED_REQUIREMENTS",
+  "profiles": [
+    {
+      "id": "python-oci-linux-x86-64",
+      "runtime": "PYTHON_OCI_SANDBOX",
+      "os": "LINUX",
+      "architecture": "X86_64",
+      "targets": [
+        "OLO_MEMORY",
+        "OLO_RAG",
+        "GENERIC_SHARED_SQL",
+        "GENERIC_SQL_WITH_EXTERNAL_ACTION",
+        "GENERIC_UNFENCED_HTTPS"
+      ],
+      "authMethods": [
+        "API_KEY",
+        "BASIC",
+        "OAUTH2_CLIENT_CREDENTIALS",
+        "TOKEN_EXCHANGE"
+      ],
+      "databases": [
+        "SQLITE",
+        "POSTGRESQL"
+      ],
+      "requiredArtifacts": [
+        "source-digest",
+        "control-image",
+        "gateway-image",
+        "tool-host-image",
+        "broker-digest",
+        "target-image",
+        "deployment-config-digest",
+        "identity-provider-config-digest"
+      ]
+    }
+  ],
+  "connectivity": [
+    {
+      "id": "CONNECTED",
+      "stopNewMs": 1000,
+      "healthyHostTerminateMs": 10000,
+      "fencedCommitStopMs": 2000,
+      "unfencedCredentialBound": "TARGET_EXPIRY_OR_REVOCATION_ONLY",
+      "measurement": "From durable Control revocation commit to the last observed authorization, healthy-host work and fenced target commit; include existing in-flight authority."
+    },
+    {
+      "id": "INTERMITTENT",
+      "stopNewMs": 1000,
+      "healthyHostTerminateMs": 10000,
+      "fencedCommitStopMs": 2000,
+      "unfencedCredentialBound": "TARGET_EXPIRY_OR_REVOCATION_ONLY",
+      "measurement": "Same durable commit origin, with dropped/reordered delivery and reconnect; unavailable online authority never allows new work."
+    },
+    {
+      "id": "PARTITIONED",
+      "stopNewMs": 1000,
+      "healthyHostTerminateMs": 10000,
+      "fencedCommitStopMs": 2000,
+      "unfencedCredentialBound": "TARGET_EXPIRY_OR_REVOCATION_ONLY",
+      "measurement": "Same durable commit origin under a complete Control partition; use independently captured host/target clocks and conservative clock-error accounting."
+    }
+  ],
+  "areaStages": {
+    "security": {
+      "admission": 7,
+      "broker": 5,
+      "business-keys": 8,
+      "catalog-scope": 3,
+      "credentials": 5,
+      "delegation": 6,
+      "effect-class": 8,
+      "egress": 11,
+      "identity": 6,
+      "kill-merge": 9,
+      "request-state": 7,
+      "sandbox": 11,
+      "secrets": 5,
+      "service-profile-delta": 4
+    },
+    "integration": {
+      "audit-spool": 10,
+      "client-delivery": 9,
+      "deployment-binding": 11,
+      "duplicate-execution": 8,
+      "kill-delivery": 9,
+      "lifecycle-rollout": 11,
+      "openapi-import": 2,
+      "persistence-failures": 8,
+      "transitions": 8
+    }
+  },
+  "scenarios": [
+    {
+      "id": "json-activation",
+      "stage": 2,
+      "owners": [
+        "control-configuration",
+        "contracts"
+      ],
+      "claims": [
+        "C3a",
+        "C4"
+      ],
+      "requiredTests": [
+        "atomic-invalid-import",
+        "cross-tenant-profile-reference",
+        "stale-review-activation",
+        "redacted-export"
+      ],
+      "deniedEffectWitness": "Effective configuration revision and target counters are unchanged after invalid or unauthorized activation.",
+      "environments": [
+        "SQLITE",
+        "POSTGRESQL",
+        "CONTROL_API"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "parameter-ask",
+      "stage": 3,
+      "owners": [
+        "control-runtime",
+        "contracts"
+      ],
+      "claims": [
+        "C3a",
+        "C3b",
+        "C4"
+      ],
+      "requiredTests": [
+        "amount-below-equal-above",
+        "currency-mismatch",
+        "nested-production-delete",
+        "invalid-field-under-negation",
+        "all-ask-obligations",
+        "block-precedence",
+        "approval-without-grant"
+      ],
+      "deniedEffectWitness": "Actual business target records zero sends/mutations when approval is absent, inputs malformed or grants missing.",
+      "environments": [
+        "SQLITE",
+        "POSTGRESQL",
+        "CONTROL_GATEWAY_BROKER_TARGET"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "exact-consent",
+      "stage": 4,
+      "owners": [
+        "control-runtime",
+        "identity"
+      ],
+      "claims": [
+        "C3b",
+        "C4",
+        "C8"
+      ],
+      "requiredTests": [
+        "changed-recipient-amount-target",
+        "distinct-reviewer-quorum",
+        "stale-step-up",
+        "concurrent-consent-slot",
+        "revocation-dispatch-race"
+      ],
+      "deniedEffectWitness": "Target counters and consumed slots prove no changed effect, over-consumption or duplicate reviewer authority.",
+      "environments": [
+        "SQLITE",
+        "POSTGRESQL",
+        "REAL_IDENTITY_SERVICE",
+        "CONTROL_GATEWAY_BROKER_TARGET"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "broker-auth",
+      "stage": 5,
+      "owners": [
+        "tool-host-broker",
+        "control-vault",
+        "identity"
+      ],
+      "claims": [
+        "C1",
+        "C2",
+        "C3b"
+      ],
+      "requiredTests": [
+        "each-declared-auth-method",
+        "wrong-audience-scope-tenant",
+        "token-endpoint-ssrf",
+        "cross-tenant-token-cache",
+        "revoked-profile-with-cached-token",
+        "worker-secret-disclosure",
+        "unknown-effect-no-auth-retry"
+      ],
+      "deniedEffectWitness": "Real TLS target sees no unauthorized business request; worker and redacted outputs contain no injected credential.",
+      "environments": [
+        "REAL_TLS_TOKEN_SERVICE",
+        "CONTROL_GATEWAY_BROKER_TARGET",
+        "OCI_WORKER"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "run-identity",
+      "stage": 6,
+      "owners": [
+        "identity",
+        "control-runtime",
+        "device"
+      ],
+      "claims": [
+        "C2",
+        "C3a",
+        "C3c"
+      ],
+      "requiredTests": [
+        "stolen-token-without-key",
+        "sender-proof-replay",
+        "delegation-scope-amplification",
+        "revoked-delegation-ancestor",
+        "stale-posture-on-renewal"
+      ],
+      "deniedEffectWitness": "Actual Control denies admission/renewal and the target sees no effect from stolen, amplified or stale authority.",
+      "environments": [
+        "REAL_IDENTITY_SERVICE",
+        "POSTURE_VERIFIER",
+        "CONTROL_GATEWAY_BROKER_TARGET"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "authenticated-intent",
+      "stage": 7,
+      "owners": [
+        "gateway",
+        "control-runtime",
+        "application-integration"
+      ],
+      "claims": [
+        "C2",
+        "C3a",
+        "C4"
+      ],
+      "requiredTests": [
+        "forged-gateway-actor",
+        "event-tenant-substitution",
+        "changed-signed-intent",
+        "intent-replay",
+        "valid-intent-missing-grants"
+      ],
+      "deniedEffectWitness": "Actual admission/effect consume fails and business counters remain unchanged for substituted context or replay.",
+      "environments": [
+        "REAL_APPLICATION_BACKEND",
+        "CONTROL_GATEWAY_BROKER_TARGET"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "target-aggregation",
+      "stage": 8,
+      "owners": [
+        "target-integrations",
+        "control-runtime",
+        "tool-host-broker"
+      ],
+      "claims": [
+        "C3b",
+        "C6",
+        "C8"
+      ],
+      "requiredTests": [
+        "competing-target-owners",
+        "paused-owner-fenced",
+        "crash-after-external-apply",
+        "lost-reply",
+        "multi-effect-unknown-sibling",
+        "conflicting-target-receipts"
+      ],
+      "deniedEffectWitness": "Target rows, receipts and effect counters prove unique ownership; uncertain external effects remain unknown without a second send.",
+      "environments": [
+        "SQLITE",
+        "POSTGRESQL",
+        "MULTI_REPLICA_TARGET",
+        "EXTERNAL_ACTION_PROVIDER"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "distributed-revocation",
+      "stage": 9,
+      "owners": [
+        "control-runtime",
+        "tool-host",
+        "device",
+        "gateway"
+      ],
+      "claims": [
+        "C3a",
+        "C3c",
+        "C7",
+        "C8"
+      ],
+      "requiredTests": [
+        "all-connectivity-class-bounds",
+        "paused-owner-after-kill",
+        "supervisor-crash",
+        "delayed-kill-reconnect",
+        "authority-outage-during-send"
+      ],
+      "deniedEffectWitness": "Independent target commit and host termination timestamps satisfy required bounds, including clock-error budget, or explicitly fail.",
+      "environments": [
+        "CONNECTED",
+        "INTERMITTENT",
+        "PARTITIONED",
+        "MULTI_REPLICA_TARGET"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "external-audit",
+      "stage": 10,
+      "owners": [
+        "control-audit",
+        "deployment",
+        "security-verification"
+      ],
+      "claims": [
+        "C6"
+      ],
+      "requiredTests": [
+        "object-lock-anchor",
+        "transparency-log-anchor",
+        "offline-edit-truncation-splice",
+        "anchor-key-rotation-revocation",
+        "unanchored-suffix"
+      ],
+      "deniedEffectWitness": "Independent offline verifier refuses tampered/incomplete history against pinned external expected anchors.",
+      "environments": [
+        "CUSTOMER_OBJECT_LOCK_SERVICE",
+        "TRANSPARENCY_LOG",
+        "OFFLINE_VERIFIER"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "deployment-containment",
+      "stage": 11,
+      "owners": [
+        "tool-host",
+        "deployment",
+        "security-verification"
+      ],
+      "claims": [
+        "C1",
+        "C3c",
+        "C4",
+        "C5"
+      ],
+      "requiredTests": [
+        "ambient-credential-network-refusal",
+        "private-authority-channel-refusal",
+        "published-artifact-pins",
+        "current-schema-restore-authority-floors",
+        "unsupported-tier-refusal"
+      ],
+      "deniedEffectWitness": "Actual worker probes are refused by the shipped runtime and restored spent/revoked authority cannot produce target effects.",
+      "environments": [
+        "LINUX_X86_64_ROOTLESS_OCI",
+        "SQLITE",
+        "POSTGRESQL",
+        "SHIPPED_ARTIFACT_DEPLOYMENT"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    },
+    {
+      "id": "flagship-release",
+      "stage": 12,
+      "owners": [
+        "release",
+        "security-verification",
+        "external-security-review"
+      ],
+      "claims": [
+        "C1",
+        "C2",
+        "C3a",
+        "C3b",
+        "C3c",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8"
+      ],
+      "requiredTests": [
+        "json-payment-auth-quorum-step-up-target-receipt",
+        "flagship-negative-matrix",
+        "missing-stale-skipped-tampered-evidence-blocks-release",
+        "external-review-findings-resolved"
+      ],
+      "deniedEffectWitness": "Target witnesses prove denied effects or retained uncertainty; release rejects any missing, stale or modified required evidence.",
+      "environments": [
+        "SHIPPED_ARTIFACT_DEPLOYMENT",
+        "ALL_DECLARED_PROFILES",
+        "ALL_CONNECTIVITY_CLASSES"
+      ],
+      "producer": {
+        "status": "MISSING",
+        "entryPoint": null
+      }
+    }
+  ],
+  "exclusions": [
+    "This approved qualification requirement scope is not a runtime support declaration or release acceptance.",
+    "Java OCI requires separate published-artifact and deployment qualification before inclusion.",
+    "Native execution is trusted code and receives no contained-worker guarantee.",
+    "Other OS, architecture, VM and WASI tiers require explicit additional qualification.",
+    "CONNECTION providers and CUSTOM authentication are unsupported in this initial qualification auth matrix.",
+    "No local lease revokes credentials already delivered to an unfenced target.",
+    "Arbitrary Control, signing-custody or host-kernel compromise is outside the corresponding authority or containment guarantee.",
+    "Historical obsolete-format catalog cases remain inventoried; current-format refusal replaces compatibility execution, subject to reviewed case adaptation."
+  ]
+}

@@ -95,3 +95,77 @@ Use matching current artifacts and fresh schemas. Unsupported stores are
 rejected intact; there is no migration/backfill or legacy permission fallback.
 Further identity, posture and step-up work belongs in the
 [remaining execution-security plan](../plans/zero-trust-tool-execution.md).
+
+## Execution contract requirements
+
+These requirements govern implementation under [issue #230](https://github.com/olo-labs/olo/issues/230#issuecomment-8117083334). They describe required boundaries, not completed runtime capabilities. Use the [remaining plan](../plans/zero-trust-tool-execution.md) and actual deployment qualification for availability.
+
+| Boundary | Required contract decision | Owning component |
+|---|---|---|
+| Configuration | Extend current reviewed directory/import-export mutations; complete validation before atomic revision-guarded activation; retain existing management review rules | Control configuration |
+| Policy matching | Add optional typed argument requirements/predicates to `ControlPolicy` in `control.schema.json`; preserve existing `EnterpriseScope` grant ceilings; no new grant source | Control evaluator and contracts |
+| Facts | Evaluate original admitted argument JSON alongside authenticated `EnterpriseEvaluation`; never copy identity/posture/provenance from parameters | Control runtime and adapters |
+| Consent | Extend existing exact-consent/approval contracts for distinct reviewer quorum and step-up requirements; retain separate invocation ASK and per-effect slot consumption | Control operations and identity |
+| Tool authentication | Extend current descriptor/service-profile/credential-reference contracts for reviewed broker credential profiles; tenant/subject/target-scoped resolution, never worker-owned bearer tokens | Tool Host broker and Control vault |
+| Dispatch/provenance | Extend current authenticated dispatch and intent contracts; bind authenticated peer, tenant, run, audience, digest and replay window | Gateway, Control and application adapters |
+| Persistence | Add current-schema fields/tables to fresh initialization only, with equivalent SQLite/PostgreSQL constraints and current-schema recovery tests | Control and target persistence |
+| Evidence | Requirement JSON remains an internal, untrusted planning input; execution adapters and release acceptance own evidence validation and cannot accept planning labels | Security verification and release |
+
+Parameter predicate requirements:
+
+- Bound each expression to 128 nodes, depth 8, 32 alternatives per composition
+  and 64 KiB encoded predicate data within the existing directory size limit.
+  Bound literal membership sets to 64 scalar values; no wildcard traversal.
+- Initially permit STRING, BOOLEAN and INTEGER operands, with integer absolute
+  values at most 9007199254740991. Strings compare exact Unicode code points;
+  do not normalize business values before consent/request binding.
+- JSON pointers use RFC 6901 escaping. Require explicit array indices; reject
+  invalid/out-of-range indices when a required field is read. An existence test
+  may observe absence, but does not relax a tool's required argument validation.
+- Evaluate required argument shape/type/currency constraints before rule matching.
+  Missing or invalid required security data and evaluation failures deny the
+  invocation globally, including within negation and alternative branches.
+- Reuse established refusal/error envelopes; expose stable bounded reason codes
+  and rule IDs, without logging argument values or secret-bearing parameters.
+- Keep integer money thresholds currency-specific. A caller-supplied environment
+  must map to the reviewed actual target; it cannot select a credential profile.
+
+Approval requirements:
+
+- Require a positive, bounded quorum of distinct currently eligible reviewers.
+  Freeze the preview/digest and policy obligation set; an approval decision binds
+  that exact revision and cannot extend the original operation/credential deadline.
+- Step-up profiles select trusted IdP authentication requirements and maximum age;
+  validate challenge/session binding using authenticated IdP facts, not raw JSON
+  flags such as `mfa: true`. No new cryptographic primitive is required.
+- Invalidate consent on relevant policy/mapping/profile/grant/identity changes.
+  Recheck current reviewer eligibility and runtime authority before slot reserve
+  and protected effect consume. Preserve the existing audited exceptions only
+  in their existing scope; do not invent a new administrative bypass.
+
+Tool authentication requirements:
+
+- Initial methods to qualify are API_KEY, BASIC, OAUTH2_CLIENT_CREDENTIALS and
+  TOKEN_EXCHANGE; each requires actual target/identity-service execution. CONNECTION
+  providers require named provider qualification, and CUSTOM remains refused.
+- Resolve credentials from authorized references after current effect authorization;
+  bind exact HTTPS origin, token endpoint, owner/subject, audience/resource,
+  permitted scopes and profile revision. Forbid worker-authored credentials,
+  redirect following, arbitrary token endpoints and ambient worker secret access.
+- Secret changes rotate or revoke credential/profile versions without silently
+  extending cached authority. Cached upstream credentials never bypass current
+  Control grants, exact consent, send gates or target-native authentication/ACLs.
+
+Qualification requirements:
+
+- Begin with the initial profile and timing targets in the linked requirements
+  guide. They are acceptance limits, not measured guarantees. Preserve
+  Java published-artifact qualification and other declared tiers as separate
+  outstanding work rather than infer support from the initial Python profile.
+- The flagship is a JSON-configured INR payment with scoped run identity, broker
+  OAuth, threshold ASK, independent quorum, step-up, exact target consent, a
+  target-owned receipt and independently verified anchored audit. Negative runs
+  cover altered arguments, revoked authority, replay, partition and crash.
+- Both database dialects, current-schema recovery, exact shipped artifacts and
+  independent target witnesses are mandatory wherever applicable. Planning JSON
+  cannot mark producers executed, register commands or create acceptance evidence.

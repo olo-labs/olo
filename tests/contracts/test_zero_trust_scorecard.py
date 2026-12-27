@@ -2,6 +2,7 @@
 """Acceptance labels and scoped test observations must not become security claims."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -15,6 +16,18 @@ spec.loader.exec_module(gate)
 
 
 class ScorecardTest(unittest.TestCase):
+    def test_git_preserves_empty_injected_configuration_after_environment_restore(self):
+        # Windows' C runtime drops empty native values when patch.dict restores
+        # os.environ. An explicit subprocess environment retains Python's values
+        # and all injected Git protections, including intentionally empty values.
+        with patch.dict(os.environ, {"TOOLGATE_SCORECARD_ENV_TEST": "temporary"}):
+            pass
+        with patch.object(gate.subprocess, "check_output", return_value=b"") as command:
+            gate.source_digest()
+        self.assertTrue(command.call_args.kwargs["env"] == dict(os.environ),
+                        "Git must receive the complete explicit environment")
+        self.assertEqual(command.call_args.kwargs["cwd"], ROOT)
+
     def test_every_catalog_case_is_present_but_authored_passing_is_not_evidence(self):
         cases = gate.inventory()
         expected = []
