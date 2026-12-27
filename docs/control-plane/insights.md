@@ -221,6 +221,33 @@ Aggregates stay exact, because checkpoints are kept. Status reports the tenant a
 reports how many cells differ. With `dryRun: false` it replaces the differing cells. It is refused for ranges older
 than summary retention and for tenants currently over quota, because their summaries are incomplete.
 
+## Performance microbenchmark
+
+Run the opt-in microbenchmark from the repository root:
+
+```sh
+TOOLGATE_INSIGHTS_BENCHMARK=1 ./gradlew :control-plane:test --tests io.ololabs.toolgate.control.InsightsBenchmarkTest
+```
+
+In PowerShell, set `$env:TOOLGATE_INSIGHTS_BENCHMARK = '1'` first and replace
+`./gradlew` with `.\gradlew.bat`. Without the opt-in, JUnit marks the benchmark as skipped
+and produces no measurement, even when the Gradle task succeeds.
+
+With `CONTROL_TEST_URL` unset, the benchmark runs on SQLite only. To include PostgreSQL,
+use the disposable instance from the [isolated test database setup](../../tools/control/check.py)
+or an equivalent instance you explicitly own. Set `CONTROL_TEST_URL` to a test JDBC URL such as
+`jdbc:postgresql://127.0.0.1:<port>/control?sslmode=disable` and set `CONTROL_TEST_PASSWORD` locally.
+The `control_migrator` role needs `CREATEDB` to create the temporary benchmark databases and run
+the migrations. `control_app` uses the same test password and belongs to `toolgate_control_runtime`
+for application access. The benchmark leaves its databases behind, so use a disposable instance
+and never point it at production.
+
+Generated reports go to `apps/control-plane/build/insights-benchmark/`
+(`sqlite.json` and, when included, `postgresql.json`). Keep these reports out of Git.
+The single-threaded transition timings compare `NONE` and `BASIC`. The report also includes
+a separate span CPU measurement in `DETAILED`. These local measurements do not establish
+`DETAILED` transition overhead or end-to-end p99 acceptance.
+
 ## Limits of this release
 
 - An endpoint client that predates relayed trace context (it does not send `Toolgate-Client-Features:
