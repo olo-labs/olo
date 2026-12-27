@@ -38,9 +38,10 @@ final class JdbcEffectConsentStore implements EffectConsentStore {
                 preview.consentId(),slot.slotIndex(),slot.request().routeId(),Canonical.arguments((JsonNode)codec.value(codec.json(slot.request()))),slot.permittedCount())){s.executeUpdate();}
         }catch(SQLException failure){throw Failure.unavailable();}
     }
-    public Approval approval(String id){
-        try(var s=query("SELECT reviewer,authorization_epoch,approved_at FROM control_effect_consent_approvals WHERE tenant_id=? AND consent_id=?",id);var r=s.executeQuery()){
-            return r.next()?new Approval(r.getString(1),r.getLong(2),r.getLong(3)):null;
+    public List<Approval> approvals(String id){
+        try(var s=query("SELECT obligation_id,reviewer,authorization_epoch,approved_at FROM control_effect_consent_approvals WHERE tenant_id=? AND consent_id=? ORDER BY obligation_id,reviewer LIMIT 4097",id);var r=s.executeQuery()){
+            var result=new java.util.ArrayList<Approval>();while(r.next())result.add(new Approval(r.getString(1),r.getString(2),r.getLong(3),r.getLong(4)));
+            if(result.size()>4096)throw Failure.unavailable();return List.copyOf(result);
         }catch(SQLException failure){throw Failure.unavailable();}
     }
     public boolean revoked(String id){
@@ -52,13 +53,13 @@ final class JdbcEffectConsentStore implements EffectConsentStore {
         if(p==null||!p.digest().equals(digest)||now<p.notBefore()||now>=p.expiresAt()||revoked(id))throw mismatch();
         return p;
     }
-    public void approve(String id,String digest,String reviewer,long epoch,long now){
+    public void approve(String id,String digest,String obligation,String reviewer,long epoch,long now){
         valid(id,digest,now);
         if(reviewer==null||reviewer.isBlank()||reviewer.length()>128||epoch<0)throw Failure.validation();
-        var old=approval(id);
-        if(old!=null){if(!old.reviewer().equals(reviewer)||old.authorizationEpoch()!=epoch)throw Failure.conflict();return;}
-        try(var s=query("INSERT INTO control_effect_consent_approvals(tenant_id,consent_id,reviewer,authorization_epoch,approved_at) VALUES(?,?,?,?,?)",
-            id,reviewer,epoch,now)){s.executeUpdate();}catch(SQLException failure){throw Failure.unavailable();}
+        var old=approvals(id).stream().filter(a->a.obligationId().equals(obligation)&&a.reviewer().equals(reviewer)).findFirst().orElse(null);
+        if(old!=null){if(old.authorizationEpoch()!=epoch)throw Failure.conflict();return;}
+        try(var s=query("INSERT INTO control_effect_consent_approvals(tenant_id,consent_id,obligation_id,reviewer,authorization_epoch,approved_at) VALUES(?,?,?,?,?,?)",
+            id,obligation,reviewer,epoch,now)){s.executeUpdate();}catch(SQLException failure){throw Failure.unavailable();}
     }
     public void revoke(String id,String reviewer,long now){
         if(byId(id)==null||reviewer==null||reviewer.isBlank()||reviewer.length()>128||now<0)throw Failure.validation();
@@ -69,8 +70,10 @@ final class JdbcEffectConsentStore implements EffectConsentStore {
     private static Failure mismatch(){return Failure.detail(403,ControlErrorDetailCode.EFFECT_CONSENT_MISMATCH,List.of());}
     public Reservation reserve(String id,long index,String operation,String route,String mapped,String effect,String request,long epoch,long now){
         var p=byId(id);if(p==null)throw mismatch();valid(id,p.digest(),now);
-        var approval=approval(id);
-        if(!p.operationId().equals(operation)||approval==null||approval.authorizationEpoch()!=epoch)throw mismatch();
+        if(!p.operationId().equals(operation))throw mismatch();
+        var preview=codec.model(p.document(),EffectConsentPreview.class);var reviews=approvals(id);
+        for(var requirement:preview.requirements())if(reviews.stream().filter(a->a.obligationId().equals(requirement.obligationId())
+                &&a.authorizationEpoch()==epoch&&a.approvedAt()<=now).map(Approval::reviewer).distinct().count()<requirement.quorum())throw mismatch();
         try{
             long permitted;
             try(var s=query("SELECT permitted_count FROM control_effect_consent_slots WHERE tenant_id=? AND consent_id=? AND slot_index=? AND route_id=? AND mapped_digest=?",id,index,route,mapped);var r=s.executeQuery()){

@@ -10,5 +10,9 @@ public enum EffectConsentState {
     /** Canonical APPROVED value. */
     APPROVED,
     /** Canonical REVOKED value. */
-    REVOKED
+    REVOKED,
+    /** Canonical INVALIDATED value. */
+    INVALIDATED,
+    /** Canonical EXPIRED value. */
+    EXPIRED
 }

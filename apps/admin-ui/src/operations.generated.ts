@@ -340,6 +340,8 @@ export const operations = {
   getGatewayKillKeys: { method: 'GET', path: '/api/control/v1/gateways/kills/keys' },
   getGatewayKillState: { method: 'GET', path: '/api/control/v1/gateways/kills' },
   acknowledgeGatewayKillCatalog: { method: 'POST', path: '/api/control/v1/gateways/kills/acknowledgements' },
+  createApprovalChallenge: { method: 'POST', path: '/api/control/v1/approvals/{id}/challenge' },
+  createEffectConsentChallenge: { method: 'POST', path: '/api/control/v1/access/invocations/{id}/effect-consent/challenge' },
 } as const;
 export interface DirectoryRecords {
   agentDelegations: ControlAgentDelegation;

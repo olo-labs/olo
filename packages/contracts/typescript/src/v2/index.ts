@@ -407,6 +407,8 @@ export type EffectClassification = "READ" | "WRITE" | "DESTRUCTIVE" | "FINANCIAL
 export interface EffectConsentApprovalRequest {
   readonly previewDigest: string;
   readonly expectedRevision: number;
+  readonly obligationId: string;
+  readonly challengeId?: string;
 }
 /** Signed admission reference to exact approved consent; never substitutes for current Control authority at the effect boundary. */
 export interface EffectConsentBinding {
@@ -444,6 +446,19 @@ export interface EffectConsentPreview {
   readonly notBeforeUnixMs: number;
   readonly expiresAtUnixMs: number;
   readonly slots: ReadonlyArray<EffectConsentSlot>;
+  readonly invocationDigest: string;
+  readonly toolDigest: string;
+  readonly packageDigest: string;
+  readonly authorizationEpoch: number;
+  readonly directoryRevision: number;
+  readonly requirements: ReadonlyArray<V1.EnterpriseApprovalRequirement>;
+}
+/** One distinct reviewer approval of the exact immutable consent digest. Authentication expiry, when present, is enforced online. */
+export interface EffectConsentReview {
+  readonly obligationId: string;
+  readonly reviewerUserId: string;
+  readonly approvedAtUnixMs: number;
+  readonly authenticationExpiresAtUnixMs?: number;
 }
 /** Explicit bounded route allowance. Each distinct effect identity reserves one use atomically with its authorization; another generation of the same identity reuses that use. */
 export interface EffectConsentSlot {
@@ -451,15 +466,14 @@ export interface EffectConsentSlot {
   readonly request: EffectConsentMappedRequest;
   readonly permittedCount: number;
 }
-export type EffectConsentState = "PENDING" | "APPROVED" | "REVOKED";
+export type EffectConsentState = "PENDING" | "APPROVED" | "REVOKED" | "INVALIDATED" | "EXPIRED";
 /** Scoped exact-effect review presentation, with a revision that changes on approval or revocation. */
 export interface EffectConsentView {
   readonly preview: EffectConsentPreview;
   readonly previewDigest: string;
   readonly state: EffectConsentState;
   readonly revision: number;
-  readonly reviewedBy?: string;
-  readonly approvedAtUnixMs?: number;
+  readonly reviews: ReadonlyArray<EffectConsentReview>;
 }
 /** Issued authority and conservative monotonic send budget, measured from before the issuance request. */
 export interface EffectGrant {

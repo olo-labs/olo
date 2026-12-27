@@ -65,7 +65,7 @@ class EnterpriseConformanceTest {
     EnterpriseContext context(RequestMode mode,String binding) {return new EnterpriseContext("request",TENANT.value(),mode,mode==RequestMode.SERVICE?null:"alice",mode==RequestMode.HUMAN?null:"agent",mode==RequestMode.HUMAN?null:"workload",List.of(),mode==RequestMode.SERVICE?null:1L,mode==RequestMode.HUMAN?null:1L,binding,"device");}
     EnterpriseEvaluation input(EnterpriseContext context,List<ResourceDescriptor> resources) {var tool=codec.model(entries.get(Kind.TOOL.id("tool")).document(),ControlTool.class);return new EnterpriseEvaluation(context,"tool","read",DIGEST,resources,new EnterpriseEvaluator(codec).toolDigest(directory(),tool),DIGEST,NOW,7L,true,null,null);}
     EnterpriseDecision decide(EnterpriseContext context) {return new EnterpriseEvaluator(codec).evaluate(TENANT,directory(),input(context,List.of(new ResourceDescriptor(ResourceKind.FILE,"data/report.txt"))));}
-    void policy(String id,Decision decision) {add(Kind.POLICY,new ControlPolicy(id,id,true,1L,decision,scope("tools-a","devices-a"),new GroupSelection(List.of(),true),new GroupSelection(List.of(),true),new GroupSelection(List.of("team-b"),false),null));}
+    void policy(String id,Decision decision) {add(Kind.POLICY,new ControlPolicy(id,id,true,1L,decision,scope("tools-a","devices-a"),new GroupSelection(List.of(),true),new GroupSelection(List.of(),true),new GroupSelection(List.of("team-b"),false),null,null));}
 
     void superuser() {
         add(Kind.ROLE,new ControlRole("tenant-super","Tenant superuser",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()));
@@ -111,7 +111,7 @@ class EnterpriseConformanceTest {
         remove(Kind.DELEGATION,"delegation");remove(Kind.GRANT,"capability");remove(Kind.WORKLOAD_BINDING,"workload");
         remove(Kind.AGENT_GROUP,"group-a");remove(Kind.AGENT_GROUP,"group-b");remove(Kind.AGENT,"agent");
         assertEquals(Decision.ALLOW,decide(context(RequestMode.HUMAN,"binding-a")).decision());
-        add(Kind.POLICY,new ControlPolicy("agents-only","agents-only",true,1L,Decision.BLOCK,scope("tools-a","devices-a"),new GroupSelection(List.of(),true),new GroupSelection(List.of("group-a"),false),new GroupSelection(List.of(),true),null));
+        add(Kind.POLICY,new ControlPolicy("agents-only","agents-only",true,1L,Decision.BLOCK,scope("tools-a","devices-a"),new GroupSelection(List.of(),true),new GroupSelection(List.of("group-a"),false),new GroupSelection(List.of(),true),null,null));
         assertEquals(Decision.ALLOW,decide(context(RequestMode.HUMAN,"binding-a")).decision());
     }
     /** M3.10: an on-behalf-of binding acts for the verified user, and still needs the user's grant and the agent's capability. */

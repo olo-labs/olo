@@ -223,6 +223,7 @@ public class ContractCodec implements Codec {
         }
         if (kind == Kind.POLICY) {
             io.ololabs.toolgate.control.application.ExecutionSecurityConfiguration.parameterRules(model(json(node), io.ololabs.toolgate.contracts.ControlPolicy.class).parameterRules(), this);
+            io.ololabs.toolgate.control.application.ExecutionSecurityConfiguration.approvalRequirements(model(json(node), io.ololabs.toolgate.contracts.ControlPolicy.class));
             scopeReferences(refs,node.get("scope")); add(refs,Kind.TEAM,node.get("teams").get("ids"));
             add(refs,Kind.AGENT_GROUP,node.get("agentGroups").get("ids")); add(refs,Kind.TEAM,node.get("approverTeams").get("ids"));
         }

@@ -11,19 +11,21 @@ final readonly class EnterpriseApprovalReview implements \JsonSerializable {
         public string $obligationId,
         public string $reviewerUserId,
         public EnterpriseReviewDecision $decision,
-        public int $decidedAtUnixMs
+        public int $decidedAtUnixMs,
+        public ?int $authenticationExpiresAtUnixMs = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['obligationId', 'reviewerUserId', 'decision', 'decidedAtUnixMs']) || array_diff(['obligationId', 'reviewerUserId', 'decision', 'decidedAtUnixMs'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['obligationId', 'reviewerUserId', 'decision', 'decidedAtUnixMs', 'authenticationExpiresAtUnixMs']) || array_diff(['obligationId', 'reviewerUserId', 'decision', 'decidedAtUnixMs'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
             $data['obligationId'],
             $data['reviewerUserId'],
             EnterpriseReviewDecision::from($data['decision']),
-            $data['decidedAtUnixMs']
+            $data['decidedAtUnixMs'],
+            array_key_exists('authenticationExpiresAtUnixMs', $data) ? $data['authenticationExpiresAtUnixMs'] : null
         );
     }
 

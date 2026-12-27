@@ -489,6 +489,42 @@
           },
           "minItems": 1,
           "maxItems": 64
+        },
+        "invocationDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "toolDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "packageDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "authorizationEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "directoryRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "../v1/enterprise.schema.json#/$defs/EnterpriseApprovalRequirement"
+          },
+          "minItems": 1,
+          "maxItems": 512
         }
       },
       "required": [
@@ -503,7 +539,13 @@
         "profileDigest",
         "notBeforeUnixMs",
         "expiresAtUnixMs",
-        "slots"
+        "slots",
+        "invocationDigest",
+        "toolDigest",
+        "packageDigest",
+        "authorizationEpoch",
+        "directoryRevision",
+        "requirements"
       ]
     },
     "EffectConsentApprovalRequest": {
@@ -516,11 +558,18 @@
         },
         "expectedRevision": {
           "$ref": "identifiers.schema.json#/$defs/Revision"
+        },
+        "obligationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "challengeId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
         }
       },
       "required": [
         "previewDigest",
-        "expectedRevision"
+        "expectedRevision",
+        "obligationId"
       ]
     },
     "EffectConsentState": {
@@ -528,7 +577,9 @@
       "enum": [
         "PENDING",
         "APPROVED",
-        "REVOKED"
+        "REVOKED",
+        "INVALIDATED",
+        "EXPIRED"
       ]
     },
     "EffectConsentBinding": {
@@ -565,18 +616,21 @@
         "revision": {
           "$ref": "identifiers.schema.json#/$defs/Revision"
         },
-        "reviewedBy": {
-          "$ref": "identifiers.schema.json#/$defs/Identifier"
-        },
-        "approvedAtUnixMs": {
-          "$ref": "identifiers.schema.json#/$defs/UnixMs"
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "effect-authorization.schema.json#/$defs/EffectConsentReview"
+          },
+          "minItems": 0,
+          "maxItems": 4096
         }
       },
       "required": [
         "preview",
         "previewDigest",
         "state",
-        "revision"
+        "revision",
+        "reviews"
       ]
     },
     "EffectKey": {
@@ -930,6 +984,34 @@
         "SHARED_SQL",
         "SQL_WITH_EXTERNAL_ACTION"
       ]
+    },
+    "EffectConsentReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "obligationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "reviewerUserId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "approvedAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "authenticationExpiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "obligationId",
+        "reviewerUserId",
+        "approvedAtUnixMs"
+      ],
+      "description": "One distinct reviewer approval of the exact immutable consent digest. Authentication expiry, when present, is enforced online."
     }
   }
 }

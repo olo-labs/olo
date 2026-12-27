@@ -62,7 +62,7 @@ final class ParameterApprovalIntegrationTest {
     }
     private EnterpriseApproval approve(EnterpriseApproval approval,String obligation) {
         return f.graph.codec.model(f.operations.decide(f.reviewer,approval.id(),f.graph.codec.json(
-            new EnterpriseApprovalDecisionRequest(approval.revision(),obligation,EnterpriseReviewDecision.APPROVE)),
+            new EnterpriseApprovalDecisionRequest(approval.revision(),obligation,EnterpriseReviewDecision.APPROVE,null)),
             "review-"+approval.invocationId()+"-"+obligation).body(),EnterpriseApproval.class);
     }
     @ParameterizedTest @ValueSource(booleans={false,true})

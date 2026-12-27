@@ -13,12 +13,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real Control decision/store/permit transitions, including revocation between admission and storage effect. */
 class ServicePermitBridgeTest {
     @TempDir java.nio.file.Path temp;
-    EnterpriseOperationTest rig;
+    EnterpriseOperationTest rig;javax.sql.DataSource fixtureDatabase;
     ServicePermits permits;
     static final String KEY="d".repeat(64);
     @BeforeAll static void key()throws Exception{EnterpriseOperationTest.signingKey();}
     @BeforeEach void setup(){
-        rig=new EnterpriseOperationTest();rig.temp=temp;rig.setup();
+        rig=new EnterpriseOperationTest();rig.temp=temp;rig.fixtureDatabase=fixtureDatabase;rig.setup();
         String prefix="olo://"+EnterpriseConformanceTest.TENANT.value()+"/conversation/";
         var entries=new HashMap<Ids.RecordId,io.ololabs.toolgate.control.domain.Directory.Entry>();
         rig.graph.entries.forEach((id,e)->{

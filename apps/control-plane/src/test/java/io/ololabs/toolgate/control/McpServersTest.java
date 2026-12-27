@@ -526,7 +526,7 @@ final class McpServersTest {
             assertEquals("order-1",consent.preview().slots().getFirst().request().body().path("params").path("arguments").path("id").asText());
             assertEquals(classification,consent.preview().slots().getFirst().request().classification().name());
             operations.decideEffectConsent(actor,invocation.id(),codec.json(new io.ololabs.toolgate.contracts.v2.EffectConsentApprovalRequest(
-                consent.previewDigest(),consent.revision())),false);
+                consent.previewDigest(),consent.revision(),"exact-consent",null)),false);
             reservationRevision=codec.model(operations.get(actor,invocation.id()).body(),EnterpriseInvocation.class).revision();
         }
         var proof=codec.model(packages.permit(gateway,codec.json(new io.ololabs.toolgate.contracts.v2.PermitReservationRequest(

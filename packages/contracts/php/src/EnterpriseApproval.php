@@ -18,12 +18,13 @@ final readonly class EnterpriseApproval implements \JsonSerializable {
         public array $reviews,
         public EnterpriseApprovalState $state,
         public int $revision,
-        public int $expiresAtUnixMs
+        public int $expiresAtUnixMs,
+        public array $requirements
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['id', 'approvalType', 'invocationId', 'requestDigest', 'authorizationEpoch', 'directoryRevision', 'obligationIds', 'reviews', 'state', 'revision', 'expiresAtUnixMs']) || array_diff(['id', 'approvalType', 'invocationId', 'requestDigest', 'authorizationEpoch', 'directoryRevision', 'obligationIds', 'reviews', 'state', 'revision', 'expiresAtUnixMs'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['id', 'approvalType', 'invocationId', 'requestDigest', 'authorizationEpoch', 'directoryRevision', 'obligationIds', 'reviews', 'state', 'revision', 'expiresAtUnixMs', 'requirements']) || array_diff(['id', 'approvalType', 'invocationId', 'requestDigest', 'authorizationEpoch', 'directoryRevision', 'obligationIds', 'reviews', 'state', 'revision', 'expiresAtUnixMs', 'requirements'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -37,7 +38,8 @@ final readonly class EnterpriseApproval implements \JsonSerializable {
             array_map(static fn ($item) => EnterpriseApprovalReview::fromArray($item), $data['reviews']),
             EnterpriseApprovalState::from($data['state']),
             $data['revision'],
-            $data['expiresAtUnixMs']
+            $data['expiresAtUnixMs'],
+            array_map(static fn ($item) => EnterpriseApprovalRequirement::fromArray($item), $data['requirements'])
         );
     }
 

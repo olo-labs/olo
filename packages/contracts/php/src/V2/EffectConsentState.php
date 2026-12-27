@@ -10,4 +10,6 @@ enum EffectConsentState: string {
     case PENDING = 'PENDING';
     case APPROVED = 'APPROVED';
     case REVOKED = 'REVOKED';
+    case INVALIDATED = 'INVALIDATED';
+    case EXPIRED = 'EXPIRED';
 }

@@ -1797,6 +1797,11 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "authenticationExpiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -1845,7 +1850,7 @@
           "items": {
             "$ref": "enterprise.schema.json#/$defs/EnterpriseApprovalReview"
           },
-          "maxItems": 512
+          "maxItems": 4096
         },
         "state": {
           "$ref": "enterprise.schema.json#/$defs/EnterpriseApprovalState"
@@ -1859,6 +1864,14 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "enterprise.schema.json#/$defs/EnterpriseApprovalRequirement"
+          },
+          "minItems": 1,
+          "maxItems": 512
         }
       },
       "required": [
@@ -1872,7 +1885,8 @@
         "reviews",
         "state",
         "revision",
-        "expiresAtUnixMs"
+        "expiresAtUnixMs",
+        "requirements"
       ]
     },
     "EnterpriseApprovalDecisionRequest": {
@@ -1890,6 +1904,9 @@
         },
         "decision": {
           "$ref": "enterprise.schema.json#/$defs/EnterpriseReviewDecision"
+        },
+        "challengeId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
         }
       },
       "required": [
@@ -3798,6 +3815,185 @@
         "secretName",
         "scopes"
       ]
+    },
+    "ControlStepUpProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x20\\x7f]+$",
+          "format": "uri"
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\x00-\\x20\\x7f]+$"
+        },
+        "acrValues": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "amrValues": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "maxAgeSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        },
+        "challengeTtlSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      },
+      "required": [
+        "id",
+        "issuer",
+        "audience",
+        "acrValues",
+        "amrValues",
+        "maxAgeSeconds",
+        "challengeTtlSeconds"
+      ],
+      "description": "Pinned trusted IdP requirements. Signed sid, nonce, auth_time, acr and amr evidence is required; JSON flags cannot establish authentication."
+    },
+    "ControlApprovalRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "quorum": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "stepUp": {
+          "$ref": "enterprise.schema.json#/$defs/ControlStepUpProfile"
+        }
+      },
+      "required": [
+        "quorum"
+      ],
+      "description": "Positive bounded distinct-reviewer quorum. Optional step-up applies to each approval vote, including privileged reviewers."
+    },
+    "EnterpriseApprovalRequirementSource": {
+      "type": "string",
+      "enum": [
+        "POLICY",
+        "MANDATORY"
+      ]
+    },
+    "EnterpriseApprovalRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "obligationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "source": {
+          "$ref": "enterprise.schema.json#/$defs/EnterpriseApprovalRequirementSource"
+        },
+        "quorum": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "stepUp": {
+          "$ref": "enterprise.schema.json#/$defs/ControlStepUpProfile"
+        }
+      },
+      "required": [
+        "obligationId",
+        "source",
+        "quorum"
+      ],
+      "description": "Immutable approval requirement selected by Control. A mandatory exact-consent requirement is separate from an operation ASK."
+    },
+    "EnterpriseApprovalChallengeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "obligationId": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "obligationId"
+      ],
+      "description": "Request a bounded challenge for an existing eligible review. Control resolves all target and policy bindings."
+    },
+    "EnterpriseApprovalChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "identifiers.schema.json#/$defs/Identifier"
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "profile": {
+          "$ref": "enterprise.schema.json#/$defs/ControlStepUpProfile"
+        },
+        "targetDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "issuedAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expiresAtUnixMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "nonce",
+        "profile",
+        "targetDigest",
+        "issuedAtUnixMs",
+        "expiresAtUnixMs"
+      ],
+      "description": "Single-use IdP nonce bound privately to tenant, reviewer, signed IdP session, target digest, obligation, profile and current authority. It grants no access."
     }
   }
 }

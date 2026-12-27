@@ -19,12 +19,18 @@ final readonly class EffectConsentPreview implements \JsonSerializable {
         public string $profileDigest,
         public int $notBeforeUnixMs,
         public int $expiresAtUnixMs,
-        public array $slots
+        public array $slots,
+        public string $invocationDigest,
+        public string $toolDigest,
+        public string $packageDigest,
+        public int $authorizationEpoch,
+        public int $directoryRevision,
+        public array $requirements
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['consentId', 'tenantId', 'operationId', 'runId', 'toolId', 'action', 'argumentsDigest', 'resources', 'profileDigest', 'notBeforeUnixMs', 'expiresAtUnixMs', 'slots']) || array_diff(['consentId', 'tenantId', 'operationId', 'runId', 'toolId', 'action', 'argumentsDigest', 'resources', 'profileDigest', 'notBeforeUnixMs', 'expiresAtUnixMs', 'slots'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['consentId', 'tenantId', 'operationId', 'runId', 'toolId', 'action', 'argumentsDigest', 'resources', 'profileDigest', 'notBeforeUnixMs', 'expiresAtUnixMs', 'slots', 'invocationDigest', 'toolDigest', 'packageDigest', 'authorizationEpoch', 'directoryRevision', 'requirements']) || array_diff(['consentId', 'tenantId', 'operationId', 'runId', 'toolId', 'action', 'argumentsDigest', 'resources', 'profileDigest', 'notBeforeUnixMs', 'expiresAtUnixMs', 'slots', 'invocationDigest', 'toolDigest', 'packageDigest', 'authorizationEpoch', 'directoryRevision', 'requirements'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -39,7 +45,13 @@ final readonly class EffectConsentPreview implements \JsonSerializable {
             $data['profileDigest'],
             $data['notBeforeUnixMs'],
             $data['expiresAtUnixMs'],
-            array_map(static fn ($item) => EffectConsentSlot::fromArray($item), $data['slots'])
+            array_map(static fn ($item) => EffectConsentSlot::fromArray($item), $data['slots']),
+            $data['invocationDigest'],
+            $data['toolDigest'],
+            $data['packageDigest'],
+            $data['authorizationEpoch'],
+            $data['directoryRevision'],
+            array_map(static fn ($item) => \OloLabs\ToolGate\Contracts\EnterpriseApprovalRequirement::fromArray($item), $data['requirements'])
         );
     }
 

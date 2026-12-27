@@ -110,6 +110,7 @@ public final class GroupGraph {
             if(kind==Kind.POLICY) {
                 var p=codec.model(e.document(),ControlPolicy.class);scope(p.scope()); selection(p.teams());selection(p.agentGroups());selection(p.approverTeams());
                 ExecutionSecurityConfiguration.parameterRules(p.parameterRules(),codec);
+                ExecutionSecurityConfiguration.approvalRequirements(p);
                 if(p.decision()==Decision.ASK&&!p.approverTeams().all()&&p.approverTeams().ids().isEmpty())throw new IllegalArgumentException("ASK requires an explicit reviewer group");
             }
             if(kind==Kind.TOOL)BusinessKeyPolicies.validatedRetention(codec.model(e.document(),ControlTool.class).definition().businessKeyPolicy());

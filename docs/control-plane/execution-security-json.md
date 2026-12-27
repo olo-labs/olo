@@ -7,6 +7,12 @@ import/export. No UI is required.
 
 ## Runtime availability
 
+Quorum, step-up challenges and expanded exact-consent contracts are under
+implementation. They are not qualified for production use. Complete the
+[remaining Stage 4 acceptance](../plans/zero-trust-tool-execution.md#stage-4-exact-effect-consent-and-stronger-approval)
+before relying on these paths. Focused Control tests do not establish shipped
+HTTP, IdP-provider or broker qualification.
+
 Control evaluates parameter policies during invocation admission against the
 original authenticated request arguments. Matching ASK policies accumulate
 independent obligations; matching BLOCK policies deny. All runtime grants,

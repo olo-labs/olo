@@ -64,6 +64,7 @@ function ApprovalDetails({ client, id, close, changed }: { client: ControlClient
     catch (failure) { if (alive.current) setError(failure); } finally { locked.current = false; if (alive.current) setBusy(false); }
   }
   const e = invocation?.evaluation; const expired = approval && approval.expiresAtUnixMs <= Date.now();
+  const jsonReview = approval?.requirements.some(r => r.quorum > 1 || r.stepUp);
   return <section className="detail" aria-label="Approval details"><div className="page-heading"><h2>Review exact operation</h2><button disabled={busy} onClick={close}>Close approval</button></div>
     {Boolean(error) && <Failure error={error} />}
     {!approval || !e ? <p role="status">Loading approval details…</p> : <>
@@ -79,7 +80,8 @@ function ApprovalDetails({ client, id, close, changed }: { client: ControlClient
         <label>Policy obligation<select value={obligation} onChange={event => { setObligation(event.target.value); setConfirmed(false); }}>{approval.obligationIds.map(ob => <option key={ob} value={ob}>{ob}</option>)}</select></label>
         <label>Decision<select value={decision} onChange={event => { setDecision(event.target.value as EnterpriseReviewDecision); setConfirmed(false); }}><option value="APPROVE">Approve this exact invocation</option><option value="DENY">Deny</option><option value="REVOKE">Revoke approval</option></select></label>
         <label className="checkbox"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I reviewed the complete resource set, identities, versions and execution target.</label>
-        <button className="primary" disabled={!confirmed || !obligation} onClick={() => { void submit(); }}>{busy ? 'Submitting decision…' : 'Confirm decision'}</button>
+        {jsonReview && <p>Use the authenticated JSON review API for this quorum or step-up requirement.</p>}
+        <button className="primary" disabled={!confirmed || !obligation || decision === 'APPROVE' && jsonReview} onClick={() => { void submit(); }}>{busy ? 'Submitting decision…' : 'Confirm decision'}</button>
         <button className="danger" disabled={!confirmed} onClick={() => { void cancel(); }}>Cancel invocation</button>
       </fieldset>}
       <p className="hint">Cancellation after execution began records an uncertain outcome. An approved request still requires current group grants and a single-use execution permit.</p>

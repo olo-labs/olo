@@ -2658,7 +2658,9 @@
       "sqliteTenantType": "TEXT",
       "primaryKey": [
         "tenant_id",
-        "consent_id"
+        "consent_id",
+        "obligation_id",
+        "reviewer"
       ],
       "foreignKeys": [
         {
@@ -3872,6 +3874,97 @@
         "INSERT",
         "UPDATE",
         "DELETE"
+      ]
+    },
+    {
+      "name": "control_review_challenges",
+      "classification": "tenant-data",
+      "tenantColumn": "tenant_id",
+      "postgresTenantType": "varchar(128)",
+      "sqliteTenantType": "TEXT",
+      "primaryKey": [
+        "tenant_id",
+        "challenge_id"
+      ],
+      "foreignKeys": [
+        {
+          "table": "control_tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referencedColumns": [
+            "tenant_id"
+          ]
+        },
+        {
+          "table": "control_enterprise_invocations",
+          "columns": [
+            "tenant_id",
+            "operation_id"
+          ],
+          "referencedColumns": [
+            "tenant_id",
+            "invocation_id"
+          ]
+        }
+      ],
+      "rowSecurity": "forced",
+      "runtimePrivileges": [
+        "INSERT",
+        "SELECT",
+        "UPDATE"
+      ]
+    },
+    {
+      "name": "control_review_proofs",
+      "classification": "tenant-data",
+      "tenantColumn": "tenant_id",
+      "postgresTenantType": "varchar(128)",
+      "sqliteTenantType": "TEXT",
+      "primaryKey": [
+        "tenant_id",
+        "target_kind",
+        "target_id",
+        "obligation_id",
+        "reviewer"
+      ],
+      "foreignKeys": [
+        {
+          "table": "control_tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referencedColumns": [
+            "tenant_id"
+          ]
+        },
+        {
+          "table": "control_enterprise_invocations",
+          "columns": [
+            "tenant_id",
+            "operation_id"
+          ],
+          "referencedColumns": [
+            "tenant_id",
+            "invocation_id"
+          ]
+        },
+        {
+          "table": "control_review_challenges",
+          "columns": [
+            "tenant_id",
+            "challenge_id"
+          ],
+          "referencedColumns": [
+            "tenant_id",
+            "challenge_id"
+          ]
+        }
+      ],
+      "rowSecurity": "forced",
+      "runtimePrivileges": [
+        "INSERT",
+        "SELECT"
       ]
     }
   ]

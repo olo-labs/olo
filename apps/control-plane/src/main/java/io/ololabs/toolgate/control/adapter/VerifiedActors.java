@@ -54,6 +54,33 @@ public class VerifiedActors {
         human=directory.portalActor(principal.tenant(),principal.id(),identity.userId()).consoleSession(session,jwt.getExpirationTime()*1000,current);return human;
     }
     public long humanEpoch(){human();return sessionEpoch;}
+    /** Values reach approval code only after the ingress verifies JWT signature, issuer, audience and lifetime. */
+    public ReviewAuthentication reviewAuthentication() {
+        var actor=human();if(actor.sessionExpiresAt()==null)throw unauthorized();String sid=stringClaim(jwt.getClaim("sid")),nonce=stringClaim(jwt.getClaim("nonce"));
+        String acr=stringClaim(jwt.getClaim("acr"));Object time=integerClaim(jwt.getClaim("auth_time"));
+        Long authenticatedAt=null;
+        if(time!=null) {
+            if(!(time instanceof Number n)||!Double.isFinite(n.doubleValue())||n.doubleValue()!=n.longValue()
+                    ||n.longValue()<0||n.longValue()>9007199254740L)throw unauthorized();
+            authenticatedAt=((Number)time).longValue()*1000;
+        }
+        var amr=new java.util.ArrayList<String>();Object methods=jwt.getClaim("amr");
+        if(methods!=null) {
+            if(!(methods instanceof java.util.Collection<?> values)||values.size()>16)throw unauthorized();
+            for(var value:(java.util.Collection<?>)methods) {
+                var method=stringClaim(value);if(method==null||method.isBlank()||method.length()>256||amr.contains(method))throw unauthorized();amr.add(method);
+            }
+        }
+        String session=sid==null?null:DirectoryService.digest(jwt.getIssuer()+"\n"+jwt.getSubject()+"\n"+sid);
+        var audiences=jwt.getAudience();if(audiences==null||audiences.isEmpty())throw unauthorized();
+        return new ReviewAuthentication(jwt.getIssuer(),audiences,session,humanEpoch(),actor.sessionExpiresAt(),authenticatedAt,acr,amr,nonce);
+    }
+    private static String stringClaim(Object value) {
+        if(value==null)return null;
+        String result=value instanceof jakarta.json.JsonString string?string.getString():value instanceof String string?string:null;
+        if(result==null||result.isBlank()||result.length()>2048||result.codePoints().anyMatch(Character::isISOControl))throw unauthorized();
+        return result;
+    }
     public DirectoryService.Actor management() {
         var actor=human();directory.requirePortal(actor,actor.userId());return actor;
     }

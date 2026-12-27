@@ -93,6 +93,7 @@ fn v2_fixture_round_trips() {
         EffectConsentMappedRequest,
         EffectConsentMappingKind,
         EffectConsentPreview,
+        EffectConsentReview,
         EffectConsentSlot,
         EffectConsentState,
         EffectConsentView,

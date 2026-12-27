@@ -92,6 +92,7 @@ final class ContractV2RoundTripTest {
         "EffectConsentMappedRequest",
         "EffectConsentMappingKind",
         "EffectConsentPreview",
+        "EffectConsentReview",
         "EffectConsentSlot",
         "EffectConsentState",
         "EffectConsentView",

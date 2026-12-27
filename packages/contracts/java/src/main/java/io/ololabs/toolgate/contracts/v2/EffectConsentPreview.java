@@ -17,6 +17,12 @@ package io.ololabs.toolgate.contracts.v2;
  * @param notBeforeUnixMs canonical notBeforeUnixMs value
  * @param expiresAtUnixMs canonical expiresAtUnixMs value
  * @param slots canonical slots value
+ * @param invocationDigest canonical invocationDigest value
+ * @param toolDigest canonical toolDigest value
+ * @param packageDigest canonical packageDigest value
+ * @param authorizationEpoch canonical authorizationEpoch value
+ * @param directoryRevision canonical directoryRevision value
+ * @param requirements canonical requirements value
  */
 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 public record EffectConsentPreview(
@@ -31,7 +37,13 @@ public record EffectConsentPreview(
     @com.fasterxml.jackson.annotation.JsonProperty(value = "profileDigest", required = true) String profileDigest,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "notBeforeUnixMs", required = true) Long notBeforeUnixMs,
     @com.fasterxml.jackson.annotation.JsonProperty(value = "expiresAtUnixMs", required = true) Long expiresAtUnixMs,
-    @com.fasterxml.jackson.annotation.JsonProperty(value = "slots", required = true) java.util.List<EffectConsentSlot> slots
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "slots", required = true) java.util.List<EffectConsentSlot> slots,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "invocationDigest", required = true) String invocationDigest,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "toolDigest", required = true) String toolDigest,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "packageDigest", required = true) String packageDigest,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "authorizationEpoch", required = true) Long authorizationEpoch,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "directoryRevision", required = true) Long directoryRevision,
+    @com.fasterxml.jackson.annotation.JsonProperty(value = "requirements", required = true) java.util.List<io.ololabs.toolgate.contracts.EnterpriseApprovalRequirement> requirements
 ) {
     /** Reject absent required references and copy collections to retain value semantics.
      *
@@ -47,6 +59,12 @@ public record EffectConsentPreview(
      * @param notBeforeUnixMs canonical notBeforeUnixMs value
      * @param expiresAtUnixMs canonical expiresAtUnixMs value
      * @param slots canonical slots value
+     * @param invocationDigest canonical invocationDigest value
+     * @param toolDigest canonical toolDigest value
+     * @param packageDigest canonical packageDigest value
+     * @param authorizationEpoch canonical authorizationEpoch value
+     * @param directoryRevision canonical directoryRevision value
+     * @param requirements canonical requirements value
      */
     public EffectConsentPreview {
         java.util.Objects.requireNonNull(consentId, "consentId");
@@ -63,5 +81,12 @@ public record EffectConsentPreview(
         java.util.Objects.requireNonNull(expiresAtUnixMs, "expiresAtUnixMs");
         java.util.Objects.requireNonNull(slots, "slots");
         slots = slots == null ? null : java.util.List.copyOf(slots);
+        java.util.Objects.requireNonNull(invocationDigest, "invocationDigest");
+        java.util.Objects.requireNonNull(toolDigest, "toolDigest");
+        java.util.Objects.requireNonNull(packageDigest, "packageDigest");
+        java.util.Objects.requireNonNull(authorizationEpoch, "authorizationEpoch");
+        java.util.Objects.requireNonNull(directoryRevision, "directoryRevision");
+        java.util.Objects.requireNonNull(requirements, "requirements");
+        requirements = requirements == null ? null : java.util.List.copyOf(requirements);
     }
 }

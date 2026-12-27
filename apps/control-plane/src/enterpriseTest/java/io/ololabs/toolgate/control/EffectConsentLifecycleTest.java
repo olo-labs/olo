@@ -12,17 +12,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Authenticated admission, immutable preview, approval, actual effect grant and revocation on real Control SQL. */
 class EffectConsentLifecycleTest {
-    @TempDir Path temp;EffectGrantTest fixture;EnterpriseOperationTest rig;DirectoryService.Actor owner;
+    @TempDir Path temp;EffectGrantTest fixture;EnterpriseOperationTest rig;DirectoryService.Actor owner;javax.sql.DataSource fixtureDatabase;
     @BeforeAll static void key()throws Exception{EnterpriseOperationTest.signingKey();}
     @BeforeEach void setup()throws Exception{
-        fixture=new EffectGrantTest();fixture.temp=temp;fixture.classification="FINANCIAL";fixture.setup();rig=fixture.base.rig;
+        fixture=new EffectGrantTest();fixture.temp=temp;fixture.classification="FINANCIAL";fixture.fixtureDatabase=fixtureDatabase;fixture.setup();rig=fixture.base.rig;
         owner=new DirectoryService.Actor(rig.gateway.tenant(),"d".repeat(64),false,false,"alice");
     }
     EnterpriseInvocation submit(String id){return rig.graph.codec.model(fixture.base.submit(fixture.base.request(id)).body(),EnterpriseInvocation.class);}
     EffectConsentView view(String id){return rig.graph.codec.model(rig.operations.effectConsent(owner,id).body(),EffectConsentView.class);}
     EffectConsentView approve(String id){
         var v=view(id);return rig.graph.codec.model(rig.operations.decideEffectConsent(rig.reviewer,id,
-            rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision())),false).body(),EffectConsentView.class);
+            rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision(),v.preview().requirements().getFirst().obligationId(),null)),false).body(),EffectConsentView.class);
     }
     EnterpriseInvocation invocation(String id){return rig.graph.codec.model(rig.operations.get(owner,id).body(),EnterpriseInvocation.class);}
     EffectGrantIssue request(EnterpriseInvocation i)throws Exception{
@@ -30,6 +30,8 @@ class EffectConsentLifecycleTest {
             new EnterpriseStore.ExecutionLease(i.id(),i.reservedNonce(),"device",i.expiresAtUnixMs()));return null;});
         var original=fixture.issue;var claims=(ObjectNode)EffectGrantTest.JSON.readTree(rig.graph.codec.json(rig.signer.verifyInvocation(original.invocationPermit())));
         claims.put("invocationId",i.id()).put("nonce",i.reservedNonce()).put("deadlineUnixMs",i.expiresAtUnixMs());
+        ((ObjectNode)claims.path("identity")).put("authorizationEpoch",i.authorizationEpoch());
+        var operationApproval=rig.approval(i);if(operationApproval!=null)claims.putArray("approvalIds").add(operationApproval.id());
         var v=view(i.id());claims.set("effectConsent",EffectGrantTest.JSON.valueToTree(new EffectConsentBinding(v.preview().consentId(),v.previewDigest())));
         var request=new EffectGrantIssue(i.id(),i.reservedNonce(),rig.signer.signInvocation(rig.graph.codec.model(claims.toString(),InvocationPermitClaims.class)),
             original.brokerInstanceId(),original.handlerId(),original.arguments(),original.httpRequestDigest(),original.httpRequestManifest(), original.effectKey());
@@ -69,16 +71,16 @@ class EffectConsentLifecycleTest {
     @Test void consentRevocationBetweenGrantAndSendPreventsTheSend()throws Exception{
         var i=submit("revoked-consent");approve(i.id());var running=rig.consume(rig.reserve(invocation(i.id())));
         var grant=grant(running);var v=view(i.id());
-        rig.operations.decideEffectConsent(rig.reviewer,i.id(),rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision())),true);
+        rig.operations.decideEffectConsent(rig.reviewer,i.id(),rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision(),"exact-consent",null)),true);
         assertThrows(Failure.class,()->fixture.send(grant,"handler"));
         assertEquals(EffectConsentState.REVOKED,view(i.id()).state());
     }
     @Test void gatewayAndStaleOrChangedPreviewCannotApproveExactConsent(){
         var i=submit("invalid-consent");var v=view(i.id());
-        var request=rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision()));
+        var request=rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision(),"exact-consent",null));
         assertThrows(Failure.class,()->rig.operations.decideEffectConsent(rig.gateway,i.id(),request,false));
         assertEquals(409,assertThrows(Failure.class,()->rig.operations.decideEffectConsent(rig.reviewer,i.id(),
-            rig.graph.codec.json(new EffectConsentApprovalRequest(EffectLedgerTest.RESULT,v.revision())),false)).status());
+            rig.graph.codec.json(new EffectConsentApprovalRequest(EffectLedgerTest.RESULT,v.revision(),"exact-consent",null)),false)).status());
         approve(i.id());assertEquals(409,assertThrows(Failure.class,()->rig.operations.decideEffectConsent(rig.reviewer,i.id(),request,false)).status());
     }
     @Test void approvalNeverExtendsTheOriginalCredentialWindow(){
@@ -138,7 +140,7 @@ class EffectConsentLifecycleTest {
     @Test void unsignedCallerAuthenticationCannotReplaceIndependentExactReview(){
         var i=submit("independent-consent");var v=view(i.id());
         assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideEffectConsent(owner,i.id(),
-            rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision())),false)).status());
+            rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision(),"exact-consent",null)),false)).status());
         assertEquals(EffectConsentState.PENDING,view(i.id()).state());
         assertEquals(EffectConsentState.APPROVED,approve(i.id()).state());
     }
@@ -153,7 +155,7 @@ class EffectConsentLifecycleTest {
         context.put("mode","DELEGATED").put("agentId","agent").put("workloadBindingId","workload")
             .put("credentialEpoch",1).put("credentialSha256",EnterpriseConformanceTest.PROOF);
         var i=rig.graph.codec.model(rig.operations.submit(rig.gateway,document.toString()).body(),EnterpriseInvocation.class);
-        var v=view(i.id());String request=rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision()));
+        var v=view(i.id());String request=rig.graph.codec.json(new EffectConsentApprovalRequest(v.previewDigest(),v.revision(),"exact-consent",null));
         assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideEffectConsent(rig.reviewer,i.id(),request,false)).status());
         var independent=new DirectoryService.Actor(rig.gateway.tenant(),"e".repeat(64),true,false,"bob");
         assertEquals(200,rig.operations.decideEffectConsent(independent,i.id(),request,false).status());

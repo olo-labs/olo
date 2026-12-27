@@ -334,6 +334,22 @@
       }
     ]
   },
+  "ControlApprovalRequirements": {
+    "quorum": 2,
+    "stepUp": {
+      "id": "review-mfa",
+      "issuer": "https://identity.example",
+      "audience": "toolgate-control",
+      "acrValues": [
+        "urn:example:mfa"
+      ],
+      "amrValues": [
+        "mfa"
+      ],
+      "maxAgeSeconds": 300,
+      "challengeTtlSeconds": 120
+    }
+  },
   "ControlAudit": {
     "sequence": 1,
     "tenantId": "tenant-1",
@@ -732,6 +748,19 @@
     "workloadBindings": [],
     "identityBindings": [],
     "deviceEvidence": []
+  },
+  "ControlStepUpProfile": {
+    "id": "review-mfa",
+    "issuer": "https://identity.example",
+    "audience": "toolgate-control",
+    "acrValues": [
+      "urn:example:mfa"
+    ],
+    "amrValues": [
+      "mfa"
+    ],
+    "maxAgeSeconds": 300,
+    "challengeTtlSeconds": 120
   },
   "ControlTeam": {
     "id": "example",
@@ -1153,7 +1182,32 @@
     "reviews": [],
     "state": "PENDING",
     "revision": 1,
-    "expiresAtUnixMs": 0
+    "expiresAtUnixMs": 0,
+    "requirements": []
+  },
+  "EnterpriseApprovalChallenge": {
+    "id": "challenge-example",
+    "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "profile": {
+      "id": "review-mfa",
+      "issuer": "https://identity.example",
+      "audience": "toolgate-control",
+      "acrValues": [
+        "urn:example:mfa"
+      ],
+      "amrValues": [
+        "mfa"
+      ],
+      "maxAgeSeconds": 300,
+      "challengeTtlSeconds": 120
+    },
+    "targetDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "issuedAtUnixMs": 0,
+    "expiresAtUnixMs": 120000
+  },
+  "EnterpriseApprovalChallengeRequest": {
+    "expectedRevision": 1,
+    "obligationId": "policy-example"
   },
   "EnterpriseApprovalDecisionRequest": {
     "expectedRevision": 1,
@@ -1163,6 +1217,12 @@
   "EnterpriseApprovalPage": {
     "items": []
   },
+  "EnterpriseApprovalRequirement": {
+    "obligationId": "policy-example",
+    "source": "POLICY",
+    "quorum": 1
+  },
+  "EnterpriseApprovalRequirementSource": "POLICY",
   "EnterpriseApprovalReview": {
     "obligationId": "example",
     "reviewerUserId": "example",

@@ -8,6 +8,8 @@ ROOT=Path(__file__).resolve().parents[2]
 START='-- BEGIN TENANT CAPACITY\n'
 END='-- END TENANT CAPACITY\n'
 TRACKED={
+ 'control_review_challenges':(['operation_id','target_kind','target_id','target_digest','obligation_id','profile_digest','reviewer','principal_digest','issuer','audience','session_digest','nonce_digest'],None),
+ 'control_review_proofs':(['target_kind','target_id','operation_id','target_digest','obligation_id','reviewer','profile_digest','challenge_id'],None),
  'control_parameter_facts':(['operation_id','policy_id','arguments_digest','rules_digest'],None),
  'control_application_events':(['source_type','source_id','event_key','event_id','document'],None),
  'control_application_subscriptions':(['request_digest','user_id','principal_id','identity_digest','source_type','source_id','source_key','event_kinds','endpoint','secret'],None),

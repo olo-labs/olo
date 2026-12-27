@@ -22,14 +22,14 @@ class EnterpriseOperationTest {
     static java.security.interfaces.RSAPrivateCrtKey key;
     EnterpriseConformanceTest graph;PostgresStore store;EnterpriseOperations operations;EffectSigner signer;Clock clock;
     DirectoryService.Actor gateway,reviewer;
-    javax.sql.DataSource keyPolicySource;
+    javax.sql.DataSource keyPolicySource,fixtureDatabase;
     @BeforeAll static void signingKey()throws Exception{var generator=java.security.KeyPairGenerator.getInstance("RSA");generator.initialize(2048);key=(java.security.interfaces.RSAPrivateCrtKey)generator.generateKeyPair().getPrivate();}
     @BeforeEach void setup(){
         graph=new EnterpriseConformanceTest();graph.graph();clock=Clock.fixed(Instant.ofEpochMilli(EnterpriseConformanceTest.NOW),ZoneOffset.UTC);
         var rules=List.of(new EnterpriseManagementRule(List.of("operation.approve","operation.read","operation.cancel"),EnterpriseGroupType.TOOL_GROUP,new GroupSelection(List.of("tools-a"),false),List.of(),graph.conditions(),null),new EnterpriseManagementRule(List.of("operation.approve","operation.read","operation.cancel"),EnterpriseGroupType.DEVICE_GROUP,new GroupSelection(List.of("devices-a"),false),List.of(),graph.conditions(),null));
         graph.add(Kind.ROLE,new ControlRole("reviewer-role","Reviewer",true,1L,UserRole.ADMINISTRATOR,EnterpriseRoleType.MANAGEMENT,rules));
         graph.add(Kind.TEAM,new ControlTeam("team-b","Reviewers",true,1L,List.of("alice","admin"),List.of("reviewer-role"),null));
-        keyPolicySource=SqliteState.open(temp.resolve("operations.sqlite"));store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(keyPolicySource),graph.codec);store.transaction(EnterpriseConformanceTest.TENANT,true,tx->{tx.save(tx.load(),graph.directory());return null;});EnterpriseConformanceTest.online(store,graph.codec,"device");
+        keyPolicySource=fixtureDatabase==null?SqliteState.open(temp.resolve("operations.sqlite")):fixtureDatabase;store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(keyPolicySource),graph.codec);store.transaction(EnterpriseConformanceTest.TENANT,true,tx->{tx.save(tx.load(),graph.directory());return null;});EnterpriseConformanceTest.online(store,graph.codec,"device");
         signer=new RsaEffectSigner(key,"permit-key",graph.codec);operations=new EnterpriseOperations(store,graph.codec,signer,clock,"control","toolgate-client",60000,100);
         gateway=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"a".repeat(64),false);reviewer=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"c".repeat(64),true,false,"admin");
     }
@@ -50,7 +50,7 @@ class EnterpriseOperationTest {
         return accepted.invocation();
     }
     EnterpriseApproval approval(EnterpriseInvocation i){return store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().approval("operation-"+DirectoryService.digest(i.id()).substring(0,40)));}
-    EnterpriseApproval approve(EnterpriseApproval a,String obligation){return graph.codec.model(operations.decide(reviewer,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),obligation,EnterpriseReviewDecision.APPROVE)),"review-"+obligation).body(),EnterpriseApproval.class);}
+    EnterpriseApproval approve(EnterpriseApproval a,String obligation){return graph.codec.model(operations.decide(reviewer,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),obligation,EnterpriseReviewDecision.APPROVE,null)),"review-"+obligation).body(),EnterpriseApproval.class);}
 
     private HumanRuntime completedHumanHostCall() {
         var original=request("human-host", "data/report.txt");
@@ -258,9 +258,9 @@ class EnterpriseOperationTest {
         assertEquals(403,assertThrows(Failure.class,()->runtime.result(alice,1L,"human-host")).status());
     }
     @Test void superAdministratorCanApproveOwnOperationOutsideApproverTeams(){
-        graph.add(Kind.ROLE,new ControlRole("super-role","Super Admin",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()));graph.add(Kind.TEAM,new ControlTeam("super-team","Owners",true,1L,List.of("alice"),List.of("super-role"),null));graph.add(Kind.TEAM,new ControlTeam("team-b","Reviewers",true,2L,List.of("admin"),List.of("reviewer-role"),null));graph.policy("ask",Decision.ASK);saveGraph();var i=submit("super-request");var a=approval(i);var owner=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,false,"alice");var reply=graph.codec.model(operations.decide(owner,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE)),"super-self").body(),EnterpriseApproval.class);assertEquals(EnterpriseApprovalState.APPROVED,reply.state());assertEquals("alice",reply.reviews().getFirst().reviewerUserId());assertEquals(EnterpriseInvocationState.EXECUTING,consume(reserve(store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id())))).state());
+        graph.add(Kind.ROLE,new ControlRole("super-role","Super Admin",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()));graph.add(Kind.TEAM,new ControlTeam("super-team","Owners",true,1L,List.of("alice"),List.of("super-role"),null));graph.add(Kind.TEAM,new ControlTeam("team-b","Reviewers",true,2L,List.of("admin"),List.of("reviewer-role"),null));graph.policy("ask",Decision.ASK);saveGraph();var i=submit("super-request");var a=approval(i);var owner=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,false,"alice");var reply=graph.codec.model(operations.decide(owner,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,null)),"super-self").body(),EnterpriseApproval.class);assertEquals(EnterpriseApprovalState.APPROVED,reply.state());assertEquals("alice",reply.reviews().getFirst().reviewerUserId());assertEquals(EnterpriseInvocationState.EXECUTING,consume(reserve(store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id())))).state());
     }
-    @Test void claimedSuperFlagCannotOverrideOperationReviewIndependence(){graph.policy("ask",Decision.ASK);saveGraph();var a=approval(submit("claimed-super"));var owner=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,true,"alice");assertEquals(403,assertThrows(Failure.class,()->operations.decide(owner,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE)),"claimed")).status());}
+    @Test void claimedSuperFlagCannotOverrideOperationReviewIndependence(){graph.policy("ask",Decision.ASK);saveGraph();var a=approval(submit("claimed-super"));var owner=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,true,"alice");assertEquals(403,assertThrows(Failure.class,()->operations.decide(owner,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,null)),"claimed")).status());}
 
     EnterpriseInvocationRequest delegated(String id,CredentialKind kind,String issuer){var r=request(id,"data/report.txt");
         var c=new RequestContext(id,EnterpriseConformanceTest.TENANT.value(),RequestMode.DELEGATED,kind,issuer,"alice","agent","workload",List.of(),1L,1L,null,null,"binding-a",EnterpriseConformanceTest.PROOF);
@@ -339,19 +339,19 @@ class EnterpriseOperationTest {
     @Test void tamperedSignatureNeverConsumes(){var r=reserve(submit("request"));String jws=r.permit().jws();var altered=new EnterpriseReservation(r.invocation(),new EnterpriseSignedPermit(jws.substring(0,jws.length()-8)+"aaaaaaaa"));assertThrows(Failure.class,()->consume(altered));assertEquals(EnterpriseInvocationState.EXECUTING,consume(r).state());}
     @Test void directoryRevocationBetweenReservationAndEffectDenies(){var r=reserve(submit("request"));graph.remove(Kind.GRANT,"human");saveGraph();assertThrows(Failure.class,()->consume(r));}
     @Test void everyAskObligationNeedsIndependentReview(){graph.policy("ask-a",Decision.ASK);graph.policy("ask-b",Decision.ASK);saveGraph();var i=submit("request");assertEquals(EnterpriseInvocationState.PENDING_APPROVAL,i.state());assertThrows(Failure.class,()->reserve(i));var a=approve(approval(i),"ask-a");assertEquals(EnterpriseApprovalState.PENDING,a.state());a=approve(a,"ask-b");assertEquals(EnterpriseApprovalState.APPROVED,a.state());var queued=store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id()));assertEquals(EnterpriseInvocationState.EXECUTING,consume(reserve(queued)).state());}
-    @Test void requesterCannotReviewOwnOperationEvenWithManagementRole(){graph.policy("ask",Decision.ASK);saveGraph();var i=submit("request");var a=approval(i);var self=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,false,"alice");assertThrows(Failure.class,()->operations.decide(self,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE)),"self"));}
+    @Test void requesterCannotReviewOwnOperationEvenWithManagementRole(){graph.policy("ask",Decision.ASK);saveGraph();var i=submit("request");var a=approval(i);var self=new DirectoryService.Actor(EnterpriseConformanceTest.TENANT,"d".repeat(64),true,false,"alice");assertThrows(Failure.class,()->operations.decide(self,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,null)),"self"));}
     @Test void approvedOperationNeverManufacturesMissingGrant(){graph.policy("ask",Decision.ASK);saveGraph();var i=submit("request");approve(approval(i),"ask");graph.remove(Kind.GRANT,"human");saveGraph();var queued=store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id()));assertThrows(Failure.class,()->reserve(queued));}
-    @Test void approvalRevocationAfterReservationStopsConsumption(){graph.policy("ask",Decision.ASK);saveGraph();var i=submit("request");var a=approve(approval(i),"ask");var queued=store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id()));var r=reserve(queued);operations.decide(reviewer,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.REVOKE)),"revoke");assertThrows(Failure.class,()->consume(r));}
+    @Test void approvalRevocationAfterReservationStopsConsumption(){graph.policy("ask",Decision.ASK);saveGraph();var i=submit("request");var a=approve(approval(i),"ask");var queued=store.transaction(EnterpriseConformanceTest.TENANT,false,tx->tx.enterprise().invocation(i.id()));var r=reserve(queued);operations.decide(reviewer,a.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.REVOKE,null)),"revoke");assertThrows(Failure.class,()->consume(r));}
     @Test void deniedApprovalEndsTheOriginalInvocationAndReplayDoesNotWaitAgain(){
         graph.policy("ask",Decision.ASK);saveGraph();var invocation=submit("denied-original");var pending=approval(invocation);
-        operations.decide(reviewer,pending.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(pending.revision(),"ask",EnterpriseReviewDecision.DENY)),"deny-original");
+        operations.decide(reviewer,pending.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(pending.revision(),"ask",EnterpriseReviewDecision.DENY,null)),"deny-original");
         var denied=submit("denied-original");
         assertEquals(invocation.id(),denied.id());assertEquals(EnterpriseInvocationState.FAILED,denied.state());
         assertEquals(EnterpriseApprovalState.DENIED,approval(denied).state());assertThrows(Failure.class,()->reserve(denied));
     }
     @Test void revokedQueuedApprovalCancelsBeforeDispatchAndCannotBeResumed(){
         graph.policy("ask",Decision.ASK);saveGraph();var invocation=submit("revoked-original");var approved=approve(approval(invocation),"ask");
-        operations.decide(reviewer,approved.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(approved.revision(),"ask",EnterpriseReviewDecision.REVOKE)),"revoke-original");
+        operations.decide(reviewer,approved.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(approved.revision(),"ask",EnterpriseReviewDecision.REVOKE,null)),"revoke-original");
         var cancelled=submit("revoked-original");
         assertEquals(invocation.id(),cancelled.id());assertEquals(EnterpriseInvocationState.CANCELLED,cancelled.state());
         assertThrows(Failure.class,()->reserve(cancelled));
@@ -362,7 +362,7 @@ class EnterpriseOperationTest {
         graph.add(Kind.TOOL,new ControlTool(old.id(),old.name(),old.enabled(),old.revision()+1,definition,old.extractorId(),old.version(),old.packageDigest()));
         graph.policy("ask",Decision.ASK);saveGraph();var invocation=submit("executing-original");var approved=approve(approval(invocation),"ask");
         var executing=consume(reserve(submit("executing-original")));assertEquals(EnterpriseInvocationState.EXECUTING,executing.state());
-        operations.decide(reviewer,approved.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(approved.revision(),"ask",EnterpriseReviewDecision.REVOKE)),"revoke-executing");
+        operations.decide(reviewer,approved.id(),graph.codec.json(new EnterpriseApprovalDecisionRequest(approved.revision(),"ask",EnterpriseReviewDecision.REVOKE,null)),"revoke-executing");
         var unknown=submit("executing-original");
         assertEquals(invocation.id(),unknown.id());assertEquals(EnterpriseInvocationState.OUTCOME_UNKNOWN,unknown.state());
         assertThrows(Failure.class,()->reserve(unknown));

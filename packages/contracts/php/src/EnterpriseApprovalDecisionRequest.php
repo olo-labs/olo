@@ -10,18 +10,20 @@ final readonly class EnterpriseApprovalDecisionRequest implements \JsonSerializa
     public function __construct(
         public int $expectedRevision,
         public string $obligationId,
-        public EnterpriseReviewDecision $decision
+        public EnterpriseReviewDecision $decision,
+        public ?string $challengeId = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['expectedRevision', 'obligationId', 'decision']) || array_diff(['expectedRevision', 'obligationId', 'decision'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['expectedRevision', 'obligationId', 'decision', 'challengeId']) || array_diff(['expectedRevision', 'obligationId', 'decision'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
             $data['expectedRevision'],
             $data['obligationId'],
-            EnterpriseReviewDecision::from($data['decision'])
+            EnterpriseReviewDecision::from($data['decision']),
+            array_key_exists('challengeId', $data) ? $data['challengeId'] : null
         );
     }
 

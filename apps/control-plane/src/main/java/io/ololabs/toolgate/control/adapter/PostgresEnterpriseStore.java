@@ -9,6 +9,42 @@ import java.util.*;
 
 /** SQL compare-and-swap and tenant serialization protect replica/restart execution boundaries. */
 final class PostgresEnterpriseStore implements EnterpriseStore {
+    public ReviewChallenge reviewChallenge(String id){
+        try(var s=query("SELECT challenge_id,operation_id,target_kind,target_id,target_digest,target_revision,obligation_id,profile_digest,reviewer,principal_digest,issuer,audience,session_digest,session_epoch,authorization_epoch,issued_at,expires_at,nonce_digest,consumed_at FROM control_review_challenges WHERE tenant_id=? AND challenge_id=?",id);var r=s.executeQuery()){
+            return r.next()?new ReviewChallenge(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getLong(6),
+                r.getString(7),r.getString(8),r.getString(9),r.getString(10),r.getString(11),r.getString(12),r.getString(13),
+                r.getLong(14),r.getLong(15),r.getLong(16),r.getLong(17),r.getString(18),r.getObject(19)==null?null:r.getLong(19)):null;
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public long pendingReviewChallenges(String operation,String reviewer,long now){
+        try(var s=query("SELECT count(*) FROM control_review_challenges WHERE tenant_id=? AND operation_id=? AND reviewer=? AND consumed_at IS NULL AND expires_at>?",operation,reviewer,now);var r=s.executeQuery()){
+            if(!r.next())throw Failure.unavailable();return r.getLong(1);
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public void saveReviewChallenge(ReviewChallenge c){
+        try(var s=query("INSERT INTO control_review_challenges(tenant_id,challenge_id,operation_id,target_kind,target_id,target_digest,target_revision,obligation_id,profile_digest,reviewer,principal_digest,issuer,audience,session_digest,session_epoch,authorization_epoch,issued_at,expires_at,nonce_digest,consumed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                c.id(),c.operationId(),c.kind(),c.targetId(),c.targetDigest(),c.targetRevision(),c.obligationId(),c.profileDigest(),c.reviewer(),
+                c.principalDigest(),c.issuer(),c.audience(),c.sessionDigest(),c.sessionEpoch(),c.authorizationEpoch(),c.issuedAt(),c.expiresAt(),c.nonceDigest(),c.consumedAt())){
+            if(s.executeUpdate()!=1)throw Failure.conflict();
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public void consumeReviewChallenge(String id,long now){
+        try(var s=connection.prepareStatement("UPDATE control_review_challenges SET consumed_at=? WHERE tenant_id=? AND challenge_id=? AND consumed_at IS NULL AND issued_at<=? AND expires_at>?")){
+            s.setLong(1,now);s.setString(2,tenant);s.setString(3,id);s.setLong(4,now);s.setLong(5,now);
+            if(s.executeUpdate()!=1)throw Failure.conflict();
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public ReviewProof reviewProof(String kind,String target,String obligation,String reviewer){
+        try(var s=query("SELECT operation_id,target_digest,profile_digest,challenge_id,recorded_at,expires_at FROM control_review_proofs WHERE tenant_id=? AND target_kind=? AND target_id=? AND obligation_id=? AND reviewer=?",kind,target,obligation,reviewer);var r=s.executeQuery()){
+            return r.next()?new ReviewProof(kind,target,r.getString(1),r.getString(2),obligation,reviewer,r.getString(3),r.getString(4),r.getLong(5),r.getLong(6)):null;
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
+    public void saveReviewProof(ReviewProof p){
+        try(var s=query("INSERT INTO control_review_proofs(tenant_id,target_kind,target_id,operation_id,target_digest,obligation_id,reviewer,profile_digest,challenge_id,recorded_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                p.kind(),p.targetId(),p.operationId(),p.targetDigest(),p.obligationId(),p.reviewer(),p.profileDigest(),p.challengeId(),p.recordedAt(),p.expiresAt())){
+            if(s.executeUpdate()!=1)throw Failure.conflict();
+        }catch(SQLException failure){throw Failure.unavailable();}
+    }
     public List<ParameterFact> parameterFacts(String operation){
         try(var s=query("SELECT policy_id,arguments_digest,rules_digest,matched,recorded_at FROM control_parameter_facts WHERE tenant_id=? AND operation_id=? ORDER BY policy_id LIMIT 513",operation);var rows=s.executeQuery()){
             var result=new ArrayList<ParameterFact>();

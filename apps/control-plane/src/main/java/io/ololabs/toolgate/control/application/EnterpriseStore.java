@@ -7,6 +7,17 @@ import java.util.List;
 
 /** All methods run inside the tenant transaction which also commits audit and directory state. */
 public interface EnterpriseStore {
+    record ReviewChallenge(String id,String operationId,String kind,String targetId,String targetDigest,long targetRevision,
+        String obligationId,String profileDigest,String reviewer,String principalDigest,String issuer,String audience,
+        String sessionDigest,long sessionEpoch,long authorizationEpoch,long issuedAt,long expiresAt,String nonceDigest,Long consumedAt) {}
+    record ReviewProof(String kind,String targetId,String operationId,String targetDigest,String obligationId,
+        String reviewer,String profileDigest,String challengeId,long recordedAt,long expiresAt) {}
+    default ReviewChallenge reviewChallenge(String id){throw Failure.unavailable();}
+    default long pendingReviewChallenges(String operation,String reviewer,long now){throw Failure.unavailable();}
+    default void saveReviewChallenge(ReviewChallenge challenge){throw Failure.unavailable();}
+    default void consumeReviewChallenge(String id,long now){throw Failure.unavailable();}
+    default ReviewProof reviewProof(String kind,String target,String obligation,String reviewer){throw Failure.unavailable();}
+    default void saveReviewProof(ReviewProof proof){throw Failure.unavailable();}
     /** Control-derived predicate evidence, not permission. Never deserialize it from a caller/package/event. */
     record ParameterFact(String operationId,String policyId,String argumentsDigest,String rulesDigest,boolean matched,long recordedAt) {}
     default List<ParameterFact> parameterFacts(String operation){throw Failure.unavailable();}

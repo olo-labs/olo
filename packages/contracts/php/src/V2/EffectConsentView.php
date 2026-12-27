@@ -12,13 +12,12 @@ final readonly class EffectConsentView implements \JsonSerializable {
         public string $previewDigest,
         public EffectConsentState $state,
         public int $revision,
-        public ?string $reviewedBy = null,
-        public ?int $approvedAtUnixMs = null
+        public array $reviews
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['preview', 'previewDigest', 'state', 'revision', 'reviewedBy', 'approvedAtUnixMs']) || array_diff(['preview', 'previewDigest', 'state', 'revision'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['preview', 'previewDigest', 'state', 'revision', 'reviews']) || array_diff(['preview', 'previewDigest', 'state', 'revision', 'reviews'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
@@ -26,8 +25,7 @@ final readonly class EffectConsentView implements \JsonSerializable {
             $data['previewDigest'],
             EffectConsentState::from($data['state']),
             $data['revision'],
-            array_key_exists('reviewedBy', $data) ? $data['reviewedBy'] : null,
-            array_key_exists('approvedAtUnixMs', $data) ? $data['approvedAtUnixMs'] : null
+            array_map(static fn ($item) => EffectConsentReview::fromArray($item), $data['reviews'])
         );
     }
 

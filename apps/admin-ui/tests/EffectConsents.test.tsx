@@ -7,10 +7,12 @@ import {ControlClient} from '../src/api';
 afterEach(cleanup);
 const digest = 'sha256:'+'a'.repeat(64);
 function preview(): EffectConsentView {
-  return {previewDigest: digest, revision: 1, state: 'PENDING', preview: {
+  return {previewDigest: digest, revision: 1, state: 'PENDING', reviews: [], preview: {
     consentId: 'consent', tenantId: 'tenant', operationId: 'operation', runId: 'operation',
     toolId: 'example.payments/pay', action: 'pay', argumentsDigest: digest, profileDigest: digest,
     resources: [], notBeforeUnixMs: Date.now()-1000, expiresAtUnixMs: Date.now()+60000,
+    invocationDigest: digest, toolDigest: digest, packageDigest: digest, authorizationEpoch: 1, directoryRevision: 1,
+    requirements: [{obligationId: 'exact-consent', source: 'MANDATORY', quorum: 1}],
     slots: [{slotIndex: 0, permittedCount: 1, request: {kind: 'MAPPED_HTTP', routeId: 'pay',
       classification: 'FINANCIAL', scheme: 'https', host: 'pay.example.test', port: 443,
       method: 'POST', path: '/pay', query: '', headers: {}, contentType: 'application/json',
@@ -41,7 +43,7 @@ it('shows actual mapped values as text and approves only the confirmed exact dig
   await screen.findByText('APPROVED');
   const posted = fetcher.mock.calls.find(([, options]) => options?.method === 'POST');
   expect(String(posted?.[0])).toContain('/operation/effect-consent/approve');
-  expect(JSON.parse(String(posted?.[1]?.body))).toEqual({previewDigest: digest, expectedRevision: 1});
+  expect(JSON.parse(String(posted?.[1]?.body))).toEqual({previewDigest: digest, expectedRevision: 1, obligationId: 'exact-consent'});
 });
 it('keeps expired consent closed', async () => {
   const original = preview(); const view = {...original, preview: {...original.preview, expiresAtUnixMs: Date.now()-1}};

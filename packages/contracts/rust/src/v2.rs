@@ -748,6 +748,9 @@ pub enum EffectClassification {
 pub struct EffectConsentApprovalRequest {
     pub preview_digest: String,
     pub expected_revision: u64,
+    pub obligation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge_id: Option<String>,
 }
 /// Signed admission reference to exact approved consent; never substitutes for current Control authority at the effect boundary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -799,6 +802,22 @@ pub struct EffectConsentPreview {
     pub not_before_unix_ms: u64,
     pub expires_at_unix_ms: u64,
     pub slots: Vec<EffectConsentSlot>,
+    pub invocation_digest: String,
+    pub tool_digest: String,
+    pub package_digest: String,
+    pub authorization_epoch: u64,
+    pub directory_revision: u64,
+    pub requirements: Vec<crate::EnterpriseApprovalRequirement>,
+}
+/// One distinct reviewer approval of the exact immutable consent digest. Authentication expiry, when present, is enforced online.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EffectConsentReview {
+    pub obligation_id: String,
+    pub reviewer_user_id: String,
+    pub approved_at_unix_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authentication_expires_at_unix_ms: Option<u64>,
 }
 /// Explicit bounded route allowance. Each distinct effect identity reserves one use atomically with its authorization; another generation of the same identity reuses that use.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -817,6 +836,10 @@ pub enum EffectConsentState {
     Approved,
     #[serde(rename = "REVOKED")]
     Revoked,
+    #[serde(rename = "INVALIDATED")]
+    Invalidated,
+    #[serde(rename = "EXPIRED")]
+    Expired,
 }
 /// Scoped exact-effect review presentation, with a revision that changes on approval or revocation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -826,10 +849,7 @@ pub struct EffectConsentView {
     pub preview_digest: String,
     pub state: EffectConsentState,
     pub revision: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reviewed_by: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub approved_at_unix_ms: Option<u64>,
+    pub reviews: Vec<EffectConsentReview>,
 }
 /// Issued authority and conservative monotonic send budget, measured from before the issuance request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

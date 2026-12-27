@@ -13,7 +13,7 @@ class EffectConsentPreviewTest {
     final ContractCodec codec=new ContractCodec();
     EffectConsentPreviews.Scope scope(EffectIntentValidationTest.Fixture f,long deadline,Long credential){
         return new EffectConsentPreviews.Scope("tenant","operation","run","example.payments/pay","pay",
-            Canonical.arguments(f.args()),List.of(),deadline,credential);
+            Canonical.arguments(f.args()),List.of(),deadline,credential,EffectLedgerTest.RESULT,EffectLedgerTest.RESULT,EffectLedgerTest.RESULT,1L,1L,java.util.List.of(new io.ololabs.toolgate.contracts.EnterpriseApprovalRequirement("exact-consent",io.ololabs.toolgate.contracts.EnterpriseApprovalRequirementSource.MANDATORY,1L,null)));
     }
     EffectConsentPreviews.Snapshot create(EffectIntentValidationTest.Fixture f,EffectConsentPreviews.Scope scope,Map<String,Long> counts,long now)throws Exception{
         return EffectConsentPreviews.generic(codec,scope,EffectIntentValidationTest.JSON.treeToValue(f.profile(),ServiceProfile.class),f.args(),counts,now);

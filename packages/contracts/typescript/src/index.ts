@@ -275,6 +275,11 @@ export interface ControlAgentPage {
   readonly items: ReadonlyArray<ControlAgent>;
   readonly nextCursor?: string;
 }
+/** Positive bounded distinct-reviewer quorum. Optional step-up applies to each approval vote, including privileged reviewers. */
+export interface ControlApprovalRequirements {
+  readonly quorum: number;
+  readonly stepUp?: ControlStepUpProfile;
+}
 /** Append-only mutation metadata; payloads and credentials are excluded. */
 export interface ControlAudit {
   readonly sequence: number;
@@ -485,6 +490,7 @@ export interface ControlPolicy {
   readonly agentGroups: GroupSelection;
   readonly approverTeams: GroupSelection;
   readonly parameterRules?: ControlParameterRules;
+  readonly approvalRequirements?: ControlApprovalRequirements;
 }
 /** Cursor page; nextCursor is absent after the last item. */
 export interface ControlPolicyPage {
@@ -562,6 +568,16 @@ export interface ControlSnapshot {
   readonly requiredIdentities?: ReadonlyArray<ControlRequiredIdentity>;
   readonly visitorPool?: ControlVisitorPool;
   readonly reservedRecords?: number;
+}
+/** Pinned trusted IdP requirements. Signed sid, nonce, auth_time, acr and amr evidence is required; JSON flags cannot establish authentication. */
+export interface ControlStepUpProfile {
+  readonly id: string;
+  readonly issuer: string;
+  readonly audience: string;
+  readonly acrValues: ReadonlyArray<string>;
+  readonly amrValues: ReadonlyArray<string>;
+  readonly maxAgeSeconds: number;
+  readonly challengeTtlSeconds: number;
 }
 /** Tenant-scoped teams configuration record. Not a runtime credential or policy grant. */
 export interface ControlTeam {
@@ -926,24 +942,49 @@ export interface EnterpriseApproval {
   readonly state: EnterpriseApprovalState;
   readonly revision: number;
   readonly expiresAtUnixMs: number;
+  readonly requirements: ReadonlyArray<EnterpriseApprovalRequirement>;
+}
+/** Single-use IdP nonce bound privately to tenant, reviewer, signed IdP session, target digest, obligation, profile and current authority. It grants no access. */
+export interface EnterpriseApprovalChallenge {
+  readonly id: string;
+  readonly nonce: string;
+  readonly profile: ControlStepUpProfile;
+  readonly targetDigest: string;
+  readonly issuedAtUnixMs: number;
+  readonly expiresAtUnixMs: number;
+}
+/** Request a bounded challenge for an existing eligible review. Control resolves all target and policy bindings. */
+export interface EnterpriseApprovalChallengeRequest {
+  readonly expectedRevision: number;
+  readonly obligationId: string;
 }
 /** Independent decision for one exact operation obligation and approval revision. */
 export interface EnterpriseApprovalDecisionRequest {
   readonly expectedRevision: number;
   readonly obligationId: string;
   readonly decision: EnterpriseReviewDecision;
+  readonly challengeId?: string;
 }
 /** Current scoped operation approval queue. */
 export interface EnterpriseApprovalPage {
   readonly items: ReadonlyArray<EnterpriseApproval>;
   readonly nextCursor?: string;
 }
+/** Immutable approval requirement selected by Control. A mandatory exact-consent requirement is separate from an operation ASK. */
+export interface EnterpriseApprovalRequirement {
+  readonly obligationId: string;
+  readonly source: EnterpriseApprovalRequirementSource;
+  readonly quorum: number;
+  readonly stepUp?: ControlStepUpProfile;
+}
+export type EnterpriseApprovalRequirementSource = "POLICY" | "MANDATORY";
 /** Audited independent review of one bound obligation. */
 export interface EnterpriseApprovalReview {
   readonly obligationId: string;
   readonly reviewerUserId: string;
   readonly decision: EnterpriseReviewDecision;
   readonly decidedAtUnixMs: number;
+  readonly authenticationExpiresAtUnixMs?: number;
 }
 export type EnterpriseApprovalState = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED" | "EXPIRED" | "REVOKED";
 export type EnterpriseApprovalType = "OPERATION" | "CONFIGURATION";

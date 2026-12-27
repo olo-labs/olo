@@ -17,6 +17,12 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM control_effect_consents c JOIN control_tenant_authority t ON t.tenant_id=c.tenant_id
  WHERE c.tenant_id=NEW.tenant_id AND c.consent_id=NEW.consent_id AND t.authorization_epoch=NEW.authorization_epoch
  AND c.not_before<=NEW.approved_at AND c.expires_at>NEW.approved_at
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(c.document::jsonb->'requirements') r WHERE r.value->>'obligationId'=NEW.obligation_id
+ AND (SELECT count(*) FROM control_effect_consent_approvals a WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id AND a.obligation_id=NEW.obligation_id)<(r.value->>'quorum')::bigint
+ AND (r.value->'stepUp' IS NULL OR EXISTS(SELECT 1 FROM control_review_proofs p JOIN control_review_challenges h ON h.tenant_id=p.tenant_id AND h.challenge_id=p.challenge_id
+ WHERE p.tenant_id=c.tenant_id AND p.target_kind='CONSENT' AND p.target_id=c.consent_id AND p.operation_id=c.operation_id
+ AND p.target_digest=c.preview_digest AND p.obligation_id=NEW.obligation_id AND p.reviewer=NEW.reviewer
+ AND p.recorded_at=NEW.approved_at AND p.expires_at>NEW.approved_at AND h.consumed_at=p.recorded_at AND h.profile_digest=p.profile_digest)))
  AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations r WHERE r.tenant_id=c.tenant_id AND r.consent_id=c.consent_id)) THEN RAISE EXCEPTION 'effect consent scope or allowance refused'; END IF; RETURN NEW; END $$;
 
 CREATE FUNCTION public.consent_approvals_capacity() RETURNS trigger
@@ -55,6 +61,14 @@ BEGIN
  AND e.effect_id=NEW.effect_id AND e.request_digest=NEW.request_digest
  AND c.not_before<=NEW.reserved_at AND c.expires_at>NEW.reserved_at AND a.approved_at<=NEW.reserved_at
  AND g.state='AUTHORIZED' AND g.expires_at>NEW.reserved_at
+ AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(c.document::jsonb->'requirements') r WHERE
+ (SELECT count(DISTINCT a.reviewer) FROM control_effect_consent_approvals a
+ WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id AND a.obligation_id=r.value->>'obligationId'
+ AND a.authorization_epoch=(SELECT i.authorization_epoch FROM control_enterprise_invocations i WHERE i.tenant_id=c.tenant_id AND i.invocation_id=c.operation_id) AND a.approved_at<=NEW.reserved_at
+ AND (r.value->'stepUp' IS NULL OR EXISTS(SELECT 1 FROM control_review_proofs p JOIN control_review_challenges h ON h.tenant_id=p.tenant_id AND h.challenge_id=p.challenge_id
+ WHERE p.tenant_id=a.tenant_id AND p.target_kind='CONSENT' AND p.target_id=a.consent_id AND p.operation_id=c.operation_id
+ AND p.obligation_id=a.obligation_id AND p.reviewer=a.reviewer AND p.target_digest=c.preview_digest
+ AND p.recorded_at=a.approved_at AND p.expires_at>NEW.reserved_at AND h.consumed_at=p.recorded_at AND h.profile_digest=p.profile_digest)))<(r.value->>'quorum')::bigint)
  AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations r WHERE r.tenant_id=c.tenant_id AND r.consent_id=c.consent_id)
  AND (SELECT count(*) FROM control_effect_consent_uses u WHERE u.tenant_id=s.tenant_id AND u.consent_id=s.consent_id AND u.slot_index=s.slot_index)<s.permitted_count) THEN RAISE EXCEPTION 'effect consent scope or allowance refused'; END IF; RETURN NEW; END $$;
 
@@ -1231,6 +1245,7 @@ ALTER TABLE ONLY public.control_credential_history FORCE ROW LEVEL SECURITY;
 CREATE TABLE public.control_effect_consent_approvals (
     tenant_id character varying(128) NOT NULL,
     consent_id character varying(128) NOT NULL,
+    obligation_id character varying(128) NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),
     reviewer character varying(128) NOT NULL,
     authorization_epoch bigint NOT NULL,
     approved_at bigint NOT NULL,
@@ -2347,7 +2362,7 @@ ALTER TABLE ONLY public.control_credential_history
     ADD CONSTRAINT control_credential_history_pkey PRIMARY KEY (tenant_id, credential_sha256);
 
 ALTER TABLE ONLY public.control_effect_consent_approvals
-    ADD CONSTRAINT control_effect_consent_approvals_pkey PRIMARY KEY (tenant_id, consent_id);
+    ADD CONSTRAINT control_effect_consent_approvals_pkey PRIMARY KEY (tenant_id, consent_id, obligation_id, reviewer);
 
 ALTER TABLE ONLY public.control_effect_consent_revocations
     ADD CONSTRAINT control_effect_consent_revocations_pkey PRIMARY KEY (tenant_id, consent_id);
@@ -4774,6 +4789,95 @@ CREATE POLICY tenant_fence ON public.control_parameter_facts AS RESTRICTIVE
 GRANT SELECT,INSERT ON TABLE public.control_parameter_facts TO toolgate_control_runtime;
 GRANT SELECT,INSERT ON TABLE public.control_parameter_facts TO toolgate_control_platform;
 
+CREATE TABLE public.control_review_challenges (
+ tenant_id varchar(128) NOT NULL REFERENCES public.control_tenants(tenant_id),
+ challenge_id varchar(128) NOT NULL CHECK(length(challenge_id) BETWEEN 1 AND 128),
+ operation_id varchar(128) NOT NULL CHECK(length(operation_id) BETWEEN 1 AND 128),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('OPERATION','CONSENT')),
+ target_id varchar(128) NOT NULL CHECK(length(target_id) BETWEEN 1 AND 128),
+ target_digest TEXT NOT NULL CHECK(target_digest ~ '^sha256:[a-f0-9]{64}$'),
+ target_revision bigint NOT NULL CHECK(target_revision BETWEEN 1 AND 9007199254740991),
+ obligation_id varchar(128) NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),
+ profile_digest TEXT NOT NULL CHECK(profile_digest ~ '^[a-f0-9]{64}$'),
+ reviewer varchar(128) NOT NULL CHECK(length(reviewer) BETWEEN 1 AND 128),
+ principal_digest TEXT NOT NULL CHECK(principal_digest ~ '^[a-f0-9]{64}$'),
+ issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 1 AND 2048 AND issuer LIKE 'https://%'),
+ audience TEXT NOT NULL CHECK(length(audience) BETWEEN 1 AND 256),
+ session_digest TEXT NOT NULL CHECK(session_digest ~ '^[a-f0-9]{64}$'),
+ session_epoch bigint NOT NULL CHECK(session_epoch BETWEEN 1 AND 9007199254740991),
+ authorization_epoch bigint NOT NULL CHECK(authorization_epoch BETWEEN 0 AND 9007199254740991),
+ issued_at bigint NOT NULL CHECK(issued_at BETWEEN 0 AND 9007199254740991),
+ expires_at bigint NOT NULL CHECK(expires_at BETWEEN 0 AND 9007199254740991),
+ nonce_digest TEXT NOT NULL CHECK(nonce_digest ~ '^[a-f0-9]{64}$'),
+ consumed_at bigint CHECK(consumed_at IS NULL OR consumed_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,challenge_id),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES public.control_enterprise_invocations(tenant_id,invocation_id),
+ UNIQUE(tenant_id,nonce_digest),
+ CHECK(expires_at>issued_at AND expires_at<=issued_at+300000),
+ CHECK(consumed_at IS NULL OR consumed_at>=issued_at AND consumed_at<expires_at)
+);
+CREATE TABLE public.control_review_proofs (
+ tenant_id varchar(128) NOT NULL REFERENCES public.control_tenants(tenant_id),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('OPERATION','CONSENT')),
+ target_id varchar(128) NOT NULL CHECK(length(target_id) BETWEEN 1 AND 128),
+ operation_id varchar(128) NOT NULL CHECK(length(operation_id) BETWEEN 1 AND 128),
+ target_digest TEXT NOT NULL CHECK(target_digest ~ '^sha256:[a-f0-9]{64}$'),
+ obligation_id varchar(128) NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),
+ reviewer varchar(128) NOT NULL CHECK(length(reviewer) BETWEEN 1 AND 128),
+ profile_digest TEXT NOT NULL CHECK(profile_digest ~ '^[a-f0-9]{64}$'),
+ challenge_id varchar(128) NOT NULL CHECK(length(challenge_id) BETWEEN 1 AND 128),
+ recorded_at bigint NOT NULL CHECK(recorded_at BETWEEN 0 AND 9007199254740991),
+ expires_at bigint NOT NULL CHECK(expires_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,target_kind,target_id,obligation_id,reviewer),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES public.control_enterprise_invocations(tenant_id,invocation_id),
+ UNIQUE(tenant_id,challenge_id),
+ CHECK(expires_at>recorded_at),
+ FOREIGN KEY(tenant_id,challenge_id) REFERENCES public.control_review_challenges(tenant_id,challenge_id)
+);
+CREATE INDEX review_challenge_pending ON public.control_review_challenges(tenant_id,operation_id,reviewer,expires_at);
+ALTER TABLE public.control_review_challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.control_review_challenges FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_access ON public.control_review_challenges USING (true) WITH CHECK (true);
+CREATE POLICY tenant_fence ON public.control_review_challenges AS RESTRICTIVE USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(false)) WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(true));
+GRANT SELECT,INSERT,UPDATE ON TABLE public.control_review_challenges TO toolgate_control_runtime;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.control_review_challenges TO toolgate_control_platform;
+ALTER TABLE public.control_review_proofs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.control_review_proofs FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_access ON public.control_review_proofs USING (true) WITH CHECK (true);
+CREATE POLICY tenant_fence ON public.control_review_proofs AS RESTRICTIVE USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(false)) WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'') AND public.control_tenant_access(true));
+GRANT SELECT,INSERT ON TABLE public.control_review_proofs TO toolgate_control_runtime;
+GRANT SELECT,INSERT ON TABLE public.control_review_proofs TO toolgate_control_platform;
+CREATE FUNCTION public.control_review_challenge_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+ IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id OR NEW.challenge_id IS DISTINCT FROM OLD.challenge_id OR NEW.operation_id IS DISTINCT FROM OLD.operation_id OR NEW.target_kind IS DISTINCT FROM OLD.target_kind OR NEW.target_id IS DISTINCT FROM OLD.target_id OR NEW.target_digest IS DISTINCT FROM OLD.target_digest OR NEW.target_revision IS DISTINCT FROM OLD.target_revision OR NEW.obligation_id IS DISTINCT FROM OLD.obligation_id OR NEW.profile_digest IS DISTINCT FROM OLD.profile_digest OR NEW.reviewer IS DISTINCT FROM OLD.reviewer OR NEW.principal_digest IS DISTINCT FROM OLD.principal_digest OR NEW.issuer IS DISTINCT FROM OLD.issuer OR NEW.audience IS DISTINCT FROM OLD.audience OR NEW.session_digest IS DISTINCT FROM OLD.session_digest OR NEW.session_epoch IS DISTINCT FROM OLD.session_epoch OR NEW.authorization_epoch IS DISTINCT FROM OLD.authorization_epoch OR NEW.issued_at IS DISTINCT FROM OLD.issued_at OR NEW.expires_at IS DISTINCT FROM OLD.expires_at OR NEW.nonce_digest IS DISTINCT FROM OLD.nonce_digest OR OLD.consumed_at IS NOT NULL OR NEW.consumed_at IS NULL OR NEW.consumed_at<OLD.issued_at OR NEW.consumed_at>=OLD.expires_at THEN RAISE EXCEPTION 'immutable review challenge'; END IF;RETURN NEW;END $$;
+CREATE TRIGGER review_challenge_guard BEFORE UPDATE ON public.control_review_challenges FOR EACH ROW EXECUTE FUNCTION public.control_review_challenge_guard();
+CREATE TRIGGER review_challenge_delete BEFORE DELETE ON public.control_review_challenges FOR EACH ROW EXECUTE FUNCTION public.control_attempt_immutable();
+CREATE FUNCTION public.control_review_proof_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NOT (EXISTS(SELECT 1 FROM control_review_challenges c WHERE c.tenant_id=NEW.tenant_id AND c.challenge_id=NEW.challenge_id
+ AND c.operation_id=NEW.operation_id AND c.target_kind=NEW.target_kind AND c.target_id=NEW.target_id AND c.target_digest=NEW.target_digest
+ AND c.obligation_id=NEW.obligation_id AND c.reviewer=NEW.reviewer AND c.profile_digest=NEW.profile_digest
+ AND c.consumed_at=NEW.recorded_at AND NEW.expires_at<=c.expires_at)) THEN RAISE EXCEPTION 'review proof not bound to challenge';END IF;RETURN NEW;END $$;
+CREATE TRIGGER review_proof_guard BEFORE INSERT ON public.control_review_proofs FOR EACH ROW EXECUTE FUNCTION public.control_review_proof_guard();
+CREATE TRIGGER review_proof_immutable BEFORE UPDATE OR DELETE ON public.control_review_proofs FOR EACH ROW EXECUTE FUNCTION public.control_attempt_immutable();
+CREATE FUNCTION public.control_review_challenge_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NOT (NEW.consumed_at IS NULL AND EXISTS(SELECT 1 FROM control_enterprise_invocations i
+ WHERE i.tenant_id=NEW.tenant_id AND i.invocation_id=NEW.operation_id AND i.authorization_epoch=NEW.authorization_epoch
+ AND NEW.expires_at<=i.expires_at AND (
+ (NEW.target_kind='OPERATION' AND EXISTS(SELECT 1 FROM control_enterprise_approvals a
+ WHERE a.tenant_id=NEW.tenant_id AND a.approval_id=NEW.target_id AND a.invocation_id=NEW.operation_id
+ AND ('sha256:'||a.request_digest)=NEW.target_digest AND a.revision=NEW.target_revision
+ AND a.authorization_epoch=NEW.authorization_epoch AND NEW.expires_at<=a.expires_at AND a.document::jsonb->>'state'='PENDING'
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(a.document::jsonb->'requirements') r WHERE r.value->>'obligationId'=NEW.obligation_id AND r.value->'stepUp' IS NOT NULL
+ AND r.value->'stepUp'->>'issuer'=NEW.issuer AND r.value->'stepUp'->>'audience'=NEW.audience
+ AND NEW.expires_at<=NEW.issued_at+((r.value->'stepUp'->>'challengeTtlSeconds')::bigint)*1000)))
+ OR (NEW.target_kind='CONSENT' AND EXISTS(SELECT 1 FROM control_effect_consents c
+ WHERE c.tenant_id=NEW.tenant_id AND c.consent_id=NEW.target_id AND c.operation_id=NEW.operation_id
+ AND c.preview_digest=NEW.target_digest AND NEW.expires_at<=c.expires_at
+ AND NEW.target_revision=1+(SELECT count(*) FROM control_effect_consent_approvals a WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id)
+ AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations v WHERE v.tenant_id=c.tenant_id AND v.consent_id=c.consent_id)
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(c.document::jsonb->'requirements') r WHERE r.value->>'obligationId'=NEW.obligation_id AND r.value->'stepUp' IS NOT NULL
+ AND r.value->'stepUp'->>'issuer'=NEW.issuer AND r.value->'stepUp'->>'audience'=NEW.audience
+ AND NEW.expires_at<=NEW.issued_at+((r.value->'stepUp'->>'challengeTtlSeconds')::bigint)*1000)))))) THEN RAISE EXCEPTION 'review challenge not bound to pending approval';END IF;RETURN NEW;END $$;
+CREATE TRIGGER review_challenge_insert BEFORE INSERT ON public.control_review_challenges FOR EACH ROW EXECUTE FUNCTION public.control_review_challenge_insert();
+
 -- BEGIN TENANT CAPACITY
 GRANT SELECT ON control_tenant_capacity TO toolgate_control_runtime;
 
@@ -4783,6 +4887,30 @@ CREATE FUNCTION control_capacity_seed() RETURNS trigger LANGUAGE plpgsql SECURIT
 BEGIN INSERT INTO public.control_tenant_capacity(tenant_id) VALUES(NEW.tenant_id);RETURN NEW;END;$$;
 REVOKE ALL ON FUNCTION control_capacity_seed() FROM PUBLIC;
 CREATE TRIGGER control_capacity_seed AFTER INSERT ON control_tenants FOR EACH ROW EXECUTE FUNCTION control_capacity_seed();
+
+CREATE FUNCTION control_review_challenges_capacity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE owner text;bytes_delta bigint:=0;rows_delta bigint:=0;queue_delta bigint:=0;
+BEGIN
+ IF TG_OP<>'DELETE' THEN owner:=NEW.tenant_id;bytes_delta:=(COALESCE(octet_length(NEW.operation_id),0)+COALESCE(octet_length(NEW.target_kind),0)+COALESCE(octet_length(NEW.target_id),0)+COALESCE(octet_length(NEW.target_digest),0)+COALESCE(octet_length(NEW.obligation_id),0)+COALESCE(octet_length(NEW.profile_digest),0)+COALESCE(octet_length(NEW.reviewer),0)+COALESCE(octet_length(NEW.principal_digest),0)+COALESCE(octet_length(NEW.issuer),0)+COALESCE(octet_length(NEW.audience),0)+COALESCE(octet_length(NEW.session_digest),0)+COALESCE(octet_length(NEW.nonce_digest),0));rows_delta:=1;queue_delta:=(0);END IF;
+ IF TG_OP<>'INSERT' THEN owner:=OLD.tenant_id;bytes_delta:=bytes_delta-(COALESCE(octet_length(OLD.operation_id),0)+COALESCE(octet_length(OLD.target_kind),0)+COALESCE(octet_length(OLD.target_id),0)+COALESCE(octet_length(OLD.target_digest),0)+COALESCE(octet_length(OLD.obligation_id),0)+COALESCE(octet_length(OLD.profile_digest),0)+COALESCE(octet_length(OLD.reviewer),0)+COALESCE(octet_length(OLD.principal_digest),0)+COALESCE(octet_length(OLD.issuer),0)+COALESCE(octet_length(OLD.audience),0)+COALESCE(octet_length(OLD.session_digest),0)+COALESCE(octet_length(OLD.nonce_digest),0));rows_delta:=rows_delta-1;queue_delta:=queue_delta-(0);END IF;
+ UPDATE public.control_tenant_capacity SET stored_bytes=stored_bytes+bytes_delta,stored_rows=stored_rows+rows_delta,queued_rows=queued_rows+queue_delta WHERE tenant_id=owner;
+ IF NOT FOUND THEN RAISE EXCEPTION 'tenant capacity missing';END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD;ELSE RETURN NEW;END IF;
+END;$$;
+REVOKE ALL ON FUNCTION control_review_challenges_capacity() FROM PUBLIC;
+CREATE TRIGGER capacity_account AFTER INSERT OR UPDATE OR DELETE ON control_review_challenges FOR EACH ROW EXECUTE FUNCTION control_review_challenges_capacity();
+
+CREATE FUNCTION control_review_proofs_capacity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE owner text;bytes_delta bigint:=0;rows_delta bigint:=0;queue_delta bigint:=0;
+BEGIN
+ IF TG_OP<>'DELETE' THEN owner:=NEW.tenant_id;bytes_delta:=(COALESCE(octet_length(NEW.target_kind),0)+COALESCE(octet_length(NEW.target_id),0)+COALESCE(octet_length(NEW.operation_id),0)+COALESCE(octet_length(NEW.target_digest),0)+COALESCE(octet_length(NEW.obligation_id),0)+COALESCE(octet_length(NEW.reviewer),0)+COALESCE(octet_length(NEW.profile_digest),0)+COALESCE(octet_length(NEW.challenge_id),0));rows_delta:=1;queue_delta:=(0);END IF;
+ IF TG_OP<>'INSERT' THEN owner:=OLD.tenant_id;bytes_delta:=bytes_delta-(COALESCE(octet_length(OLD.target_kind),0)+COALESCE(octet_length(OLD.target_id),0)+COALESCE(octet_length(OLD.operation_id),0)+COALESCE(octet_length(OLD.target_digest),0)+COALESCE(octet_length(OLD.obligation_id),0)+COALESCE(octet_length(OLD.reviewer),0)+COALESCE(octet_length(OLD.profile_digest),0)+COALESCE(octet_length(OLD.challenge_id),0));rows_delta:=rows_delta-1;queue_delta:=queue_delta-(0);END IF;
+ UPDATE public.control_tenant_capacity SET stored_bytes=stored_bytes+bytes_delta,stored_rows=stored_rows+rows_delta,queued_rows=queued_rows+queue_delta WHERE tenant_id=owner;
+ IF NOT FOUND THEN RAISE EXCEPTION 'tenant capacity missing';END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD;ELSE RETURN NEW;END IF;
+END;$$;
+REVOKE ALL ON FUNCTION control_review_proofs_capacity() FROM PUBLIC;
+CREATE TRIGGER capacity_account AFTER INSERT OR UPDATE OR DELETE ON control_review_proofs FOR EACH ROW EXECUTE FUNCTION control_review_proofs_capacity();
 
 CREATE FUNCTION control_parameter_facts_capacity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE owner text;bytes_delta bigint:=0;rows_delta bigint:=0;queue_delta bigint:=0;

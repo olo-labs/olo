@@ -25,14 +25,14 @@ class EffectConsentStoreTest {
         ((ObjectNode)f.profile().path("routes").get(0)).put("id","approved-route");
         ((ObjectNode)f.profile().path("effectReviews").get(0).path("policy")).put("routeId","approved-route");
         var scope=new EffectConsentPreviews.Scope(rig.gateway.tenant().value(),ledger.invocation.id(),"run","example.payments/pay","pay",
-            Canonical.arguments(f.args()),List.of(),now()+30000,null);
+            Canonical.arguments(f.args()),List.of(),now()+30000,null,EffectLedgerTest.RESULT,EffectLedgerTest.RESULT,EffectLedgerTest.RESULT,1L,1L,java.util.List.of(new io.ololabs.toolgate.contracts.EnterpriseApprovalRequirement("exact-consent",io.ololabs.toolgate.contracts.EnterpriseApprovalRequirementSource.MANDATORY,1L,null)));
         var snapshot=EffectConsentPreviews.generic(rig.graph.codec,scope,EffectIntentValidationTest.JSON.treeToValue(f.profile(),ServiceProfile.class),
             f.args(),Map.of("approved-route",count),now());
         var request=snapshot.preview(rig.graph.codec).slots().getFirst().request();
         mapped=Canonical.arguments((JsonNode)rig.graph.codec.value(rig.graph.codec.json(request)));
         pending=rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().save(snapshot);return tx.effectConsents().forOperation(ledger.invocation.id());});
     }
-    void approve(){rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),pending.digest(),"admin",tx.enterprise().authorizationEpoch(),now());return null;});}
+    void approve(){rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),pending.digest(),"exact-consent","admin",tx.enterprise().authorizationEpoch(),now());return null;});}
     EffectStore.Binding binding(String effect,String nonce){
         var b=ledger.binding(nonce);
         return new EffectStore.Binding(effect,b.operationId(),b.attemptId(),b.routeId(),b.requestDigest(),b.deviceId(),b.brokerId(),b.handlerId(),b.authNonce(),b.expiresAt(),b.outcomeDeadline());
@@ -57,7 +57,7 @@ class EffectConsentStoreTest {
         assertNull(ledger.get("wrong-intent"));
         rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().revoke(pending.consentId(),"admin",now());return null;});
         assertThrows(Failure.class,()->reserve("effect-1","auth-2"));
-        assertThrows(Failure.class,()->rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),pending.digest(),"admin",tx.enterprise().authorizationEpoch(),now());return null;}));
+        assertThrows(Failure.class,()->rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),pending.digest(),"exact-consent","admin",tx.enterprise().authorizationEpoch(),now());return null;}));
     }
     @Test void consentAndEffectRollbackTogetherAndGenerationsReuseTheirOriginalSlot()throws Exception{rollbackAndReuseExercise();}
     @Test void explicitLargerAllowanceIsBoundedAcrossDifferentEffectIdentities()throws Exception{
@@ -67,7 +67,7 @@ class EffectConsentStoreTest {
     }
     @Test void wrongPreviewDigestAndExpiredConsentCannotGrantAuthority()throws Exception{
         preview(1);
-        assertThrows(Failure.class,()->rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),EffectLedgerTest.RESULT,"admin",tx.enterprise().authorizationEpoch(),now());return null;}));
+        assertThrows(Failure.class,()->rig.store.transaction(rig.gateway.tenant(),true,tx->{tx.effectConsents().approve(pending.consentId(),EffectLedgerTest.RESULT,"exact-consent","admin",tx.enterprise().authorizationEpoch(),now());return null;}));
         approve();rig.advanceKeyClock(30000);
         assertThrows(Failure.class,()->reserve("effect-1","expired"));assertNull(ledger.get("expired"));
     }

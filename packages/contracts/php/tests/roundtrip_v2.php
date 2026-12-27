@@ -88,6 +88,7 @@ $models = [
     'EffectConsentMappedRequest',
     'EffectConsentMappingKind',
     'EffectConsentPreview',
+    'EffectConsentReview',
     'EffectConsentSlot',
     'EffectConsentState',
     'EffectConsentView',

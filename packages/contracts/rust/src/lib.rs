@@ -440,6 +440,14 @@ pub struct ControlAgentPage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
 }
+/// Positive bounded distinct-reviewer quorum. Optional step-up applies to each approval vote, including privileged reviewers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlApprovalRequirements {
+    pub quorum: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_up: Option<ControlStepUpProfile>,
+}
 /// Append-only mutation metadata; payloads and credentials are excluded.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -859,6 +867,8 @@ pub struct ControlPolicy {
     pub approver_teams: GroupSelection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameter_rules: Option<ControlParameterRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_requirements: Option<ControlApprovalRequirements>,
 }
 /// Cursor page; nextCursor is absent after the last item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -962,6 +972,18 @@ pub struct ControlSnapshot {
     pub visitor_pool: Option<ControlVisitorPool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reserved_records: Option<u64>,
+}
+/// Pinned trusted IdP requirements. Signed sid, nonce, auth_time, acr and amr evidence is required; JSON flags cannot establish authentication.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ControlStepUpProfile {
+    pub id: String,
+    pub issuer: String,
+    pub audience: String,
+    pub acr_values: Vec<String>,
+    pub amr_values: Vec<String>,
+    pub max_age_seconds: u64,
+    pub challenge_ttl_seconds: u64,
 }
 /// Tenant-scoped teams configuration record. Not a runtime credential or policy grant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1547,6 +1569,25 @@ pub struct EnterpriseApproval {
     pub state: EnterpriseApprovalState,
     pub revision: u64,
     pub expires_at_unix_ms: u64,
+    pub requirements: Vec<EnterpriseApprovalRequirement>,
+}
+/// Single-use IdP nonce bound privately to tenant, reviewer, signed IdP session, target digest, obligation, profile and current authority. It grants no access.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseApprovalChallenge {
+    pub id: String,
+    pub nonce: String,
+    pub profile: ControlStepUpProfile,
+    pub target_digest: String,
+    pub issued_at_unix_ms: u64,
+    pub expires_at_unix_ms: u64,
+}
+/// Request a bounded challenge for an existing eligible review. Control resolves all target and policy bindings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseApprovalChallengeRequest {
+    pub expected_revision: u64,
+    pub obligation_id: String,
 }
 /// Independent decision for one exact operation obligation and approval revision.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1555,6 +1596,8 @@ pub struct EnterpriseApprovalDecisionRequest {
     pub expected_revision: u64,
     pub obligation_id: String,
     pub decision: EnterpriseReviewDecision,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge_id: Option<String>,
 }
 /// Current scoped operation approval queue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1564,6 +1607,24 @@ pub struct EnterpriseApprovalPage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
 }
+/// Immutable approval requirement selected by Control. A mandatory exact-consent requirement is separate from an operation ASK.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseApprovalRequirement {
+    pub obligation_id: String,
+    pub source: EnterpriseApprovalRequirementSource,
+    pub quorum: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_up: Option<ControlStepUpProfile>,
+}
+/// Canonical EnterpriseApprovalRequirementSource wire values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EnterpriseApprovalRequirementSource {
+    #[serde(rename = "POLICY")]
+    Policy,
+    #[serde(rename = "MANDATORY")]
+    Mandatory,
+}
 /// Audited independent review of one bound obligation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1572,6 +1633,8 @@ pub struct EnterpriseApprovalReview {
     pub reviewer_user_id: String,
     pub decision: EnterpriseReviewDecision,
     pub decided_at_unix_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authentication_expires_at_unix_ms: Option<u64>,
 }
 /// Canonical EnterpriseApprovalState wire values.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

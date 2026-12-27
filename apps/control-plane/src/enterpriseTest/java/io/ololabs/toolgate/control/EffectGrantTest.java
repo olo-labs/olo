@@ -16,11 +16,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class EffectGrantTest {
     static final ObjectMapper JSON=new ObjectMapper();
     @TempDir Path temp;
+    javax.sql.DataSource fixtureDatabase;
     ServicePermitBridgeTest base;EffectGrants grants;EnterpriseInvocation invocation;EffectGrantIssue issue;
     ObjectNode profile;String packageDigest;FencedTarget fencedTarget;String classification="WRITE";String reconciliationMode;String statusRouteId;boolean brokerOnly;java.util.function.Consumer<EffectGrantTest> configure;
     @BeforeAll static void key()throws Exception{ServicePermitBridgeTest.key();}
     @BeforeEach void setup()throws Exception{
-        base=new ServicePermitBridgeTest();base.temp=temp;base.setup();
+        base=new ServicePermitBridgeTest();base.temp=temp;base.fixtureDatabase=fixtureDatabase;base.setup();
         if(fencedTarget!=null){
             var rules=new ArrayList<EnterpriseManagementRule>();
             for(var type:EnterpriseGroupType.values())rules.add(new EnterpriseManagementRule(List.of("package.deploy"),

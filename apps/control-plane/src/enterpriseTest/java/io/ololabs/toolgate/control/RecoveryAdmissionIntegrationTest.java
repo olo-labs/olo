@@ -205,7 +205,7 @@ final class RecoveryAdmissionIntegrationTest {
                 id,id,true,1L,io.ololabs.toolgate.contracts.Decision.ASK,scope,
                 new io.ololabs.toolgate.contracts.GroupSelection(List.of(),true),
                 new io.ololabs.toolgate.contracts.GroupSelection(List.of(),true),
-                new io.ololabs.toolgate.contracts.GroupSelection(List.of("team-b"),false),null));
+                new io.ololabs.toolgate.contracts.GroupSelection(List.of("team-b"),false),null,null));
         rig.saveGraph();
     }
     @Test void anExistingLiveApprovalAllowsRecoveryButAChangedObligationDoesNot() throws Exception {

@@ -3,6 +3,7 @@ package io.ololabs.toolgate.control.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.ololabs.toolgate.contracts.ResourceDescriptor;
+import io.ololabs.toolgate.contracts.EnterpriseApprovalRequirement;
 import io.ololabs.toolgate.contracts.v2.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -14,8 +15,10 @@ public final class EffectConsentPreviews {
     private static final java.math.BigDecimal MAX_DISPLAY_NUMBER=java.math.BigDecimal.valueOf(9007199254740991L);
     /** Supplied only after authenticating the original admission; deadlines are its original limits. */
     public record Scope(String tenantId,String operationId,String runId,String toolId,String action,
-            String argumentsDigest,List<ResourceDescriptor> resources,long operationDeadline,Long credentialDeadline){
-        public Scope {resources=List.copyOf(resources);}
+            String argumentsDigest,List<ResourceDescriptor> resources,long operationDeadline,Long credentialDeadline,
+            String invocationDigest,String toolDigest,String packageDigest,long authorizationEpoch,long directoryRevision,
+            List<EnterpriseApprovalRequirement> requirements){
+        public Scope {resources=List.copyOf(resources);requirements=List.copyOf(requirements);}
     }
     /** Strings retain an immutable snapshot even if an input model or returned decoded preview is subsequently changed. */
     public record Snapshot(String document,String digest,long expiresAtUnixMs){
@@ -53,7 +56,8 @@ public final class EffectConsentPreviews {
         long expiry=scope.credentialDeadline()==null?scope.operationDeadline():Math.min(scope.operationDeadline(),scope.credentialDeadline());
         var profileNode=(JsonNode)codec.value(codec.json(profile));
         var preview=new EffectConsentPreview("consent-"+UUID.randomUUID(),scope.tenantId(),scope.operationId(),scope.runId(),
-            scope.toolId(),scope.action(),scope.argumentsDigest(),scope.resources(),Canonical.digest(profileNode),now,expiry,slots);
+            scope.toolId(),scope.action(),scope.argumentsDigest(),scope.resources(),Canonical.digest(profileNode),now,expiry,slots,
+            scope.invocationDigest(),scope.toolDigest(),scope.packageDigest(),scope.authorizationEpoch(),scope.directoryRevision(),scope.requirements());
         // Decode against canonical schema before exposing the sealed document, including all identifier/resource bounds.
         String document=codec.json(preview);
         if(document.getBytes(StandardCharsets.UTF_8).length>MAX_PREVIEW_BYTES)throw Failure.validation();

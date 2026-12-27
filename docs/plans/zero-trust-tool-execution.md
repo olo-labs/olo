@@ -38,6 +38,11 @@ Dependencies: the [current parameter-policy runtime](../control-plane/execution-
 
 Work:
 
+- Finish the signed-JWT evidence adapter tests and execute authenticated HTTP
+  challenge/review qualification. Run the full current-tree Java, contract,
+  language-binding and UI regression gates. Focused Control SQL/API fixture runs
+  do not complete shipped-runtime or IdP-provider acceptance.
+
 - Complete the existing exact-preview/consent lifecycle through authenticated
   APIs: create/read preview, decide, revoke, reserve and consume bounded effect
   slots. Reconstruct previews in Control from original arguments and reviewed

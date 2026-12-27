@@ -9,17 +9,21 @@ namespace OloLabs\ToolGate\Contracts\V2;
 final readonly class EffectConsentApprovalRequest implements \JsonSerializable {
     public function __construct(
         public string $previewDigest,
-        public int $expectedRevision
+        public int $expectedRevision,
+        public string $obligationId,
+        public ?string $challengeId = null
     ) {}
 
     /** Decode a structural model; canonical schema validation is also required. */
     public static function fromArray(array $data): self {
-        if (array_diff(array_keys($data), ['previewDigest', 'expectedRevision']) || array_diff(['previewDigest', 'expectedRevision'], array_keys($data))) {
+        if (array_diff(array_keys($data), ['previewDigest', 'expectedRevision', 'obligationId', 'challengeId']) || array_diff(['previewDigest', 'expectedRevision', 'obligationId'], array_keys($data))) {
             throw new \InvalidArgumentException('Unknown or missing contract fields');
         }
         return new self(
             $data['previewDigest'],
-            $data['expectedRevision']
+            $data['expectedRevision'],
+            $data['obligationId'],
+            array_key_exists('challengeId', $data) ? $data['challengeId'] : null
         );
     }
 

@@ -119,10 +119,10 @@ CREATE TABLE control_console_devices (
 CREATE TABLE control_credential_history(tenant_id TEXT REFERENCES control_tenants(tenant_id) NOT NULL,credential_sha256 TEXT NOT NULL CHECK(length(credential_sha256)=64),PRIMARY KEY(tenant_id,credential_sha256));
 -- statement
 CREATE TABLE control_effect_consent_approvals(
- tenant_id TEXT NOT NULL REFERENCES control_tenants(tenant_id),consent_id TEXT NOT NULL,reviewer TEXT NOT NULL,
+ tenant_id TEXT NOT NULL REFERENCES control_tenants(tenant_id),consent_id TEXT NOT NULL,obligation_id TEXT NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),reviewer TEXT NOT NULL,
  authorization_epoch INTEGER NOT NULL CHECK(authorization_epoch BETWEEN 0 AND 9007199254740991),
  approved_at INTEGER NOT NULL CHECK(approved_at BETWEEN 0 AND 9007199254740991),
- PRIMARY KEY(tenant_id,consent_id),FOREIGN KEY(tenant_id,consent_id) REFERENCES control_effect_consents(tenant_id,consent_id)
+ PRIMARY KEY(tenant_id,consent_id,obligation_id,reviewer),FOREIGN KEY(tenant_id,consent_id) REFERENCES control_effect_consents(tenant_id,consent_id)
 );
 -- statement
 CREATE TABLE control_effect_consent_revocations(
@@ -658,6 +658,12 @@ CREATE TRIGGER attempt_settlement_update_immutable BEFORE UPDATE ON control_atte
 CREATE TRIGGER consent_approval_guard BEFORE INSERT ON control_effect_consent_approvals WHEN NOT EXISTS(SELECT 1 FROM control_effect_consents c JOIN control_tenant_authority t ON t.tenant_id=c.tenant_id
  WHERE c.tenant_id=NEW.tenant_id AND c.consent_id=NEW.consent_id AND t.authorization_epoch=NEW.authorization_epoch
  AND c.not_before<=NEW.approved_at AND c.expires_at>NEW.approved_at
+ AND EXISTS(SELECT 1 FROM json_each(c.document,'$.requirements') r WHERE json_extract(r.value,'$.obligationId')=NEW.obligation_id
+ AND (SELECT count(*) FROM control_effect_consent_approvals a WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id AND a.obligation_id=NEW.obligation_id)<CAST(json_extract(r.value,'$.quorum') AS INTEGER)
+ AND (json_type(r.value,'$.stepUp') IS NULL OR EXISTS(SELECT 1 FROM control_review_proofs p JOIN control_review_challenges h ON h.tenant_id=p.tenant_id AND h.challenge_id=p.challenge_id
+ WHERE p.tenant_id=c.tenant_id AND p.target_kind='CONSENT' AND p.target_id=c.consent_id AND p.operation_id=c.operation_id
+ AND p.target_digest=c.preview_digest AND p.obligation_id=NEW.obligation_id AND p.reviewer=NEW.reviewer
+ AND p.recorded_at=NEW.approved_at AND p.expires_at>NEW.approved_at AND h.consumed_at=p.recorded_at AND h.profile_digest=p.profile_digest)))
  AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations r WHERE r.tenant_id=c.tenant_id AND r.consent_id=c.consent_id)) BEGIN SELECT RAISE(ABORT,'effect consent scope or allowance refused'); END;
 -- statement
 CREATE TRIGGER consent_approvals_capacity AFTER INSERT ON control_effect_consent_approvals BEGIN UPDATE control_tenant_capacity SET stored_rows=stored_rows+1,stored_bytes=stored_bytes+0 WHERE tenant_id=NEW.tenant_id; SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity unavailable') END; END;
@@ -688,6 +694,14 @@ CREATE TRIGGER consent_use_guard BEFORE INSERT ON control_effect_consent_uses WH
  AND e.effect_id=NEW.effect_id AND e.request_digest=NEW.request_digest
  AND c.not_before<=NEW.reserved_at AND c.expires_at>NEW.reserved_at AND a.approved_at<=NEW.reserved_at
  AND g.state='AUTHORIZED' AND g.expires_at>NEW.reserved_at
+ AND NOT EXISTS(SELECT 1 FROM json_each(c.document,'$.requirements') r WHERE
+ (SELECT count(DISTINCT a.reviewer) FROM control_effect_consent_approvals a
+ WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id AND a.obligation_id=json_extract(r.value,'$.obligationId')
+ AND a.authorization_epoch=(SELECT i.authorization_epoch FROM control_enterprise_invocations i WHERE i.tenant_id=c.tenant_id AND i.invocation_id=c.operation_id) AND a.approved_at<=NEW.reserved_at
+ AND (json_type(r.value,'$.stepUp') IS NULL OR EXISTS(SELECT 1 FROM control_review_proofs p JOIN control_review_challenges h ON h.tenant_id=p.tenant_id AND h.challenge_id=p.challenge_id
+ WHERE p.tenant_id=a.tenant_id AND p.target_kind='CONSENT' AND p.target_id=a.consent_id AND p.operation_id=c.operation_id
+ AND p.obligation_id=a.obligation_id AND p.reviewer=a.reviewer AND p.target_digest=c.preview_digest
+ AND p.recorded_at=a.approved_at AND p.expires_at>NEW.reserved_at AND h.consumed_at=p.recorded_at AND h.profile_digest=p.profile_digest)))<CAST(json_extract(r.value,'$.quorum') AS INTEGER))
  AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations r WHERE r.tenant_id=c.tenant_id AND r.consent_id=c.consent_id)
  AND (SELECT count(*) FROM control_effect_consent_uses u WHERE u.tenant_id=s.tenant_id AND u.consent_id=s.consent_id AND u.slot_index=s.slot_index)<s.permitted_count) BEGIN SELECT RAISE(ABORT,'effect consent scope or allowance refused'); END;
 -- statement
@@ -1763,8 +1777,119 @@ CREATE TRIGGER parameter_fact_immutable_delete BEFORE DELETE ON control_paramete
  SELECT RAISE(ABORT,'immutable parameter fact');
 END;
 -- statement
+CREATE TABLE control_review_challenges (
+ tenant_id TEXT NOT NULL REFERENCES control_tenants(tenant_id),
+ challenge_id TEXT NOT NULL CHECK(length(challenge_id) BETWEEN 1 AND 128),
+ operation_id TEXT NOT NULL CHECK(length(operation_id) BETWEEN 1 AND 128),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('OPERATION','CONSENT')),
+ target_id TEXT NOT NULL CHECK(length(target_id) BETWEEN 1 AND 128),
+ target_digest TEXT NOT NULL CHECK(length(target_digest)=71 AND substr(target_digest,1,7)='sha256:' AND substr(target_digest,8) NOT GLOB '*[^a-f0-9]*'),
+ target_revision INTEGER NOT NULL CHECK(target_revision BETWEEN 1 AND 9007199254740991),
+ obligation_id TEXT NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),
+ profile_digest TEXT NOT NULL CHECK(length(profile_digest)=64 AND profile_digest NOT GLOB '*[^a-f0-9]*'),
+ reviewer TEXT NOT NULL CHECK(length(reviewer) BETWEEN 1 AND 128),
+ principal_digest TEXT NOT NULL CHECK(length(principal_digest)=64 AND principal_digest NOT GLOB '*[^a-f0-9]*'),
+ issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 1 AND 2048 AND issuer LIKE 'https://%'),
+ audience TEXT NOT NULL CHECK(length(audience) BETWEEN 1 AND 256),
+ session_digest TEXT NOT NULL CHECK(length(session_digest)=64 AND session_digest NOT GLOB '*[^a-f0-9]*'),
+ session_epoch INTEGER NOT NULL CHECK(session_epoch BETWEEN 1 AND 9007199254740991),
+ authorization_epoch INTEGER NOT NULL CHECK(authorization_epoch BETWEEN 0 AND 9007199254740991),
+ issued_at INTEGER NOT NULL CHECK(issued_at BETWEEN 0 AND 9007199254740991),
+ expires_at INTEGER NOT NULL CHECK(expires_at BETWEEN 0 AND 9007199254740991),
+ nonce_digest TEXT NOT NULL CHECK(length(nonce_digest)=64 AND nonce_digest NOT GLOB '*[^a-f0-9]*'),
+ consumed_at INTEGER CHECK(consumed_at IS NULL OR consumed_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,challenge_id),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES control_enterprise_invocations(tenant_id,invocation_id),
+ UNIQUE(tenant_id,nonce_digest),
+ CHECK(expires_at>issued_at AND expires_at<=issued_at+300000),
+ CHECK(consumed_at IS NULL OR consumed_at>=issued_at AND consumed_at<expires_at)
+);
+-- statement
+CREATE TABLE control_review_proofs (
+ tenant_id TEXT NOT NULL REFERENCES control_tenants(tenant_id),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('OPERATION','CONSENT')),
+ target_id TEXT NOT NULL CHECK(length(target_id) BETWEEN 1 AND 128),
+ operation_id TEXT NOT NULL CHECK(length(operation_id) BETWEEN 1 AND 128),
+ target_digest TEXT NOT NULL CHECK(length(target_digest)=71 AND substr(target_digest,1,7)='sha256:' AND substr(target_digest,8) NOT GLOB '*[^a-f0-9]*'),
+ obligation_id TEXT NOT NULL CHECK(length(obligation_id) BETWEEN 1 AND 128),
+ reviewer TEXT NOT NULL CHECK(length(reviewer) BETWEEN 1 AND 128),
+ profile_digest TEXT NOT NULL CHECK(length(profile_digest)=64 AND profile_digest NOT GLOB '*[^a-f0-9]*'),
+ challenge_id TEXT NOT NULL CHECK(length(challenge_id) BETWEEN 1 AND 128),
+ recorded_at INTEGER NOT NULL CHECK(recorded_at BETWEEN 0 AND 9007199254740991),
+ expires_at INTEGER NOT NULL CHECK(expires_at BETWEEN 0 AND 9007199254740991),
+ PRIMARY KEY(tenant_id,target_kind,target_id,obligation_id,reviewer),
+ FOREIGN KEY(tenant_id,operation_id) REFERENCES control_enterprise_invocations(tenant_id,invocation_id),
+ UNIQUE(tenant_id,challenge_id),
+ CHECK(expires_at>recorded_at),
+ FOREIGN KEY(tenant_id,challenge_id) REFERENCES control_review_challenges(tenant_id,challenge_id)
+);
+-- statement
+CREATE INDEX review_challenge_pending ON control_review_challenges(tenant_id,operation_id,reviewer,expires_at);
+-- statement
+CREATE TRIGGER review_challenge_guard BEFORE UPDATE ON control_review_challenges WHEN NEW.tenant_id IS NOT OLD.tenant_id OR NEW.challenge_id IS NOT OLD.challenge_id OR NEW.operation_id IS NOT OLD.operation_id OR NEW.target_kind IS NOT OLD.target_kind OR NEW.target_id IS NOT OLD.target_id OR NEW.target_digest IS NOT OLD.target_digest OR NEW.target_revision IS NOT OLD.target_revision OR NEW.obligation_id IS NOT OLD.obligation_id OR NEW.profile_digest IS NOT OLD.profile_digest OR NEW.reviewer IS NOT OLD.reviewer OR NEW.principal_digest IS NOT OLD.principal_digest OR NEW.issuer IS NOT OLD.issuer OR NEW.audience IS NOT OLD.audience OR NEW.session_digest IS NOT OLD.session_digest OR NEW.session_epoch IS NOT OLD.session_epoch OR NEW.authorization_epoch IS NOT OLD.authorization_epoch OR NEW.issued_at IS NOT OLD.issued_at OR NEW.expires_at IS NOT OLD.expires_at OR NEW.nonce_digest IS NOT OLD.nonce_digest OR OLD.consumed_at IS NOT NULL OR NEW.consumed_at IS NULL OR NEW.consumed_at<OLD.issued_at OR NEW.consumed_at>=OLD.expires_at BEGIN SELECT RAISE(ABORT,'immutable review challenge'); END;
+-- statement
+CREATE TRIGGER review_challenge_delete BEFORE DELETE ON control_review_challenges BEGIN SELECT RAISE(ABORT,'immutable review challenge'); END;
+-- statement
+CREATE TRIGGER review_proof_guard BEFORE INSERT ON control_review_proofs WHEN NOT (EXISTS(SELECT 1 FROM control_review_challenges c WHERE c.tenant_id=NEW.tenant_id AND c.challenge_id=NEW.challenge_id
+ AND c.operation_id=NEW.operation_id AND c.target_kind=NEW.target_kind AND c.target_id=NEW.target_id AND c.target_digest=NEW.target_digest
+ AND c.obligation_id=NEW.obligation_id AND c.reviewer=NEW.reviewer AND c.profile_digest=NEW.profile_digest
+ AND c.consumed_at=NEW.recorded_at AND NEW.expires_at<=c.expires_at)) BEGIN SELECT RAISE(ABORT,'review proof not bound to challenge'); END;
+-- statement
+CREATE TRIGGER review_proof_update BEFORE UPDATE ON control_review_proofs BEGIN SELECT RAISE(ABORT,'immutable review proof'); END;
+-- statement
+CREATE TRIGGER review_proof_delete BEFORE DELETE ON control_review_proofs BEGIN SELECT RAISE(ABORT,'immutable review proof'); END;
+-- statement
+CREATE TRIGGER review_challenge_insert BEFORE INSERT ON control_review_challenges WHEN NOT (NEW.consumed_at IS NULL AND EXISTS(SELECT 1 FROM control_enterprise_invocations i
+ WHERE i.tenant_id=NEW.tenant_id AND i.invocation_id=NEW.operation_id AND i.authorization_epoch=NEW.authorization_epoch
+ AND NEW.expires_at<=i.expires_at AND (
+ (NEW.target_kind='OPERATION' AND EXISTS(SELECT 1 FROM control_enterprise_approvals a
+ WHERE a.tenant_id=NEW.tenant_id AND a.approval_id=NEW.target_id AND a.invocation_id=NEW.operation_id
+ AND ('sha256:'||a.request_digest)=NEW.target_digest AND a.revision=NEW.target_revision
+ AND a.authorization_epoch=NEW.authorization_epoch AND NEW.expires_at<=a.expires_at AND json_extract(a.document,'$.state')='PENDING'
+ AND EXISTS(SELECT 1 FROM json_each(a.document,'$.requirements') r WHERE json_extract(r.value,'$.obligationId')=NEW.obligation_id AND json_type(r.value,'$.stepUp')='object'
+ AND json_extract(r.value,'$.stepUp.issuer')=NEW.issuer AND json_extract(r.value,'$.stepUp.audience')=NEW.audience
+ AND NEW.expires_at<=NEW.issued_at+(CAST(json_extract(r.value,'$.stepUp.challengeTtlSeconds') AS INTEGER))*1000)))
+ OR (NEW.target_kind='CONSENT' AND EXISTS(SELECT 1 FROM control_effect_consents c
+ WHERE c.tenant_id=NEW.tenant_id AND c.consent_id=NEW.target_id AND c.operation_id=NEW.operation_id
+ AND c.preview_digest=NEW.target_digest AND NEW.expires_at<=c.expires_at
+ AND NEW.target_revision=1+(SELECT count(*) FROM control_effect_consent_approvals a WHERE a.tenant_id=c.tenant_id AND a.consent_id=c.consent_id)
+ AND NOT EXISTS(SELECT 1 FROM control_effect_consent_revocations v WHERE v.tenant_id=c.tenant_id AND v.consent_id=c.consent_id)
+ AND EXISTS(SELECT 1 FROM json_each(c.document,'$.requirements') r WHERE json_extract(r.value,'$.obligationId')=NEW.obligation_id AND json_type(r.value,'$.stepUp')='object'
+ AND json_extract(r.value,'$.stepUp.issuer')=NEW.issuer AND json_extract(r.value,'$.stepUp.audience')=NEW.audience
+ AND NEW.expires_at<=NEW.issued_at+(CAST(json_extract(r.value,'$.stepUp.challengeTtlSeconds') AS INTEGER))*1000)))))) BEGIN SELECT RAISE(ABORT,'review challenge not bound to pending approval');END;
+-- statement
 -- BEGIN TENANT CAPACITY
 CREATE TRIGGER control_capacity_seed AFTER INSERT ON control_tenants BEGIN INSERT INTO control_tenant_capacity(tenant_id) VALUES(NEW.tenant_id); END;
+-- statement
+CREATE TRIGGER control_review_challenges_capacity_insert AFTER INSERT ON control_review_challenges BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_kind AS BLOB)),0)+COALESCE(length(CAST(NEW.target_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.obligation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.profile_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.reviewer AS BLOB)),0)+COALESCE(length(CAST(NEW.principal_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.issuer AS BLOB)),0)+COALESCE(length(CAST(NEW.audience AS BLOB)),0)+COALESCE(length(CAST(NEW.session_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.nonce_digest AS BLOB)),0)),stored_rows=stored_rows+(1),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_review_challenges_capacity_delete AFTER DELETE ON control_review_challenges BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(-(COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_kind AS BLOB)),0)+COALESCE(length(CAST(OLD.target_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.obligation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.profile_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.reviewer AS BLOB)),0)+COALESCE(length(CAST(OLD.principal_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.issuer AS BLOB)),0)+COALESCE(length(CAST(OLD.audience AS BLOB)),0)+COALESCE(length(CAST(OLD.session_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.nonce_digest AS BLOB)),0))),stored_rows=stored_rows+(-1),queued_rows=queued_rows+(-(0)) WHERE tenant_id=OLD.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_review_challenges_capacity_update AFTER UPDATE ON control_review_challenges BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+((COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_kind AS BLOB)),0)+COALESCE(length(CAST(NEW.target_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.obligation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.profile_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.reviewer AS BLOB)),0)+COALESCE(length(CAST(NEW.principal_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.issuer AS BLOB)),0)+COALESCE(length(CAST(NEW.audience AS BLOB)),0)+COALESCE(length(CAST(NEW.session_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.nonce_digest AS BLOB)),0))-(COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_kind AS BLOB)),0)+COALESCE(length(CAST(OLD.target_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.obligation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.profile_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.reviewer AS BLOB)),0)+COALESCE(length(CAST(OLD.principal_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.issuer AS BLOB)),0)+COALESCE(length(CAST(OLD.audience AS BLOB)),0)+COALESCE(length(CAST(OLD.session_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.nonce_digest AS BLOB)),0))),stored_rows=stored_rows+(0),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_review_proofs_capacity_insert AFTER INSERT ON control_review_proofs BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(COALESCE(length(CAST(NEW.target_kind AS BLOB)),0)+COALESCE(length(CAST(NEW.target_id AS BLOB)),0)+COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.obligation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.reviewer AS BLOB)),0)+COALESCE(length(CAST(NEW.profile_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.challenge_id AS BLOB)),0)),stored_rows=stored_rows+(1),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_review_proofs_capacity_delete AFTER DELETE ON control_review_proofs BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(-(COALESCE(length(CAST(OLD.target_kind AS BLOB)),0)+COALESCE(length(CAST(OLD.target_id AS BLOB)),0)+COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.obligation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.reviewer AS BLOB)),0)+COALESCE(length(CAST(OLD.profile_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.challenge_id AS BLOB)),0))),stored_rows=stored_rows+(-1),queued_rows=queued_rows+(-(0)) WHERE tenant_id=OLD.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
+-- statement
+CREATE TRIGGER control_review_proofs_capacity_update AFTER UPDATE ON control_review_proofs BEGIN
+ UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+((COALESCE(length(CAST(NEW.target_kind AS BLOB)),0)+COALESCE(length(CAST(NEW.target_id AS BLOB)),0)+COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.target_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.obligation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.reviewer AS BLOB)),0)+COALESCE(length(CAST(NEW.profile_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.challenge_id AS BLOB)),0))-(COALESCE(length(CAST(OLD.target_kind AS BLOB)),0)+COALESCE(length(CAST(OLD.target_id AS BLOB)),0)+COALESCE(length(CAST(OLD.operation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.target_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.obligation_id AS BLOB)),0)+COALESCE(length(CAST(OLD.reviewer AS BLOB)),0)+COALESCE(length(CAST(OLD.profile_digest AS BLOB)),0)+COALESCE(length(CAST(OLD.challenge_id AS BLOB)),0))),stored_rows=stored_rows+(0),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'tenant capacity missing') END;
+END;
 -- statement
 CREATE TRIGGER control_parameter_facts_capacity_insert AFTER INSERT ON control_parameter_facts BEGIN
  UPDATE control_tenant_capacity SET stored_bytes=stored_bytes+(COALESCE(length(CAST(NEW.operation_id AS BLOB)),0)+COALESCE(length(CAST(NEW.policy_id AS BLOB)),0)+COALESCE(length(CAST(NEW.arguments_digest AS BLOB)),0)+COALESCE(length(CAST(NEW.rules_digest AS BLOB)),0)),stored_rows=stored_rows+(1),queued_rows=queued_rows+(0) WHERE tenant_id=NEW.tenant_id;

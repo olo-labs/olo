@@ -12287,6 +12287,64 @@ paths:
             application/json:
               schema:
                 $ref: ../schemas/v2/kill.schema.json#/$defs/KillAcknowledgement
+  /api/control/v1/approvals/{id}/challenge:
+    post:
+      operationId: createApprovalChallenge
+      description: Create a single-use IdP nonce for a current eligible operation review. The nonce binds the exact target, obligation, profile, reviewer and signed IdP session. It grants no access.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseApprovalChallengeRequest
+      responses:
+        '201':
+          description: Current bounded challenge and required IdP authentication profile
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseApprovalChallenge
+        '403':
+          description: Current grants, reviewer authority, identity session or pending target refused
+        '409':
+          description: Stale revision, duplicate reviewer or already satisfied obligation
+  /api/control/v1/access/invocations/{id}/effect-consent/challenge:
+    post:
+      operationId: createEffectConsentChallenge
+      description: Create a single-use IdP nonce for a current exact-consent obligation. Ordinary operation approval and exact consent remain independent.
+      security:
+      - adminAccessToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: ../schemas/v1/identifiers.schema.json#/$defs/Identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseApprovalChallengeRequest
+      responses:
+        '201':
+          description: Current bounded challenge and required IdP authentication profile
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/v1/enterprise.schema.json#/$defs/EnterpriseApprovalChallenge
+        '403':
+          description: Current grants, reviewer authority, identity session or pending consent refused
+        '409':
+          description: Stale revision, duplicate reviewer or already satisfied obligation
 components:
   securitySchemes:
     userAccessToken:

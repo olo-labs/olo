@@ -22,6 +22,7 @@ public class ApprovalResource {
     @Inject Correlation correlation;
     @Inject MeterRegistry metrics;
     @Inject VerifiedActors actors;
+    @Inject ContractCodec codec;
     private DirectoryService.Actor actor() {return actors.human();}
     private String body(String document) {
         if (document==null || document.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>16384) throw Failure.validation(); return document;
@@ -38,6 +39,12 @@ public class ApprovalResource {
     public Response get(@PathParam("id") String id) { return response(service.approval(actor(),id),"READ"); }
     @POST @Path("{id}/decision") @Consumes("application/json")
     public Response decide(@PathParam("id") String id,@HeaderParam("Idempotency-Key") String key,String document) {
-        return response(service.decide(actor(),id,body(document),key),"DECIDE");
+        var input=body(document);var request=codec.model(input,io.ololabs.toolgate.contracts.EnterpriseApprovalDecisionRequest.class);
+        var authentication=request.decision()==io.ololabs.toolgate.contracts.EnterpriseReviewDecision.APPROVE?actors.reviewAuthentication():null;
+        return response(service.decideAuthenticated(actor(),authentication,id,input,key),"DECIDE");
+    }
+    @POST @Path("{id}/challenge") @Consumes("application/json")
+    public Response challenge(@PathParam("id")String id,String document){
+        return response(service.reviewChallenge(actor(),actors.reviewAuthentication(),id,body(document),false),"CHALLENGE");
     }
 }

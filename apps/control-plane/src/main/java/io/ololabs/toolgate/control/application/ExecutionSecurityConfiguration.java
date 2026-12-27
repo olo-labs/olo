@@ -15,6 +15,16 @@ public final class ExecutionSecurityConfiguration {
     private ExecutionSecurityConfiguration() {}
     private static final long MAX_INTEGER = 9007199254740991L;
 
+    public static void approvalRequirements(ControlPolicy policy) {
+        var requirements=policy.approvalRequirements();if(requirements==null)return;
+        if(policy.decision()!=Decision.ASK||requirements.quorum()<1||requirements.quorum()>8)invalid();
+        var profile=requirements.stepUp();if(profile==null)return;
+        https(profile.issuer(),false);
+        if(profile.acrValues().isEmpty()||profile.amrValues().isEmpty()
+                ||new HashSet<>(profile.acrValues()).size()!=profile.acrValues().size()
+                ||new HashSet<>(profile.amrValues()).size()!=profile.amrValues().size())invalid();
+    }
+
     public static void parameterRules(ControlParameterRules rules, Codec codec) {
         if (rules == null) return;
         if (codec.json(rules).getBytes(StandardCharsets.UTF_8).length > 65536) invalid();

@@ -3329,11 +3329,24 @@
         },
         "permittedCount": 1
       }
+    ],
+    "invocationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "packageDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "authorizationEpoch": 1,
+    "directoryRevision": 1,
+    "requirements": [
+      {
+        "obligationId": "exact-consent",
+        "source": "MANDATORY",
+        "quorum": 1
+      }
     ]
   },
   "EffectConsentApprovalRequest": {
     "previewDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-    "expectedRevision": 1
+    "expectedRevision": 1,
+    "obligationId": "exact-consent"
   },
   "EffectConsentState": "PENDING",
   "EffectConsentBinding": {
@@ -3381,11 +3394,24 @@
           },
           "permittedCount": 1
         }
+      ],
+      "invocationDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "toolDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "packageDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "authorizationEpoch": 1,
+      "directoryRevision": 1,
+      "requirements": [
+        {
+          "obligationId": "exact-consent",
+          "source": "MANDATORY",
+          "quorum": 1
+        }
       ]
     },
     "previewDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "state": "PENDING",
-    "revision": 1
+    "revision": 1,
+    "reviews": []
   },
   "EffectKey": "charge:customer-7",
   "TargetDedupeScope": "GLOBAL",
@@ -6017,5 +6043,10 @@
         }
       ]
     }
+  },
+  "EffectConsentReview": {
+    "obligationId": "exact-consent",
+    "reviewerUserId": "reviewer",
+    "approvedAtUnixMs": 1
   }
 }

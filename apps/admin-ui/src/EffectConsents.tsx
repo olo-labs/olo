@@ -38,7 +38,7 @@ export function EffectConsents({client}: {client: ControlClient}) {
     if (!view || !confirmed || locked.current) return;
     const id = selected; locked.current = true; setBusy(true); setError(undefined);
     try {
-      const body = {previewDigest: view.previewDigest, expectedRevision: view.revision};
+      const body = {previewDigest: view.previewDigest, expectedRevision: view.revision, obligationId: view.preview.requirements[0].obligationId};
       const next = await (revoke ? client.revokeEffectConsent(id, body) : client.approveEffectConsent(id, body));
       if (selectedRef.current === id) {setView(next); setConfirmed(false); setRefresh(value => value + 1);}
       window.dispatchEvent(new Event('toolgate:approval-change'));
@@ -47,6 +47,7 @@ export function EffectConsents({client}: {client: ControlClient}) {
     } finally {locked.current = false; setBusy(false);}
   }
   const expired = view && view.preview.expiresAtUnixMs <= Date.now();
+  const jsonReview = view && (view.preview.requirements.length !== 1 || view.preview.requirements.some(r => r.quorum > 1 || r.stepUp));
   return <section aria-label="Exact effect consent">
     <h2>Exact effect consent</h2>
     <p>Review the actual mapped outbound values and permitted effect count. This consent is required in addition to any policy approvals. The displayed counts limit distinct effects. These unfenced upstreams may finish work after a timeout; reconcile uncertain outcomes before another attempt.</p>
@@ -73,7 +74,8 @@ export function EffectConsents({client}: {client: ControlClient}) {
         <pre>{JSON.stringify({headers: slot.request.headers, contentType: slot.request.contentType, bodyMode: slot.request.bodyMode, body: slot.request.body}, null, 2)}</pre>
       </section>)}
       <label><input type="checkbox" checked={confirmed} disabled={busy || expired || view.state === 'REVOKED'} onChange={event => setConfirmed(event.target.checked)}/>I reviewed these outbound values, resources and effect counts.</label>
-      <button disabled={busy || !confirmed || expired || view.state !== 'PENDING'} onClick={() => void decide(false)}>Approve exact effects</button>
+      {jsonReview && <p>Use the authenticated JSON review API for this quorum or step-up requirement.</p>}
+      <button disabled={busy || !confirmed || expired || view.state !== 'PENDING' || jsonReview} onClick={() => void decide(false)}>Approve exact effects</button>
       <button disabled={busy || !confirmed || view.state === 'REVOKED'} onClick={() => void decide(true)}>Revoke effect consent</button>
     </>}
   </section>;

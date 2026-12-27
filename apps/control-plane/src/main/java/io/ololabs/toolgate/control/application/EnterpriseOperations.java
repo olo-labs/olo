@@ -42,7 +42,7 @@ public final class EnterpriseOperations {
     private long now(Store.Session tx){long now=clock.millis();if(now<0||tx.approvalClock(now)>now)throw Failure.unavailable();return now;}
     private static void gateway(DirectoryService.Actor actor){if(actor.admin()||actor.userId()!=null)throw ManagementAccess.denied();}
     private Store.Reply reply(Object value,long revision){return new Store.Reply(200,codec.json(value),revision);}
-    private static String approvalId(String invocation){return "operation-"+DirectoryService.digest(invocation).substring(0,40);}
+    static String approvalId(String invocation){return "operation-"+DirectoryService.digest(invocation).substring(0,40);}
     /** The M2.4 request fingerprint: what is asked, by whom, of what. Session and credential epochs are left out, so a
      *  renewed or rotated credential replays the same invocation; they are rechecked when it is decided. */
     private String requestDigest(EnterpriseEvaluation e,String downstream){var c=e.context();
@@ -117,7 +117,14 @@ public final class EnterpriseOperations {
             if(approval==null||approval.approvalType()!=EnterpriseApprovalType.OPERATION||approval.state()!=EnterpriseApprovalState.APPROVED||approval.expiresAtUnixMs()<=now
                 ||!approval.requestDigest().equals(i.requestDigest())||!java.util.Objects.equals(approval.authorizationEpoch(),i.authorizationEpoch())||!approval.obligationIds().equals(decision.obligations()))throw ManagementAccess.denied();
             // Reviewer privilege and membership remain live obligations, including bounded/JIT roles.
-            for(var review:approval.reviews())if(review.decision()==EnterpriseReviewDecision.APPROVE)reviewer(tx,review.reviewerUserId(),i,review.obligationId(),now);
+            ApprovalSecurity.currentRequirements(tx,codec,approval,decision.obligations());
+            if(!ApprovalSecurity.quorum(approval.requirements(),approval.reviews()))throw ManagementAccess.denied();
+            for(var review:approval.reviews())if(review.decision()==EnterpriseReviewDecision.APPROVE){
+                reviewer(tx,review.reviewerUserId(),i,review.obligationId(),now);
+                var requirement=ApprovalSecurity.requirement(approval.requirements(),review.obligationId());
+                var expiry=ApprovalSecurity.requireCurrent(tx,codec,i.id(),"OPERATION",approval.id(),"sha256:"+i.requestDigest(),requirement,review.reviewerUserId(),now);
+                if(!Objects.equals(expiry,review.authenticationExpiresAtUnixMs()))throw ManagementAccess.denied();
+            }
         }
         EffectConsents.require(tx,codec,i,now);
     }
@@ -272,16 +279,19 @@ public final class EnterpriseOperations {
                 e.argumentsDigest(),ParameterRules.digest(codec,policy),matched,time));
             return matched;
         });
+        var approvalRequirements=ApprovalSecurity.requirements(tx,codec,decision.obligations());
         long epoch=tx.enterprise().authorizationEpoch();
         var consentPlan=EffectConsents.plan(tx,codec,e);
         var state=decision.decision()==Decision.ASK||consentPlan!=null?EnterpriseInvocationState.PENDING_APPROVAL:EnterpriseInvocationState.QUEUED;
+        long deadline=time+(state==EnterpriseInvocationState.PENDING_APPROVAL?approvalExpiry():lifetime);
+        if(state==EnterpriseInvocationState.PENDING_APPROVAL&&credentialExpiry!=null)deadline=Math.min(deadline,credentialExpiry);
         var i=new EnterpriseInvocation(context.requestId(),digest,e,state,1L,epoch,null,
-                time+(state==EnterpriseInvocationState.PENDING_APPROVAL?approvalExpiry():lifetime),List.of(),
+                deadline,List.of(),
                 request.downstreamIdempotencyKey(),null,decision.diagnosticId(),reconciliation(tx.load(),e.toolId()), null);
         for(var budget:budgets)tx.enterprise().reserveBudget(budget,i.id(),time);
         tx.enterprise().saveInvocation(i,time,0);
         for(var fact:parameterFacts.values())tx.enterprise().saveParameterFact(fact);
-        if(consentPlan!=null)consentPlan.save(tx,codec,i,(com.fasterxml.jackson.databind.JsonNode)codec.value(codec.json(request.request().arguments())),credentialExpiry,time);
+        if(consentPlan!=null)consentPlan.save(tx,codec,i,(com.fasterxml.jackson.databind.JsonNode)codec.value(codec.json(request.request().arguments())),credentialExpiry,time,ApprovalSecurity.exactRequirements(approvalRequirements));
         var owners=new TreeSet<String>();if(context.userId()!=null)owners.add(context.userId());
         var agents=new ArrayList<String>();if(context.agentId()!=null)agents.add(context.agentId());context.chain().forEach(h->agents.add(h.agentId()));
         for(String agent:agents){
@@ -300,7 +310,7 @@ public final class EnterpriseOperations {
         tx.enterprise().insightsContext(i.id(),request.executionContext());
         if(decision.decision()==Decision.ASK)tx.enterprise().saveApproval(new EnterpriseApproval(approvalId(i.id()),
                 EnterpriseApprovalType.OPERATION,i.id(),digest,epoch,tx.load().revision(),decision.obligations(),List.of(),
-                EnterpriseApprovalState.PENDING,1L,i.expiresAtUnixMs()),0);
+                EnterpriseApprovalState.PENDING,1L,i.expiresAtUnixMs(),approvalRequirements),0);
         audit(tx,actor,"INVOCATION_SUBMIT",i);return reply(projected(tx,i,time),i.revision());
     }
     public Store.Reply reserve(DirectoryService.Actor actor,String document){gateway(actor);var request=codec.model(document,EnterpriseReservationRequest.class);
@@ -472,23 +482,30 @@ public final class EnterpriseOperations {
         return i;
     }
     private void reviewer(Store.Session tx,String user,EnterpriseInvocation i,String obligation,long now){
-        var d=tx.load();var e=i.evaluation();if(new ManagementAccess(codec).superAdministrator(d,user)){var policyEntry=d.entries().get(Kind.POLICY.id(obligation));if(policyEntry==null||!policyEntry.enabled()||codec.model(policyEntry.document(),ControlPolicy.class).decision()!=Decision.ASK)throw ManagementAccess.denied();return;}if(user.equals(e.context().userId()))throw ManagementAccess.denied();
-        var agentIds=new ArrayList<String>();e.context().chain().forEach(h->agentIds.add(h.agentId()));if(e.context().agentId()!=null)agentIds.add(e.context().agentId());
-        for(var agent:agentIds){var a=codec.model(d.entries().get(Kind.AGENT.id(agent)).document(),ControlAgent.class);if(user.equals(a.ownerUserId()))throw ManagementAccess.denied();}
-        var entry=d.entries().get(Kind.POLICY.id(obligation));if(entry==null||!entry.enabled())throw ManagementAccess.denied();var policy=codec.model(entry.document(),ControlPolicy.class);
-        var teams=GroupGraph.memberships(d,codec,Kind.USER,user,true);if(policy.decision()!=Decision.ASK||!EnterpriseEvaluator.intersects(policy.approverTeams(),teams))throw ManagementAccess.denied();
-        var binding=codec.model(d.entries().get(Kind.BINDING.id(e.context().bindingId())).document(),ControlExecutionBinding.class);var access=new ManagementAccess(codec);
-        access.require(d,user,"operation.approve",Kind.TOOL_GROUP,binding.toolGroupId(),now);access.require(d,user,"operation.approve",Kind.DEVICE_GROUP,binding.deviceGroupId(),now);
+        ApprovalReviewers.policy(tx,codec,user,i,obligation,now);
     }
-    public Store.Reply decide(DirectoryService.Actor actor,String id,String document,String key){if(actor.userId()==null)throw ManagementAccess.denied();Ids.valid(key);var request=codec.model(document,EnterpriseApprovalDecisionRequest.class);
+    public Store.Reply decide(DirectoryService.Actor actor,String id,String document,String key){return decideAuthenticated(actor,null,id,document,key);}
+    public Store.Reply decideAuthenticated(DirectoryService.Actor actor,ReviewAuthentication authentication,String id,String document,String key){if(actor.userId()==null)throw ManagementAccess.denied();Ids.valid(key);var request=codec.model(document,EnterpriseApprovalDecisionRequest.class);
         return store.transaction(actor.tenant(),true,tx->{long now=now(tx);var a=tx.enterprise().approval(Ids.valid(id));if(a==null)throw new Failure(ErrorCode.NOT_FOUND,404,"Approval not found");var i=invocation(tx,a.invocationId());
             reviewer(tx,actor.userId(),i,request.obligationId(),now);if(a.approvalType()!=EnterpriseApprovalType.OPERATION||!a.obligationIds().contains(request.obligationId())||a.expiresAtUnixMs()<=now||a.authorizationEpoch()!=tx.enterprise().authorizationEpoch())throw ManagementAccess.denied();
-            String hash=DirectoryService.digest(id+"\n"+codec.json(request));var replay=tx.replay(actor.id(),key,hash);if(replay!=null)return replay;
-            decide(actor.tenant(),tx,i.evaluation(),now,true);if(!java.util.Objects.equals(a.revision(),request.expectedRevision())||a.state()!=EnterpriseApprovalState.PENDING&&request.decision()!=EnterpriseReviewDecision.REVOKE)throw Failure.conflict();
-            var reviews=new ArrayList<>(a.reviews());if(reviews.stream().anyMatch(r->r.obligationId().equals(request.obligationId())&&request.decision()!=EnterpriseReviewDecision.REVOKE))throw Failure.conflict();reviews.add(new EnterpriseApprovalReview(request.obligationId(),actor.userId(),request.decision(),now));
+            var decision=decide(actor.tenant(),tx,i.evaluation(),now,true);ApprovalSecurity.currentRequirements(tx,codec,a,decision.obligations());
+            var requirement=ApprovalSecurity.requirement(a.requirements(),request.obligationId());
+            if(request.decision()!=EnterpriseReviewDecision.APPROVE&&request.challengeId()!=null)throw Failure.validation();
+            String hash=DirectoryService.digest(id+"\n"+codec.json(request));var replay=tx.replay(actor.id(),key,hash);
+            if(replay!=null){if(request.decision()==EnterpriseReviewDecision.APPROVE)ApprovalSecurity.approve(tx,codec,actor,authentication,i.id(),"OPERATION",a.id(),"sha256:"+i.requestDigest(),request.expectedRevision(),a.authorizationEpoch(),requirement,request.challengeId(),now);return replay;}
+            if(!java.util.Objects.equals(a.revision(),request.expectedRevision())||a.state()!=EnterpriseApprovalState.PENDING&&request.decision()!=EnterpriseReviewDecision.REVOKE)throw Failure.conflict();
+            var reviews=new ArrayList<>(a.reviews());
+            if(reviews.stream().anyMatch(r->r.obligationId().equals(request.obligationId())&&r.reviewerUserId().equals(actor.userId())&&request.decision()!=EnterpriseReviewDecision.REVOKE))throw Failure.conflict();
+            if(request.decision()==EnterpriseReviewDecision.APPROVE&&reviews.stream().filter(r->r.obligationId().equals(request.obligationId())&&r.decision()==EnterpriseReviewDecision.APPROVE).map(EnterpriseApprovalReview::reviewerUserId).distinct().count()>=requirement.quorum())throw Failure.conflict();
+            Long authenticationExpiry=request.decision()==EnterpriseReviewDecision.APPROVE?ApprovalSecurity.approve(tx,codec,actor,authentication,i.id(),"OPERATION",a.id(),"sha256:"+i.requestDigest(),a.revision(),a.authorizationEpoch(),requirement,request.challengeId(),now):null;
+            for(var previous:reviews)if(request.decision()==EnterpriseReviewDecision.APPROVE&&previous.decision()==EnterpriseReviewDecision.APPROVE){
+                reviewer(tx,previous.reviewerUserId(),i,previous.obligationId(),now);
+                ApprovalSecurity.requireCurrent(tx,codec,i.id(),"OPERATION",a.id(),"sha256:"+i.requestDigest(),ApprovalSecurity.requirement(a.requirements(),previous.obligationId()),previous.reviewerUserId(),now);
+            }
+            reviews.add(new EnterpriseApprovalReview(request.obligationId(),actor.userId(),request.decision(),now,authenticationExpiry));
             var state=request.decision()==EnterpriseReviewDecision.REVOKE?EnterpriseApprovalState.REVOKED:request.decision()==EnterpriseReviewDecision.DENY?EnterpriseApprovalState.DENIED:
-                a.obligationIds().stream().allMatch(ob->reviews.stream().anyMatch(r->r.obligationId().equals(ob)&&r.decision()==EnterpriseReviewDecision.APPROVE))?EnterpriseApprovalState.APPROVED:EnterpriseApprovalState.PENDING;
-            var next=new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),reviews,state,a.revision()+1,a.expiresAtUnixMs());tx.enterprise().saveApproval(next,a.revision());
+                ApprovalSecurity.quorum(a.requirements(),reviews)?EnterpriseApprovalState.APPROVED:EnterpriseApprovalState.PENDING;
+            var next=new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),reviews,state,a.revision()+1,a.expiresAtUnixMs(),a.requirements());tx.enterprise().saveApproval(next,a.revision());
             if(state==EnterpriseApprovalState.APPROVED&&EffectConsents.approved(tx,codec,i,now)){if(i.state()!=EnterpriseInvocationState.PENDING_APPROVAL)throw Failure.conflict();var approved=changed(i,EnterpriseInvocationState.QUEUED,null,List.of(),null);
                 // The approved operation resumes (M5.5) with a fresh dispatch window, however long the review took.
                 var queued=new EnterpriseInvocation(approved.id(),approved.requestDigest(),approved.evaluation(),approved.state(),approved.revision(),approved.authorizationEpoch(),approved.reservedNonce(),consentDeadline(tx,i,now+lifetime),approved.completedResources(),approved.downstreamIdempotencyKey(),approved.resultDigest(),approved.diagnosticId(),approved.reconciliation(), null);tx.enterprise().saveInvocation(queued,now,i.revision());}
@@ -563,7 +580,7 @@ public final class EnterpriseOperations {
             if(i!=null&&!Set.of(EnterpriseInvocationState.SUCCEEDED,EnterpriseInvocationState.FAILED,EnterpriseInvocationState.PARTIAL,EnterpriseInvocationState.OUTCOME_UNKNOWN,EnterpriseInvocationState.CANCELLED,EnterpriseInvocationState.EXPIRED).contains(i.state())){
                 var next=changed(i,i.state()==EnterpriseInvocationState.EXECUTING?EnterpriseInvocationState.OUTCOME_UNKNOWN:EnterpriseInvocationState.CANCELLED,i.reservedNonce(),i.completedResources(),i.resultDigest());
                 tx.enterprise().saveInvocation(next,now(tx),i.revision());audit(tx,actor,"INVOCATION_CANCEL",next);
-                var a=tx.enterprise().approval(approvalId(i.id()));if(a!=null)tx.enterprise().saveApproval(new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),a.reviews(),EnterpriseApprovalState.CANCELLED,a.revision()+1,a.expiresAtUnixMs()),a.revision());
+                var a=tx.enterprise().approval(approvalId(i.id()));if(a!=null)tx.enterprise().saveApproval(new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),a.reviews(),EnterpriseApprovalState.CANCELLED,a.revision()+1,a.expiresAtUnixMs(),a.requirements()),a.revision());
             }
             return reply(Map.of("cancelled",true),tx.load().revision());});
     }
@@ -572,7 +589,7 @@ public final class EnterpriseOperations {
             if(!actor.userId().equals(i.evaluation().context().userId())){var binding=codec.model(tx.load().entries().get(Kind.BINDING.id(i.evaluation().context().bindingId())).document(),ControlExecutionBinding.class);new ManagementAccess(codec).require(tx.load(),actor.userId(),"operation.cancel",Kind.TOOL_GROUP,binding.toolGroupId(),now);new ManagementAccess(codec).require(tx.load(),actor.userId(),"operation.cancel",Kind.DEVICE_GROUP,binding.deviceGroupId(),now);}
             if(Set.of(EnterpriseInvocationState.SUCCEEDED,EnterpriseInvocationState.FAILED,EnterpriseInvocationState.PARTIAL,EnterpriseInvocationState.OUTCOME_UNKNOWN,EnterpriseInvocationState.CANCELLED,EnterpriseInvocationState.EXPIRED).contains(i.state()))throw Failure.conflict();
             var next=changed(i,i.state()==EnterpriseInvocationState.EXECUTING?EnterpriseInvocationState.OUTCOME_UNKNOWN:EnterpriseInvocationState.CANCELLED,i.reservedNonce(),i.completedResources(),i.resultDigest());tx.enterprise().saveInvocation(next,now,i.revision());
-            var a=tx.enterprise().approval(approvalId(i.id()));if(a!=null)tx.enterprise().saveApproval(new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),a.reviews(),EnterpriseApprovalState.CANCELLED,a.revision()+1,a.expiresAtUnixMs()),a.revision());
+            var a=tx.enterprise().approval(approvalId(i.id()));if(a!=null)tx.enterprise().saveApproval(new EnterpriseApproval(a.id(),a.approvalType(),a.invocationId(),a.requestDigest(),a.authorizationEpoch(),a.directoryRevision(),a.obligationIds(),a.reviews(),EnterpriseApprovalState.CANCELLED,a.revision()+1,a.expiresAtUnixMs(),a.requirements()),a.revision());
             audit(tx,actor,"INVOCATION_CANCEL",next);return reply(next,next.revision());});
     }
     /** Reading an invocation/result checks current authority again; old approval never revives a grant. */
@@ -673,16 +690,66 @@ public final class EnterpriseOperations {
             return historyIn(tx,i,cursor,limit,time);});
     }
     private long consentDeadline(Store.Session tx,EnterpriseInvocation i,long requested){
-        var p=tx.effectConsents().forOperation(i.id());return p==null?requested:Math.min(requested,p.expiresAt());
+        long deadline=requested;var approval=tx.enterprise().approval(approvalId(i.id()));
+        if(approval!=null){deadline=Math.min(deadline,approval.expiresAtUnixMs());for(var review:approval.reviews())if(review.authenticationExpiresAtUnixMs()!=null)deadline=Math.min(deadline,review.authenticationExpiresAtUnixMs());}
+        var p=tx.effectConsents().forOperation(i.id());
+        if(p!=null){
+            deadline=Math.min(deadline,p.expiresAt());
+            var preview=codec.model(p.document(),io.ololabs.toolgate.contracts.v2.EffectConsentPreview.class);
+            for(var review:tx.effectConsents().approvals(p.consentId())){
+                var requirement=ApprovalSecurity.requirement(preview.requirements(),review.obligationId());
+                if(requirement.stepUp()!=null){var proof=tx.enterprise().reviewProof("CONSENT",p.consentId(),review.obligationId(),review.reviewer());if(proof==null)throw ManagementAccess.denied();deadline=Math.min(deadline,proof.expiresAt());}
+            }
+        }
+        return deadline;
+    }
+    public Store.Reply reviewChallenge(DirectoryService.Actor actor,ReviewAuthentication authentication,String id,String document,boolean exactConsent){
+        if(actor.userId()==null)throw ManagementAccess.denied();
+        var request=codec.model(document,EnterpriseApprovalChallengeRequest.class);
+        return store.transaction(actor.tenant(),true,tx->{
+            long time=now(tx);EnterpriseInvocation i;EnterpriseApprovalRequirement requirement;
+            String target,digest,kind;long revision,deadline,epoch;
+            if(exactConsent){
+                i=invocation(tx,id);var decision=decide(actor.tenant(),tx,i.evaluation(),time,true);
+                var pending=tx.effectConsents().forOperation(i.id());if(pending==null)throw EffectConsents.required();
+                var view=EffectConsents.view(tx,codec,i,pending,time);
+                if(i.state()!=EnterpriseInvocationState.PENDING_APPROVAL||view.state()!=io.ololabs.toolgate.contracts.v2.EffectConsentState.PENDING
+                        ||!view.preview().requirements().equals(ApprovalSecurity.exactRequirements(ApprovalSecurity.requirements(tx,codec,decision.obligations()))))throw ManagementAccess.denied();
+                requirement=ApprovalSecurity.requirement(view.preview().requirements(),request.obligationId());
+                var votes=tx.effectConsents().approvals(pending.consentId());
+                if(votes.stream().anyMatch(v->v.obligationId().equals(request.obligationId())&&v.reviewer().equals(actor.userId()))
+                    ||votes.stream().filter(v->v.obligationId().equals(request.obligationId())).map(EffectConsentStore.Approval::reviewer).distinct().count()>=requirement.quorum())throw Failure.conflict();
+                target=pending.consentId();digest=pending.digest();kind="CONSENT";revision=view.revision();epoch=i.authorizationEpoch();
+                deadline=Math.min(i.expiresAtUnixMs(),pending.expiresAt());
+            }else{
+                var approval=tx.enterprise().approval(Ids.valid(id));if(approval==null)throw new Failure(ErrorCode.NOT_FOUND,404,"Approval not found");
+                i=invocation(tx,approval.invocationId());var decision=decide(actor.tenant(),tx,i.evaluation(),time,true);
+                if(approval.approvalType()!=EnterpriseApprovalType.OPERATION||approval.state()!=EnterpriseApprovalState.PENDING
+                        ||i.state()!=EnterpriseInvocationState.PENDING_APPROVAL||!KillEnforcement.currentEpoch(tx,approval.authorizationEpoch()))throw ManagementAccess.denied();
+                ApprovalSecurity.currentRequirements(tx,codec,approval,decision.obligations());
+                requirement=ApprovalSecurity.requirement(approval.requirements(),request.obligationId());
+                if(approval.reviews().stream().anyMatch(r->r.obligationId().equals(request.obligationId())&&r.reviewerUserId().equals(actor.userId()))
+                    ||approval.reviews().stream().filter(r->r.obligationId().equals(request.obligationId())&&r.decision()==EnterpriseReviewDecision.APPROVE)
+                        .map(EnterpriseApprovalReview::reviewerUserId).distinct().count()>=requirement.quorum())throw Failure.conflict();
+                target=approval.id();digest="sha256:"+approval.requestDigest();kind="OPERATION";revision=approval.revision();epoch=approval.authorizationEpoch();
+                deadline=Math.min(i.expiresAtUnixMs(),approval.expiresAtUnixMs());
+            }
+            if(revision!=request.expectedRevision())throw Failure.conflict();
+            ApprovalReviewers.require(tx,codec,actor.userId(),i,requirement,time);
+            var challenge=ApprovalSecurity.issue(tx,codec,actor,authentication,i.id(),kind,target,digest,revision,epoch,deadline,requirement,time);
+            tx.audit(actor.id(),"REVIEW_CHALLENGE","invocation:"+i.id(),revision,i.evaluation().context().requestId(),digest.substring(7));
+            return new Store.Reply(201,codec.json(challenge),revision);
+        });
     }
     public Store.Reply effectConsent(DirectoryService.Actor actor,String id){
         if(actor.userId()==null)throw ManagementAccess.denied();
         return store.transaction(actor.tenant(),true,tx->{long time=now(tx);var i=invocation(tx,id);requireRead(tx,actor,i,time);
             if(!actor.userId().equals(i.evaluation().context().userId()))EffectConsents.reviewer(tx,codec,actor.userId(),i,time);
             var p=tx.effectConsents().forOperation(i.id());if(p==null)throw new Failure(ErrorCode.NOT_FOUND,404,"Effect consent not found");
-            var view=EffectConsents.view(tx,codec,p);return reply(view,view.revision());});
+            var view=EffectConsents.view(tx,codec,i,p,time);return reply(view,view.revision());});
     }
-    public Store.Reply decideEffectConsent(DirectoryService.Actor actor,String id,String document,boolean revoke){
+    public Store.Reply decideEffectConsent(DirectoryService.Actor actor,String id,String document,boolean revoke){return decideEffectConsentAuthenticated(actor,null,id,document,revoke);}
+    public Store.Reply decideEffectConsentAuthenticated(DirectoryService.Actor actor,ReviewAuthentication authentication,String id,String document,boolean revoke){
         if(actor.userId()==null)throw ManagementAccess.denied();
         var request=codec.model(document,io.ololabs.toolgate.contracts.v2.EffectConsentApprovalRequest.class);
         return store.transaction(actor.tenant(),true,tx->{long time=now(tx);var i=invocation(tx,id);
@@ -690,23 +757,38 @@ public final class EnterpriseOperations {
             decide(actor.tenant(),tx,i.evaluation(),time,true);
             if(i.authorizationEpoch()!=tx.enterprise().authorizationEpoch())throw ManagementAccess.denied();
             var p=tx.effectConsents().forOperation(i.id());if(p==null)throw EffectConsents.required();
-            var view=EffectConsents.view(tx,codec,p);
+            var view=EffectConsents.view(tx,codec,i,p,time);
+            var requirement=ApprovalSecurity.requirement(view.preview().requirements(),request.obligationId());
+            ApprovalReviewers.require(tx,codec,actor.userId(),i,requirement,time);
             if(!view.revision().equals(request.expectedRevision())||!p.digest().equals(request.previewDigest()))throw Failure.conflict();
-            if(revoke)tx.effectConsents().revoke(p.consentId(),actor.userId(),time);
+            if(revoke){
+                if(request.challengeId()!=null)throw Failure.validation();
+                tx.effectConsents().revoke(p.consentId(),actor.userId(),time);
+                if(Set.of(EnterpriseInvocationState.PENDING_APPROVAL,EnterpriseInvocationState.QUEUED,EnterpriseInvocationState.RESERVED,
+                        EnterpriseInvocationState.DISPATCHED,EnterpriseInvocationState.EXECUTING).contains(i.state())){
+                    var state=Set.of(EnterpriseInvocationState.DISPATCHED,EnterpriseInvocationState.EXECUTING).contains(i.state())?EnterpriseInvocationState.OUTCOME_UNKNOWN:EnterpriseInvocationState.CANCELLED;
+                    var ended=changed(i,state,i.reservedNonce(),i.completedResources(),i.resultDigest());tx.enterprise().saveInvocation(ended,time,i.revision());
+                    audit(tx,actor,"INVOCATION_CONSENT_REVOKED",ended);
+                }
+            }
             else{
                 if(i.state()!=EnterpriseInvocationState.PENDING_APPROVAL||view.state()!=io.ololabs.toolgate.contracts.v2.EffectConsentState.PENDING)throw Failure.conflict();
                 var credential=tx.enterprise().userCredentialDeadline(i.id());
                 if(i.expiresAtUnixMs()<=time||credential!=null&&credential<=time)throw ManagementAccess.denied();
-                tx.effectConsents().approve(p.consentId(),p.digest(),actor.userId(),i.authorizationEpoch(),time);
+                var votes=tx.effectConsents().approvals(p.consentId());
+                if(votes.stream().anyMatch(v->v.obligationId().equals(request.obligationId())&&v.reviewer().equals(actor.userId()))
+                        ||votes.stream().filter(v->v.obligationId().equals(request.obligationId())).map(EffectConsentStore.Approval::reviewer).distinct().count()>=requirement.quorum())throw Failure.conflict();
+                ApprovalSecurity.approve(tx,codec,actor,authentication,i.id(),"CONSENT",p.consentId(),p.digest(),view.revision(),i.authorizationEpoch(),requirement,request.challengeId(),time);
+                tx.effectConsents().approve(p.consentId(),p.digest(),request.obligationId(),actor.userId(),i.authorizationEpoch(),time);
                 var decision=decide(actor.tenant(),tx,i.evaluation(),time,true);var policy=tx.enterprise().approval(approvalId(i.id()));
-                if(decision.decision()!=Decision.ASK||policy!=null&&policy.state()==EnterpriseApprovalState.APPROVED){
+                if(EffectConsents.approved(tx,codec,i,time)&&(decision.decision()!=Decision.ASK||policy!=null&&policy.state()==EnterpriseApprovalState.APPROVED)){
                     fresh(actor.tenant(),tx,i,time);
                     var queued=new EnterpriseInvocation(i.id(),i.requestDigest(),i.evaluation(),EnterpriseInvocationState.QUEUED,i.revision()+1,
                         i.authorizationEpoch(),null,consentDeadline(tx,i,time+lifetime),i.completedResources(),i.downstreamIdempotencyKey(),i.resultDigest(),i.diagnosticId(),i.reconciliation(), null);
                     tx.enterprise().saveInvocation(queued,time,i.revision());
                 }
             }
-            var next=EffectConsents.view(tx,codec,p);
+            var next=EffectConsents.view(tx,codec,i,p,time);
             tx.audit(actor.id(),revoke?"EFFECT_CONSENT_REVOKE":"EFFECT_CONSENT_APPROVE","invocation:"+i.id(),next.revision(),i.evaluation().context().requestId(),p.digest().substring(7));
             return reply(next,next.revision());
         });
