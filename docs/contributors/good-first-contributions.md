@@ -161,6 +161,11 @@ Explain the problem and resulting behavior in one or two sentences. Add
 exact checks you ran, their results and checks not run; do not check the full
 repository gate box unless you executed it successfully.
 
+In your fork, open **Actions** and enable workflows once. Push a branch containing
+`.github/workflows/fork-ci.yml` to start **Contributor CI** in your fork. Open
+**Actions > Contributor CI** there to see the result. For an older branch, merge
+the latest upstream `main` into it before pushing.
+
 Open the **Checks** tab and select **PR contribution policy / contribution-policy**
 to see the failed step and its log. This check runs when a PR opens or receives
 new commits, including PRs from forks. It checks source license headers, npm
@@ -171,6 +176,10 @@ sample. If your bot changes the generated permission guide, run
 `bot/PERMISSIONS.md`. The job also runs the same regression tests as
 CI preflight, including the bot Quickstart catalog and wrappers. Fix the path
 or configuration named in the log and push to the same branch to run it again.
+
+CodeRabbit reviews draft and ready PRs targeting the default branch. It checks
+new changes when you push to the PR branch, subject to its review limits.
+Read the feedback in the PR conversation and reply on the relevant thread.
 
 Respond to review questions in the PR. Make requested edits locally, rerun the
 affected checks, commit and push to the same branch; the PR updates automatically.

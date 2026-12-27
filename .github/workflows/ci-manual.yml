@@ -34,6 +34,10 @@ jobs:
       run_tests: true
   coverage:
     needs: foundation
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
     uses: ./.github/workflows/quality-summary.yml
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
