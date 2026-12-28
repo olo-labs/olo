@@ -4,6 +4,8 @@ name: control
 'on':
   workflow_call: null
 permissions:
+  checks: read
+  actions: write
   contents: read
   pull-requests: read
 concurrency:
@@ -26,6 +28,11 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/policy.yml
   container-and-replicas:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    if: needs.clients.outputs.complete == 'true'
     needs: [clients, policy-compatibility]
     runs-on: ubuntu-24.04
     timeout-minutes: 45

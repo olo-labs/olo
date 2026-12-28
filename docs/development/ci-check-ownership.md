@@ -21,6 +21,80 @@ run for all changed paths, alongside the focused contributor checks. Fork CI
 does not invoke production image qualification, coverage/Sonar or publishers;
 the main ToolGate CI push graph remains excluded from forks.
 
+## macOS child execution and capacity
+
+All macOS stages use the isolated `macos-worker.yml` child workflow.
+Foundation's macOS Python SDK stage and both native macOS architectures have
+Linux controller jobs. The client workflow keeps one native build/test body:
+parent runs select Linux/Windows, and validated child requests select exactly
+one macOS target. No build or test step uses blanket error suppression.
+
+The controller accepts only GitHub's explicit hosted-runner acquisition error
+on a completed, cancelled macOS job with runner ID zero, an empty runner name
+and no steps. That case emits an Actions warning and an `unavailable` receipt
+while the parent controller succeeds. The child retains GitHub's cancelled
+job status; GitHub may label the child workflow itself `cancelled` or `failure`.
+Both aggregate labels are accepted only when the complete job list proves one
+capacity-only Mac cancellation and every other job succeeded or was skipped.
+Any assigned runner, started step, test/build failure, ordinary
+cancellation, missing evidence, API error or observation timeout fails the
+parent. Linux and Windows failure handling is unchanged.
+
+Skipped conditional jobs can retain a macOS runner label in GitHub's API. They
+do not count as an execution slot, and are accepted as skipped only with no
+assigned runner or executed steps. Native build-version materialization uses
+an explicit Bash shell on every OS so the parent/child run-number fallback is
+identical on Windows, Linux and macOS.
+
+Each request binds the repository, parent run/attempt, controller commit, source
+commit, original build/version numbers, requested platform and a unique
+correlation ID. Dispatch occurs once; an uncertain dispatch is looked up, never
+replayed. The child validates a live parent attempt before scheduling macOS.
+The parent verifies the child workflow, ref, controller commit, correlation ID
+and first attempt before accepting results. A moved branch or rerun of the
+child is rejected rather than accepted as the original execution.
+
+Caller workflows permit `actions: write` for dispatch and cancellation, and
+`checks: read` to verify GitHub runner-capacity annotations, including private
+repositories. Only
+the Linux controllers use that permission to execute controller code checked
+out at `github.workflow_sha`. Native workers, SDK workers and validation jobs
+have read-only repository/Actions permissions; no release secrets are inherited.
+Development overlays come only from the bound parent run. Successful native
+artifacts are downloaded by exact name from that child, checked for unsafe ZIP
+paths and links, staged outside the source tree, and uploaded into the parent
+alongside a `macos-child-*` receipt. This is an authenticated, source-bound child
+import, not a claim that the original macOS execution occurred in the parent run.
+
+Both current native receipts are required before constructing a public client
+bundle. An unavailable target suppresses that bundle and dependent image,
+tenant qualification and publication stages, with a warning. An unavailable
+macOS SDK stage also suppresses release promotion. Release verification rejects
+the successful capacity-warning step; warning-green CI is incomplete macOS
+qualification and is not a publishable release. No previous run's macOS package
+is substituted, and the normal manifest still requires real platform packages.
+
+GitHub must register the child workflow before accepting dispatch. A path-filtered
+push of `macos-worker.yml` runs a read-only, Linux-only registration job; validation,
+native and SDK jobs are guarded to run only for `workflow_dispatch`. This lets a
+new branch register its worker before full CI reaches the controller. Installing
+the worker on the default branch also makes it discoverable for dispatch.
+Contributors must sync the worker into the branch being tested, enable Actions,
+and permit the scoped Actions write token. An inaccessible or unregistered worker
+(HTTP 404), denied token or invalid dispatch is a configuration failure with an
+explicit diagnostic, not a capacity warning. Explicit rejected dispatches are
+not replayed or looked up as uncertain executions.
+Controller and child code must resolve to the same commit; rerun a fresh parent
+after the controlling branch advances. SDK children have a 30-minute execution
+timeout; native children retain 45 minutes. Controllers bound observation to
+75 minutes and attempt cancellation of a known child on parent cancellation.
+If the parent runner is lost or a dispatch response is unconfirmed, child
+execution can persist until its own timeout; it cannot publish a release.
+
+Local regression and configuration checks do not qualify live GitHub dispatch,
+runner-capacity behavior or six-platform runtime acceptance. Those require
+hosted execution after the worker registration job has run.
+
 | Check | Main owner |
 | --- | --- |
 | Branch and merged PR title admission | admission |

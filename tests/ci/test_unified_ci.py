@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import sys
 import unittest
+from tests.ci.native_matrix import default_rows
 from unittest.mock import patch
 
 import yaml
@@ -53,6 +54,13 @@ class SameRunReleaseTests(unittest.TestCase):
 
     def test_publisher_consumes_one_run_without_waiting_for_itself(self):
         self.assertEqual(self.select(), dict.fromkeys(development.WORKFLOWS, 123))
+
+    def test_warning_green_mac_capacity_never_qualifies_a_release(self):
+        self.jobs.append(dict(name='foundation / python-sdk-macos', status='completed',
+            conclusion='success', steps=[dict(name='macOS unavailable - qualification incomplete',
+                                             conclusion='success')]))
+        with self.assertRaisesRegex(ValueError, 'qualification is incomplete'):
+            self.select()
 
     def test_every_gate_and_native_failure_skip_or_missing_result_blocks_release(self):
         original = copy.deepcopy(self.jobs)
@@ -115,7 +123,7 @@ class SharedCheckOwnershipTests(unittest.TestCase):
         self.assertEqual(set(jobs['images']['needs']), {'foundation','clients','coverage','zero-trust-diagnostics'})
         self.assertNotIn('release',jobs)
         native = workflow('client.yml')['jobs']['native']
-        self.assertEqual({row['target'] for row in native['strategy']['matrix']['include']}, set(TARGETS))
+        self.assertEqual({row['target'] for row in default_rows(native) + workflow('client.yml')['jobs']['native-macos']['strategy']['matrix']['include']}, set(TARGETS))
         self.assertFalse(native['strategy']['fail-fast'])
         # Compatibility callers retain their full native checks by default.
         self.assertFalse(workflow('client.yml')['on']['workflow_call']['inputs']['shared_checks']['default'])

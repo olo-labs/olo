@@ -258,8 +258,10 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
     def test_one_tag_entry_and_one_environment_preserve_all_attestations(self):
         workflows={p.stem:yaml.safe_load(p.read_text()) for p in (ROOT/'.github/workflows').glob('*.yml')}
         automatic = {name for name, doc in workflows.items() if 'push' in doc.get('on', {})}
-        self.assertEqual(automatic, {'ci', 'fork-ci'})
-        for name in automatic:
+        self.assertEqual(automatic, {'ci', 'fork-ci', 'macos-worker'})
+        self.assertEqual(workflows['macos-worker']['on']['push'],
+                         {'paths':['.github/workflows/macos-worker.yml']})
+        for name in automatic-{'macos-worker'}:
             self.assertEqual(workflows[name]['on']['push'], {'branches': ['**']})
         self.assertEqual(set(workflows['tenant-qualification']['on']),{'workflow_dispatch'})
         self.assertNotIn('release-foundation',workflows)

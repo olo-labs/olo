@@ -69,6 +69,11 @@ POLICY = {
     'gateway.container-and-replicas': 'legacy',
     'policy.enterprise-access': 'legacy',
     'client.native': 'native',
+    'client.native-macos': 'macos-child',
+    'foundation.python-sdk-macos': 'macos-child',
+    'macos-worker.validate': 'macos-child',
+    'macos-worker.register': 'macos-child',
+    'macos-worker.sdk': 'macos-child',
     'client.public-bundle': 'artifacts',
     'tenant-qualification.evidence': 'artifacts',
     'control.container-and-replicas': 'artifacts',
@@ -88,6 +93,7 @@ POLICY = {
     'manual-development-release.publish-marketplace': 'publication',
 }
 REASONS = {
+    'macos-child': 'Requires authenticated same-repository child dispatch, runner assignment metadata and source/attempt-bound artifact import; offline classifier and controller regressions run in tests/ci.',
     'dotnet-sdk': 'Requires a .NET 10 SDK host; run python tools/dotnet/check.py directly. The generic local replay image has no .NET SDK.',
     'hosted-diagnostics': 'Hosted scorecard artifact and Actions summary publication; execute tools/security/scorecard.py --execute locally. Missing case adapters are explicit acceptance gaps, never a passing security gate.',
     'hosted-report': 'Reporting-only coverage collection and Sonar upload use hosted repository variables, optional secrets and Actions summaries; collector helpers can run independently locally.',

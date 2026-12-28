@@ -21,8 +21,9 @@ name: Build and release binaries
         type: string
         default: ''
 permissions:
+  checks: read
   contents: read
-  actions: read
+  actions: write
   pull-requests: read
 concurrency:
   group: product-release-${{ github.ref_name }}
@@ -97,7 +98,7 @@ jobs:
       run_tests: true
   images:
     needs: [select, foundation, clients]
-    if: needs.select.outputs.reuse != 'true'
+    if: needs.select.outputs.reuse != 'true' && needs.clients.outputs.complete == 'true'
     uses: ./.github/workflows/images.yml
     with:
       source_sha: ${{ needs.select.outputs.commit }}
@@ -105,7 +106,7 @@ jobs:
   collect:
     name: Collect immutable release bundle
     needs: [select, preflight, foundation, clients, images]
-    if: needs.select.outputs.reuse != 'true'
+    if: needs.select.outputs.reuse != 'true' && needs.foundation.outputs.macos_complete == 'true' && needs.clients.outputs.complete == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

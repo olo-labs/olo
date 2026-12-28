@@ -39,6 +39,14 @@ Automatic CI needs no repository variable. To pause it, disable the relevant
 workflow in GitHub Actions. On upstream main the merged PR title must start
 with the exact, case-sensitive prefix `RC:`.
 
+macOS stages run in isolated child workflows. Confirmed failure to acquire a
+hosted macOS runner produces a parent warning-success; failures after assignment
+remain failures. Missing macOS qualification prevents a complete client bundle
+and release promotion. Push the worker workflow to run its Linux-only registration job before dispatch,
+or install it on the default branch; keep the tested branch in sync. See the [shared capacity policy and trust
+boundary](ci-check-ownership.md#macos-child-execution-and-capacity), which applies
+to Contributor CI, automatic/manual ToolGate CI and release callers.
+
 - Main push: the commit-to-PR API finds the merged PR for the exact pushed commit
   and checks its title. Merge, squash and rebase commits use the same rule; the
   commit message is not checked. A direct push without a merged PR is not admitted.
