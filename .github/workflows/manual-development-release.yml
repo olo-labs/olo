@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Manual development release (qualify and publish)
 permissions:
+  actions: write
   contents: read
   pull-requests: read
 concurrency:
@@ -9,6 +10,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   select:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-24.04
     outputs:
@@ -40,6 +45,10 @@ jobs:
         path: build/manual-development/selection/
         if-no-files-found: error
   prepare:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     needs: select
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-24.04
@@ -107,7 +116,7 @@ jobs:
   build:
     name: Build and qualify publication images
     needs: [select, foundation, native]
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && needs.native.outputs.complete == 'true'
     uses: ./.github/workflows/images.yml
     with:
       source_sha: ${{ needs.select.outputs.source_sha }}
@@ -116,7 +125,7 @@ jobs:
   publish:
     name: Publish coherent release from this run
     needs: [select, preflight, foundation, native, build]
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && needs.foundation.outputs.macos_complete == 'true' && needs.native.outputs.complete == 'true'
     uses: ./.github/workflows/development-release.yml
     secrets: inherit
     with:

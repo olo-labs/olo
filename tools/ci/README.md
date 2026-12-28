@@ -105,6 +105,11 @@ Commit messages and manual comments do not override PR title admission.
 Local replay runs selected job bodies independently of these hosted
 trigger rules.
 
+All macOS execution uses the [child runner capacity policy](../../docs/development/ci-check-ownership.md#macos-child-execution-and-capacity).
+Linux controllers distinguish GitHub's confirmed never-assigned runner from
+actual execution failure. Their authenticated dispatch/import is covered by
+offline regressions, but live child hand-off is outside local replay coverage.
+
 The first replay builds [`local.Dockerfile`](local.Dockerfile), downloads toolchains
 and can use several GB. Replay runs in a privileged Linux container with its own
 Docker daemon. It exports the current working tree, including uncommitted source,

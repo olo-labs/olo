@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 import subprocess
 import unittest
+from tests.ci.native_matrix import default_rows
 from unittest.mock import patch
 from tools.ci import local
 from tools.contracts import generate
@@ -175,7 +176,8 @@ class LocalCiTests(unittest.TestCase):
 
     def test_native_matrix_is_preserved_in_inventory(self):
         rows = {row['id']: row for row in local.inventory(self.workflows)}
-        self.assertEqual(len(rows['client.native']['matrix']['include']), 6)
+        self.assertEqual(len(default_rows({'strategy':{'matrix':rows['client.native']['matrix']}})), 4)
+        self.assertEqual(len(rows['client.native-macos']['matrix']['include']), 2)
         self.assertEqual(rows['client.native']['kind'], 'native')
 
     def test_real_triggers_including_release_and_development_are_loaded(self):

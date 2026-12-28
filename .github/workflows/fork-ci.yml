@@ -5,6 +5,7 @@ name: Contributor CI
   push:
     branches: ['**']
 permissions:
+  actions: write
   contents: read
   pull-requests: read
 concurrency:
@@ -12,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    permissions:
+      contents: read
+      pull-requests: read
     if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 20

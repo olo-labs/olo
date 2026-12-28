@@ -1,0 +1,83 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+name: Isolated macOS worker
+run-name: macos-${{ fromJSON(inputs.request).request_id }}
+'on':
+  workflow_dispatch:
+    inputs:
+      request:
+        type: string
+        required: true
+        description: Validated parent run/attempt, source, runner and correlation binding
+permissions:
+  contents: read
+  actions: write
+  pull-requests: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      request: ${{ steps.request.outputs.request }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ github.workflow_sha }}
+        persist-credentials: false
+    - id: request
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 tools/ci/macos_child.py validate
+  native:
+    needs: validate
+    if: fromJSON(needs.validate.outputs.request).kind == 'native'
+    uses: ./.github/workflows/client.yml
+    with:
+      macos_worker: true
+      macos_target: ${{ fromJSON(needs.validate.outputs.request).target }}
+      source_sha: ${{ fromJSON(needs.validate.outputs.request).source_sha }}
+      build_number: ${{ fromJSON(needs.validate.outputs.request).build_number }}
+      version_build: ${{ fromJSON(needs.validate.outputs.request).version_build }}
+      development_source: ${{ fromJSON(needs.validate.outputs.request).development_source }}
+      overlay_run_id: ${{ fromJSON(needs.validate.outputs.request).parent_id }}
+      shared_checks: ${{ fromJSON(needs.validate.outputs.request).shared_checks }}
+      run_tests: ${{ fromJSON(needs.validate.outputs.request).run_tests }}
+  sdk:
+    needs: validate
+    if: fromJSON(needs.validate.outputs.request).kind == 'sdk'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    runs-on: ${{ fromJSON(needs.validate.outputs.request).runner }}
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ fromJSON(needs.validate.outputs.request).source_sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ fromJSON(needs.validate.outputs.request).development_source }}
+      with:
+        name: manual-development-source
+        path: .
+        run-id: ${{ fromJSON(needs.validate.outputs.request).parent_id }}
+        github-token: ${{ github.token }}
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive exact parent build version
+      env:
+        PARENT_BUILD: ${{ fromJSON(needs.validate.outputs.request).version_build }}
+      run: 'python -m pip install -r tools/release/notes-requirements.txt
+
+        python tools/release/config.py --build "$PARENT_BUILD"
+
+        '
+    - run: python -m pip install -e "tool-sdk/python-sdk[identity,build]"
+    - run: python -m unittest discover -s tool-sdk/python-sdk/tests -v
+    - run: python -m pip wheel --no-deps --wheel-dir build/python-dist tool-sdk/python-sdk

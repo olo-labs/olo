@@ -1,0 +1,237 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise child dispatch, strict classification and source-bound artifact import."""
+import io
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import yaml
+from tools.ci import macos_child as child
+from tools.ci.macos_capacity import ACQUISITION_ERROR
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def request(**changes):
+    return dict(dict(request_id='f'*32, parent_id='123', parent_attempt='2',
+                     controller_sha='a'*40, source_sha='b'*40, ref='refs/heads/main',
+                     kind='sdk', runner='macos-latest', target='', build_number='',
+                     version_build='7', development_source=False, run_tests=True,
+                     shared_checks=False), **changes)
+
+
+def run(**changes):
+    return dict(dict(id=456, path=child.WORKFLOW, event='workflow_dispatch', head_sha='a'*40,
+                     head_branch='main', display_title='macos-'+'f'*32, run_attempt=1,
+                     repository=dict(full_name='olo-labs/olo'), status='completed', conclusion='success'),
+                **changes)
+
+
+class ChildControllerTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.environment = dict(GITHUB_REPOSITORY='olo-labs/olo', GITHUB_RUN_ID='123',
+            GITHUB_RUN_ATTEMPT='2', GITHUB_SHA='a'*40, GITHUB_OUTPUT=str(self.root/'output'),
+            MACOS_KIND='sdk', MACOS_RUNNER='macos-latest', MACOS_TARGET='',
+            MACOS_SOURCE_SHA='b'*40, MACOS_CONTROLLER_SHA='a'*40,
+            MACOS_REF='refs/heads/main', MACOS_BUILD_NUMBER='', MACOS_VERSION_BUILD='7',
+            MACOS_DEVELOPMENT_SOURCE='false', MACOS_SHARED_CHECKS='false', MACOS_RUN_TESTS='true')
+        self.patch_env = patch.dict(os.environ, self.environment, clear=True)
+        self.patch_env.start(); self.addCleanup(self.patch_env.stop)
+        self.patch_output = patch.object(child, 'OUTPUT', self.root/'result')
+        self.patch_output.start(); self.addCleanup(self.patch_output.stop)
+        self.mac = dict(id=789, status='completed', conclusion='success',
+                        labels=['macos-latest'], runner_id=42, runner_name='hosted-mac',
+                        steps=[dict(name='Tests', conclusion='success')])
+        self.validation = dict(id=788, status='completed', conclusion='success', labels=['ubuntu-24.04'])
+        self.annotations = [dict(annotation_level='failure', message=ACQUISITION_ERROR)]
+
+    def execute(self, workflow_run, jobs, *, uncertain=False):
+        def pages(path, key=None):
+            if '/jobs' in path: return jobs
+            if '/annotations' in path: return self.annotations
+            return [workflow_run]
+        def api(path, **kwargs):
+            if uncertain: raise ValueError('uncertain dispatch')
+        with patch.object(child, 'api', side_effect=api) as calls, \
+                patch.object(child, 'pages', side_effect=pages), \
+                patch.object(child.uuid, 'uuid4', return_value=SimpleNamespace(hex='f'*32)):
+            child.run_child()
+        self.assertEqual(sum(call.kwargs.get('method') == 'POST' for call in calls.call_args_list), 1)
+
+    def test_success_keeps_parent_build_identity_and_succeeds(self):
+        self.execute(run(), [self.validation, self.mac])
+        receipt = json.loads((child.OUTPUT/'receipt.json').read_text())
+        self.assertEqual(receipt['request'], request())
+        self.assertEqual(receipt['state'], 'success')
+        self.assertEqual(receipt['child_id'], 456)
+        self.assertIn('available=true', (self.root/'output').read_text())
+
+    def test_only_confirmed_never_assigned_capacity_returns_warning_success(self):
+        mac = dict(self.mac, conclusion='cancelled', runner_id=0, runner_name='', steps=[])
+        self.execute(run(conclusion='cancelled'), [self.validation, mac])
+        self.assertIn('available=false', (self.root/'output').read_text())
+        self.assertEqual(json.loads((child.OUTPUT/'receipt.json').read_text())['state'], 'unavailable')
+
+    def test_an_uncertain_dispatch_is_discovered_without_replay(self):
+        self.execute(run(), [self.validation, self.mac], uncertain=True)
+
+    def test_unconfirmed_dispatch_and_observation_timeout_never_replay(self):
+        with patch.object(child, 'api', side_effect=ValueError('uncertain')) as calls, \
+                patch.object(child, 'pages', return_value=[]), self.assertRaises(ValueError):
+            child.run_child()
+        self.assertEqual(calls.call_count, 1)
+        with patch.object(child, 'api', return_value=None) as calls, \
+                patch.object(child.time, 'monotonic', side_effect=[0, 5000]), self.assertRaises(ValueError):
+            child.run_child()
+        self.assertEqual(calls.call_count, 1)
+
+    def test_parent_cancellation_only_cancels_its_bound_child(self):
+        child.write_receipt(request(), state='waiting', child_id=456, child_attempt=1)
+        with patch.object(child, 'api', side_effect=[run(status='in_progress'), None]) as calls:
+            child.cancel_child()
+        self.assertEqual(calls.call_args_list[-1].args, ('repos/olo-labs/olo/actions/runs/456/cancel',))
+        self.assertEqual(calls.call_args_list[-1].kwargs, dict(method='POST'))
+        with patch.dict(os.environ, GITHUB_RUN_ATTEMPT='3'), \
+                patch.object(child, 'api') as calls, self.assertRaises(ValueError):
+            child.cancel_child()
+        calls.assert_not_called()
+
+    def test_started_errors_and_non_mac_errors_fail_the_parent(self):
+        for jobs in ([dict(self.mac, conclusion='failure')],
+                     [dict(self.mac, conclusion='cancelled')],
+                     [dict(self.mac, steps=[dict(name='Tests', conclusion='failure')])],
+                     [self.mac, dict(self.validation, conclusion='failure')]):
+            with self.subTest(jobs=jobs), self.assertRaises(ValueError):
+                self.execute(run(conclusion='failure'), jobs)
+
+    def test_child_source_controller_ref_attempt_and_repository_cannot_drift(self):
+        for changes in (dict(head_sha='c'*40), dict(head_branch='other'), dict(run_attempt=2),
+                        dict(path='.github/workflows/ci.yml'), dict(event='push'),
+                        dict(repository=dict(full_name='other/repo')), dict(display_title='other')):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                child.verify_child(run(**changes), request(), 'olo-labs/olo')
+
+    def test_worker_requires_current_live_parent_attempt(self):
+        event = self.root/'event.json'
+        event.write_text(json.dumps(dict(inputs=dict(request=json.dumps(request())))))
+        os.environ['GITHUB_EVENT_PATH'] = str(event)
+        parent = dict(head_sha='a'*40, run_attempt=2, status='in_progress',
+                      repository=dict(full_name='olo-labs/olo'))
+        with patch.object(child, 'api', return_value=parent): child.validate_child()
+        for change in (dict(head_sha='c'*40), dict(run_attempt=1), dict(status='completed'),
+                       dict(repository=dict(full_name='other/repo'))):
+            with self.subTest(change=change), patch.object(child, 'api', return_value=dict(parent, **change)), \
+                    self.assertRaises(ValueError):
+                child.validate_child()
+
+    def test_public_bundle_requires_both_current_receipts_and_blocks_missing_mac(self):
+        folder = self.root/'receipts'
+        for target, runner in child.RUNNERS.items():
+            destination = folder/target; destination.mkdir(parents=True)
+            receipt = dict(schemaVersion=1, request=request(kind='native', target=target, runner=runner),
+                           state='success', child_id=456, child_attempt=1)
+            (destination/'receipt.json').write_text(json.dumps(receipt))
+        self.assertTrue(child.completeness(folder))
+        path = next(folder.glob('*/receipt.json'))
+        receipt = json.loads(path.read_text()); receipt['state'] = 'unavailable'
+        path.write_text(json.dumps(receipt))
+        self.assertFalse(child.completeness(folder))
+        receipt['request']['parent_attempt'] = '1'; path.write_text(json.dumps(receipt))
+        with self.assertRaises(ValueError): child.completeness(folder)
+        path.unlink()
+        with self.assertRaises(ValueError): child.completeness(folder)
+
+    def test_release_gate_rejects_warning_green_qualification(self):
+        job = dict(steps=[dict(name=child.WARNING_STEP, conclusion='success')])
+        with self.assertRaises(ValueError): child.require_qualified([job])
+        job['steps'][0]['conclusion'] = 'skipped'
+        child.require_qualified([job])
+
+    def test_native_artifacts_require_exact_names_and_are_imported_outside_source(self):
+        req = request(kind='native', target='aarch64-apple-darwin', runner='macos-15')
+        names = ['endpoint-client-'+req['target'], 'native-qualification-'+req['target']]
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, 'w') as archive: archive.writestr('package.bin', b'checked bytes')
+        with patch.object(child, 'pages', return_value=[dict(name=name, id=i+1, expired=False)
+                                                      for i, name in enumerate(names)]), \
+                patch.object(child, 'api', return_value=raw.getvalue()):
+            child.import_native('olo-labs/olo', 456, req)
+        for name in names:
+            self.assertEqual((child.OUTPUT/'artifacts'/name/'package.bin').read_bytes(), b'checked bytes')
+        with patch.object(child, 'pages', return_value=[]), self.assertRaises(ValueError):
+            child.import_native('olo-labs/olo', 456, req)
+
+    def test_zip_traversal_absolute_paths_and_symlinks_are_rejected(self):
+        for name in ('../escape', '/escape', 'C:/escape', 'folder\\escape', 'link'):
+            raw = io.BytesIO()
+            with zipfile.ZipFile(raw, 'w') as archive:
+                # Preserve malicious ZIP header bytes even on a Windows test host.
+                with patch.object(zipfile.os, 'sep', '/'):
+                    item = zipfile.ZipInfo(name)
+                if name == 'link': item.external_attr = 0o120777 << 16
+                archive.writestr(item, b'private')
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                child.extract_artifact(raw.getvalue(), self.root/'untrusted')
+
+
+class MacosWorkflowTests(unittest.TestCase):
+    def workflow(self, name):
+        return yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())
+
+    def test_only_child_can_schedule_mac_native_jobs(self):
+        client = self.workflow('client')
+        include = client['jobs']['native']['strategy']['matrix']['include']
+        self.assertIn('inputs.macos_worker', include)
+        self.assertIn('inputs.macos_target', include)
+        self.assertNotIn('exclude', client['jobs']['native']['strategy']['matrix'])
+        from tests.ci.native_matrix import default_rows
+        self.assertEqual(len(default_rows(client['jobs']['native'])), 4)
+        self.assertFalse(any(row['runner'].startswith('macos') for row in default_rows(client['jobs']['native'])))
+        self.assertEqual(client['jobs']['native-macos']['runs-on'], 'ubuntu-24.04')
+        self.assertEqual(client['jobs']['native']['permissions']['actions'], 'read')
+        self.assertEqual(client['jobs']['native-macos']['permissions']['actions'], 'write')
+        self.assertIn('!inputs.macos_worker', client['jobs']['native-macos']['if'])
+        self.assertIn('!inputs.macos_worker', client['jobs']['public-bundle']['if'])
+        foundation = self.workflow('foundation')
+        self.assertNotIn('macos-latest', str(foundation['jobs']['python-sdk']['strategy']))
+        self.assertEqual(foundation['jobs']['python-sdk-macos']['runs-on'], 'ubuntu-24.04')
+        self.assertIn('python-sdk-macos', foundation['jobs']['check']['needs'])
+
+    def test_all_declared_mac_stages_use_the_common_child_boundary(self):
+        for path in (ROOT/'.github/workflows').glob('*.yml'):
+            workflow = yaml.safe_load(path.read_text())
+            for name, job in workflow['jobs'].items():
+                declaration = str(job.get('strategy', {}))+' '+str(job.get('runs-on', ''))
+                if 'macos-' in declaration.lower():
+                    with self.subTest(workflow=path.stem, job=name):
+                        self.assertIn((path.stem, name), {('client', 'native'), ('client', 'native-macos')})
+        worker = self.workflow('macos-worker')
+        self.assertEqual(worker['jobs']['native']['with']['macos_worker'], True)
+        self.assertEqual(worker['jobs']['native']['needs'], 'validate')
+        self.assertEqual(worker['jobs']['sdk']['needs'], 'validate')
+        self.assertEqual(worker['jobs']['sdk']['permissions']['actions'], 'read')
+        self.assertEqual(worker['jobs']['validate']['permissions']['actions'], 'read')
+
+    def test_every_caller_suppresses_material_dependent_work_when_mac_is_missing(self):
+        for name in ('ci', 'ci-manual', 'build-release'):
+            self.assertIn("needs.clients.outputs.complete == 'true'", self.workflow(name)['jobs']['images']['if'])
+        for name, job in (('control', 'container-and-replicas'), ('quickstart', 'image')):
+            self.assertIn("needs.clients.outputs.complete == 'true'", self.workflow(name)['jobs'][job]['if'])
+        self.assertIn('needs.native.outputs.complete', self.workflow('tenant-qualification')['jobs']['evidence']['if'])
+        self.assertIn('needs.native.outputs.complete', self.workflow('manual-development-release')['jobs']['build']['if'])
+        self.assertIn('needs.foundation.outputs.macos_complete', self.workflow('manual-development-release')['jobs']['publish']['if'])
+        self.assertIn('needs.foundation.outputs.macos_complete', self.workflow('build-release')['jobs']['collect']['if'])
+
+
+if __name__ == '__main__':
+    unittest.main()

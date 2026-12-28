@@ -3,6 +3,7 @@
 """Keep contributor build/test coverage fork-only and shared with upstream."""
 from pathlib import Path
 import unittest
+from tests.ci.native_matrix import default_rows
 
 from tools.ci import local
 
@@ -21,7 +22,7 @@ class ContributorCiTests(unittest.TestCase):
     def test_every_push_job_excludes_upstream_non_forks_and_deletions(self):
         self.assertEqual(self.workflow['on'], {'push': {'branches': ['**']}})
         self.assertEqual(self.workflow['permissions'],
-                         {'contents': 'read', 'pull-requests': 'read'})
+                         {'contents': 'read', 'pull-requests': 'read', 'actions': 'write'})
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 self.assertEqual(job['if'], FORK_ONLY)
@@ -62,7 +63,7 @@ class ContributorCiTests(unittest.TestCase):
 
     def test_native_coverage_keeps_all_six_platforms_and_reports_all_failures(self):
         native = self.workflows['client']['jobs']['native']
-        targets = native['strategy']['matrix']['include']
+        targets = default_rows(native) + self.workflows['client']['jobs']['native-macos']['strategy']['matrix']['include']
         self.assertEqual(len(targets), 6)
         self.assertEqual({entry['target'] for entry in targets}, {
             'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu',

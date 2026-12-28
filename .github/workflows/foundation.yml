@@ -4,6 +4,7 @@ name: foundation
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 jobs:
   python:
     runs-on: ubuntu-24.04
@@ -906,6 +907,7 @@ jobs:
     - java
     - core-mcp
     - python-sdk
+    - python-sdk-macos
     - dotnet-sdk
     runs-on: ubuntu-24.04
     env:
@@ -1046,8 +1048,6 @@ jobs:
           python: '3.14'
         - os: windows-latest
           python: '3.12'
-        - os: macos-latest
-          python: '3.12'
     runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -1080,6 +1080,50 @@ jobs:
     - run: python -m pip install -e "tool-sdk/python-sdk[identity,build]"
     - run: python -m unittest discover -s tool-sdk/python-sdk/tests -v
     - run: python -m pip wheel --no-deps --wheel-dir build/python-dist tool-sdk/python-sdk
+  python-sdk-macos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    outputs:
+      available: ${{ steps.child.outputs.available }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ github.workflow_sha }}
+        persist-credentials: false
+    - id: child
+      name: Run isolated macOS child
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_KIND: sdk
+        MACOS_RUNNER: macos-latest
+        MACOS_TARGET: ''
+        MACOS_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        MACOS_CONTROLLER_SHA: ${{ github.workflow_sha }}
+        MACOS_REF: ${{ github.ref }}
+        MACOS_BUILD_NUMBER: ${{ inputs.build_number }}
+        MACOS_VERSION_BUILD: ${{ github.run_number }}
+        MACOS_DEVELOPMENT_SOURCE: ${{ inputs.development_source }}
+        MACOS_SHARED_CHECKS: 'false'
+        MACOS_RUN_TESTS: 'true'
+      run: python3 tools/ci/macos_child.py run
+    - name: Cancel bound child when the parent is cancelled
+      if: cancelled()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 tools/ci/macos_child.py cancel
+    - name: macOS unavailable - qualification incomplete
+      if: steps.child.outputs.available == 'false'
+      run: echo "::warning::macOS runner unavailable; platform qualification and dependent publication are incomplete."
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: macos-child-sdk-sdk
+        path: build/ci/macos-child/receipt.json
+        if-no-files-found: error
   dotnet-sdk:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1122,6 +1166,9 @@ jobs:
         if-no-files-found: ignore
 'on':
   workflow_call:
+    outputs:
+      macos_complete:
+        value: ${{ jobs.python-sdk-macos.outputs.available }}
     inputs:
       development_source:
         type: boolean

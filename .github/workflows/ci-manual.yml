@@ -4,6 +4,7 @@ name: ToolGate CI - Manual
 'on':
   workflow_dispatch: null
 permissions:
+  actions: write
   contents: read
   pull-requests: read
 concurrency:
@@ -24,6 +25,7 @@ jobs:
       shared_checks: true
       run_tests: true
   images:
+    if: needs.clients.outputs.complete == 'true'
     needs:
     - foundation
     - clients

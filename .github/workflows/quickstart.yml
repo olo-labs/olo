@@ -4,6 +4,7 @@ name: quickstart
 'on':
   workflow_call: null
 permissions:
+  actions: write
   contents: read
   pull-requests: read
 concurrency:
@@ -23,6 +24,11 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/client.yml
   image:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    if: needs.clients.outputs.complete == 'true'
     needs: clients
     runs-on: ubuntu-24.04
     env:
