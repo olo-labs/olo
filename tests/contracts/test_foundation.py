@@ -290,6 +290,25 @@ class FoundationTests(unittest.TestCase):
                 with self.subTest(filename=filename, header=case):
                     self.assertEqual(expected, quality.violations(Path(filename), header + body))
 
+    def test_header_exemptions_still_run_obvious_secret_checks(self):
+        spec = importlib.util.spec_from_file_location('quality', ROOT/'tools/quality.py')
+        quality = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(quality)
+        marker = 'AK' + 'IA' + 'Z' * 16
+        cases = (
+            ('generated file', '// GENERATED FILE\nconst value = 1;\n', False),
+            ('exported input', 'const value = 1;\n', True),
+        )
+        for case, body, exported in cases:
+            with self.subTest(exemption=case, secret=False):
+                self.assertEqual([], quality.violations(Path('sample.ts'), body, exported=exported))
+            with self.subTest(exemption=case, secret=True):
+                diagnostics = quality.violations(Path('sample.ts'), body + f'const token = "{marker}";\n', exported=exported)
+                self.assertEqual(['potential secret (redacted)'], diagnostics)
+                self.assertFalse(any(marker in item for item in diagnostics))
+        with self.subTest(exemption='none', secret=False):
+            self.assertEqual(['missing copyright/SPDX header'], quality.violations(Path('sample.ts'), 'const value = 1;\n'))
+
     def test_generator_refuses_unsupported_composition(self):
         spec = importlib.util.spec_from_file_location('generator', ROOT/'tools/contracts/generate.py')
         generator = importlib.util.module_from_spec(spec)
