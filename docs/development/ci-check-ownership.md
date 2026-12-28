@@ -45,7 +45,9 @@ The parent verifies the child workflow, ref, controller commit, correlation ID
 and first attempt before accepting results. A moved branch or rerun of the
 child is rejected rather than accepted as the original execution.
 
-Caller workflows permit `actions: write` for dispatch and cancellation. Only
+Caller workflows permit `actions: write` for dispatch and cancellation, and
+`checks: read` to verify GitHub runner-capacity annotations, including private
+repositories. Only
 the Linux controllers use that permission to execute controller code checked
 out at `github.workflow_sha`. Native workers, SDK workers and validation jobs
 have read-only repository/Actions permissions; no release secrets are inherited.

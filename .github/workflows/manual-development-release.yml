@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Manual development release (qualify and publish)
 permissions:
+  checks: read
   actions: write
   contents: read
   pull-requests: read

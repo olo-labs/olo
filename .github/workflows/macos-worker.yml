@@ -13,6 +13,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('macos-{0}', fr
         required: true
         description: Validated parent run/attempt, source, runner and correlation binding
 permissions:
+  checks: read
   contents: read
   actions: write
   pull-requests: read

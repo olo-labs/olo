@@ -233,6 +233,7 @@ class MacosWorkflowTests(unittest.TestCase):
         self.assertEqual(client['jobs']['native-macos']['runs-on'], 'ubuntu-24.04')
         self.assertEqual(client['jobs']['native']['permissions']['actions'], 'read')
         self.assertEqual(client['jobs']['native-macos']['permissions']['actions'], 'write')
+        self.assertEqual(client['jobs']['native-macos']['permissions']['checks'], 'read')
         self.assertIn('!inputs.macos_worker', client['jobs']['native-macos']['if'])
         self.assertIn('!inputs.macos_worker', client['jobs']['public-bundle']['if'])
         foundation = self.workflow('foundation')

@@ -186,6 +186,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      checks: read
       pull-requests: read
     outputs:
       available: ${{ steps.child.outputs.available }}

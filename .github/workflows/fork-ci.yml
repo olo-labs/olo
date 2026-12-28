@@ -5,6 +5,7 @@ name: Contributor CI
   push:
     branches: ['**']
 permissions:
+  checks: read
   actions: write
   contents: read
   pull-requests: read

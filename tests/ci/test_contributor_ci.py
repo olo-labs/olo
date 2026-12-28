@@ -22,7 +22,7 @@ class ContributorCiTests(unittest.TestCase):
     def test_every_push_job_excludes_upstream_non_forks_and_deletions(self):
         self.assertEqual(self.workflow['on'], {'push': {'branches': ['**']}})
         self.assertEqual(self.workflow['permissions'],
-                         {'contents': 'read', 'pull-requests': 'read', 'actions': 'write'})
+                         {'contents': 'read', 'pull-requests': 'read', 'actions': 'write', 'checks': 'read'})
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 self.assertEqual(job['if'], FORK_ONLY)

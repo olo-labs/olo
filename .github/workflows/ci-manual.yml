@@ -4,6 +4,7 @@ name: ToolGate CI - Manual
 'on':
   workflow_dispatch: null
 permissions:
+  checks: read
   actions: write
   contents: read
   pull-requests: read

@@ -21,6 +21,7 @@ name: Build and release binaries
         type: string
         default: ''
 permissions:
+  checks: read
   contents: read
   actions: write
   pull-requests: read

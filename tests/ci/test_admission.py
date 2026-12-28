@@ -55,7 +55,7 @@ class AdmissionTests(unittest.TestCase):
                 continue
             if path.name=='fork-ci.yml':
                 self.assertEqual(events, {'push': {'branches': ['**']}})
-                self.assertEqual(document['permissions'], {'contents': 'read', 'pull-requests': 'read', 'actions': 'write'})
+                self.assertEqual(document['permissions'], {'contents': 'read', 'pull-requests': 'read', 'actions': 'write', 'checks': 'read'})
                 self.assertEqual(set(document['jobs']),
                                  {'checks','preflight','build-and-unit-tests','native-build-and-unit-tests'})
                 for contributor_job in document['jobs'].values():
@@ -82,7 +82,7 @@ class AdmissionTests(unittest.TestCase):
             if path.name=='tenant-qualification.yml':
                 # Manual evidence collection; automatic native checks belong to CI.
                 self.assertEqual(set(events),{'workflow_dispatch'})
-                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write'})
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write','checks':'read'})
                 jobs=document['jobs'];self.assertEqual(set(jobs),{'native','evidence'})
                 self.assertEqual(jobs['native']['if'],"vars.TOOLGATE_CI_ENABLED == 'true' && github.ref == 'refs/heads/feature/multitenant-support-gap'")
                 self.assertEqual(jobs['native']['uses'],'./.github/workflows/client.yml')
@@ -100,7 +100,7 @@ class AdmissionTests(unittest.TestCase):
                 # Explicit operator validation bypasses admission, including the RC title gate.
                 self.assertEqual(set(events),{'workflow_dispatch'})
                 self.assertNotIn('admission',jobs)
-                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write'})
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write','checks':'read'})
                 self.assertEqual(set(jobs),{'preflight','foundation','clients','images','coverage','zero-trust-diagnostics'})
                 for name,job in jobs.items():
                     if name=='images':
