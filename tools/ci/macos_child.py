@@ -120,8 +120,10 @@ def verify_child(run, request, repo):
 def child_result(run, jobs, annotations):
     if run.get('status') != 'completed' or not jobs:
         raise ValueError('Child execution is incomplete')
-    mac = [job for job in jobs if any(str(label).lower().startswith('macos-')
-                                    for label in job.get('labels', []))]
+    # A skipped conditional SDK job still carries its resolved macOS label in
+    # GitHub's API, even in a native child. It is not a second execution slot.
+    mac = [job for job in jobs if job.get('conclusion') != 'skipped'
+           and any(str(label).lower().startswith('macos-') for label in job.get('labels', []))]
     if len(mac) != 1:
         raise ValueError('Expected exactly one macOS execution job')
     results = [classify(job, annotations(job)) for job in jobs]

@@ -40,6 +40,12 @@ Any assigned runner, started step, test/build failure, ordinary
 cancellation, missing evidence, API error or observation timeout fails the
 parent. Linux and Windows failure handling is unchanged.
 
+Skipped conditional jobs can retain a macOS runner label in GitHub's API. They
+do not count as an execution slot, and are accepted as skipped only with no
+assigned runner or executed steps. Native build-version materialization uses
+an explicit Bash shell on every OS so the parent/child run-number fallback is
+identical on Windows, Linux and macOS.
+
 Each request binds the repository, parent run/attempt, controller commit, source
 commit, original build/version numbers, requested platform and a unique
 correlation ID. Dispatch occurs once; an uncertain dispatch is looked up, never

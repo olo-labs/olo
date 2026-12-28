@@ -61,6 +61,7 @@ jobs:
         python-version: '3.12'
         architecture: ${{ startsWith(matrix.target, 'aarch64') && runner.os != 'Windows' && 'arm64' || 'x64' }}
     - name: Derive build versions from version.json
+      shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |

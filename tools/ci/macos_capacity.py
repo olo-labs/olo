@@ -38,7 +38,9 @@ def classify(job, annotations):
         return 'failure'
     if job.get('status') == 'completed' and job.get('conclusion') == 'success':
         return 'success'
-    if job.get('status') == 'completed' and job.get('conclusion') == 'skipped':
+    if (job.get('status') == 'completed' and job.get('conclusion') == 'skipped'
+            and job.get('runner_id') in (None, 0) and job.get('runner_name') in (None, '')
+            and job.get('steps', []) == []):
         return 'skipped'
     return 'failure'
 

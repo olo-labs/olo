@@ -4,6 +4,10 @@
 import io
 import json
 import os
+import shlex
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -75,6 +79,25 @@ class ChildControllerTests(unittest.TestCase):
         self.assertEqual(receipt['state'], 'success')
         self.assertEqual(receipt['child_id'], 456)
         self.assertIn('available=true', (self.root/'output').read_text())
+
+    def test_skipped_mac_labelled_sdk_does_not_count_as_native_execution(self):
+        skipped = dict(id=790, status='completed', conclusion='skipped',
+                       labels=['macos-15'], runner_id=None, runner_name=None, steps=[])
+        native = dict(self.mac, labels=['macos-15'])
+        self.assertTrue(child.child_result(run(), [self.validation, native, skipped], lambda job: []))
+        native.update(conclusion='cancelled', runner_id=0, runner_name='', steps=[])
+        self.assertFalse(child.child_result(run(conclusion='failure'),
+            [self.validation, native, skipped], lambda job: self.annotations if job['id']==789 else []))
+
+    def test_a_mac_label_alone_does_not_prove_execution_or_availability(self):
+        skipped = dict(self.mac, conclusion='skipped', runner_id=None, runner_name=None, steps=[])
+        with self.assertRaisesRegex(ValueError, 'exactly one'):
+            child.child_result(run(), [self.validation, skipped], lambda job: [])
+        for change in (dict(runner_id=42), dict(runner_name='assigned-runner'),
+                       dict(steps=[dict(name='Tests', conclusion='failure')])):
+            changed = dict(skipped, **change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                child.child_result(run(), [self.validation, self.mac, changed], lambda job: [])
 
     def test_only_confirmed_never_assigned_capacity_returns_warning_success(self):
         mac = dict(self.mac, conclusion='cancelled', runner_id=0, runner_name='', steps=[])
@@ -239,6 +262,29 @@ class ChildControllerTests(unittest.TestCase):
 class MacosWorkflowTests(unittest.TestCase):
     def workflow(self, name):
         return yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())
+
+    def test_native_version_step_uses_bash_and_preserves_parent_or_child_build_number(self):
+        steps = self.workflow('client')['jobs']['native']['steps']
+        step = next(item for item in steps if item.get('name') == 'Derive build versions from version.json')
+        self.assertEqual(step['shell'], 'bash')
+        version_command = next(line for line in step['run'].splitlines()
+                               if line.startswith('python tools/release/config.py'))
+        bash = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash')
+        self.assertTrue(bash and Path(bash).is_file(), 'Bash is required for the native workflow shell check')
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = Path(temporary)/'version.py'
+            fixture.write_text('import argparse\np=argparse.ArgumentParser()\n'
+                               'p.add_argument("--build",type=int,required=True)\n'
+                               'print(p.parse_args().build)\n', encoding='utf-8')
+            command = version_command.replace('python tools/release/config.py',
+                shlex.quote(Path(sys.executable).as_posix())+' '+shlex.quote(fixture.as_posix()), 1)
+            for provided, expected in (('', '937'), ('42', '42')):
+                with self.subTest(provided=provided):
+                    env = dict(os.environ, GITHUB_RUN_NUMBER='937', MACOS_VERSION_BUILD=provided)
+                    result = subprocess.run([bash, '-e', '-c', command], env=env,
+                                            capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
 
     def test_only_child_can_schedule_mac_native_jobs(self):
         client = self.workflow('client')
