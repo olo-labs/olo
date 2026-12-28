@@ -78,8 +78,7 @@ or enroll a device. Complete enrollment using the [endpoint guide](../../apps/en
 The service continues after locking the screen or logging out, and protected calls
 block if Gateway authorization is unavailable.
 
-Diagnostics: inspect Windows Services/Event Viewer or run `sudo launchctl print
-system/io.ololabs.toolgate.client` on macOS. Run the installed client `health`.
+Diagnostics: inspect Windows Services/Event Viewer. Run the installed client `health`.
 See [production/debugging](../operations/debugging.md) for TLS and enrollment errors.
 
 Build with the existing tested native archive in `build/client/release`:
@@ -108,6 +107,23 @@ journalctl -u olo-toolgate-client.service -n 50 --no-pager
   flag. Runtime permission for a tool call is checked separately when it runs.
 
 Redact credentials and private device or user details before sharing output.
+
+## macOS diagnostics
+
+The installed client runs as a system LaunchDaemon independently of interactive
+login. Use these read-only checks on the Mac where it is installed.
+
+```sh
+sudo launchctl print system/io.ololabs.toolgate.client
+"/Library/Application Support/OLO/ToolGate/bin/olo-toolgate-client" health
+```
+
+- `launchctl print` shows the job and process state reported by launchd.
+- `health` queries the local service for the client's state and `ready` flag.
+  Check this separately from daemon status to assess enrollment and readiness.
+  Runtime authorization is evaluated separately for each tool call.
+
+For enrollment or TLS errors, see [troubleshooting by symptom](../operations/debugging.md#diagnose-by-symptom).
 
 ## Windows status, activity and licensing
 
