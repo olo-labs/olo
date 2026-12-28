@@ -100,6 +100,39 @@ the demo lab devices get theirs this way. Grant it to
 callers per tool, for example `tool://examples.hotfolder/` with match `PREFIX`, or
 one `EXACT` locator per read tool for read-only access.
 
+### Read-only examples
+
+Follow the [first-tool setup](../getting-started/first-tool.md) and
+[device prerequisites](../control-plane/device-registry.md). Install HotFolder on
+an eligible, approved device with a configured files area before trying these
+examples. Each call needs a current runtime grant for that tool. Discovering
+the tool or successfully listing files grants no permission for a later call.
+
+The examples show MCP `tools/call` parameters and fictional handler payloads.
+For a successful device call, the MCP response carries the payload in
+`result.structuredContent`.
+
+**List files.** Omit the optional `folder` argument to list the entire files area.
+
+```json
+{"name": "hotfolder.list", "arguments": {}}
+```
+
+```json
+{"paths": ["notes.txt"]}
+```
+
+**Read the text of an existing file.** Use a permitted path relative to the files
+area.
+
+```json
+{"name": "hotfolder.read_text", "arguments": {"path": "notes.txt"}}
+```
+
+```json
+{"exists": true, "text": "Remember to water the plants."}
+```
+
 ## Downloads, deployment and release
 
 `tools/client/package.py` consumes a tested real binary, verifies its executable
