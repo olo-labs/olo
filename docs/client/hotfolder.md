@@ -115,7 +115,7 @@ For a successful device call, the MCP response carries the payload in
 **List files.** Omit the optional `folder` argument to list the entire files area.
 
 ```json
-{"name": "hotfolder.list", "arguments": {}}
+{"name": "examples.hotfolder/list", "arguments": {}}
 ```
 
 ```json
@@ -126,7 +126,7 @@ For a successful device call, the MCP response carries the payload in
 area.
 
 ```json
-{"name": "hotfolder.read_text", "arguments": {"path": "notes.txt"}}
+{"name": "examples.hotfolder/read_text", "arguments": {"path": "notes.txt"}}
 ```
 
 ```json
