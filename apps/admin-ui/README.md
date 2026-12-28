@@ -60,6 +60,9 @@ action icons have accessible names and tooltips. Sorting and selection affect
 only the displayed server page. Failed and pending bulk changes are reported
 per record; configuration drafts never appear as already applied changes.
 
+Sorting, exporting selected rows, and clearing selection work without submitting
+an enclosing form. Callers set the button types for their own bulk actions.
+
 The main panel fills the available workspace width on every screen, with standard
 padding around panels and forms. Record names are plain text: use the **Edit**
 icon to open an editor. **Add** actions, client approval/group actions and tool
