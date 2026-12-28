@@ -1,6 +1,6 @@
 # Branch CI and RC admission
 
-**ToolGate CI** (`ci.yml`) is the automatic branch-push validation entry point for the upstream repository.
+**ToolGate CI** (`ci.yml`) is the automatic branch-push validation entry point for upstream and forks.
 It does not publish development packages. Admission runs once, then preflight,
 foundation, six native platform builds and production image checks retain their
 existing validation gates. See [check ownership](ci-check-ownership.md).
@@ -12,6 +12,14 @@ contracts or Gradle build files also run the Java example suite. When the previo
 commit is unavailable, the workflow runs that suite as well. A newer push cancels
 the previous run on that branch. This workflow uses a read-only token and runs
 on GitHub-hosted runners. The upstream PR policy still runs on PR updates.
+
+Fork pushes run the full ToolGate CI pipeline on every branch, including fork
+`main`, without an `RC:` title. Fork owners must enable GitHub Actions and sync
+the current workflow and admission script into the branch they push. Runs use
+the fork's token and secrets; upstream secrets are not supplied. Contributor CI
+continues to provide its separate focused checks. Branch deletion skips validation.
+Local commits trigger CI when pushed; one push with multiple commits validates
+the pushed revision. Fork manual dispatch follows the same branch rules.
 
 Automatic CI needs no repository variable. To pause it, disable the relevant
 workflow in GitHub Actions. On upstream main the merged PR title must start

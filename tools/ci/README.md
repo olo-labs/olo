@@ -100,6 +100,10 @@ Forks run Contributor CI. Upstream feature branches run ToolGate CI, and
 upstream main requires a merged PR for the exact commit with a title starting
 with `RC:`. The PR contribution policy runs on pull requests.
 Commit messages and manual comments do not override PR title admission.
+Forks with Actions enabled also run full ToolGate CI for pushes to every branch,
+including fork `main`, without an `RC:` title. Sync the current workflow and
+admission script into the pushed branch. See
+[CI admission](../../docs/development/ci-admission.md) for the hosted rules.
 Local replay runs selected job bodies independently of these hosted
 trigger rules.
 
