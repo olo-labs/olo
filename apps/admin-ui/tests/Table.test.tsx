@@ -76,3 +76,49 @@ it('sorts, exports, and clears selection without submitting an enclosing form',a
     download.mockRestore();
   }
 });
+
+it('exports only selected rows in their displayed order',async()=>{
+  const url='blob:table-order';
+  const create=vi.spyOn(URL,'createObjectURL').mockReturnValue(url);
+  const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});
+  const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const header='"Name","Note"';
+  const zulu='"Zulu","a, ""quoted"""';
+  const alpha=`"Alpha","'=1+1"`;
+  const echo='"Echo","plain"';
+  try{
+    render(<Table><thead><tr><th>Name</th><th>Note</th></tr></thead><tbody>
+      <tr key="z"><th scope="row">Zulu</th><td>a, "quoted"</td></tr>
+      <tr key="a"><th scope="row">Alpha</th><td>=1+1</td></tr>
+      <tr key="e"><th scope="row">Echo</th><td>plain</td></tr>
+      <tr key="b"><th scope="row">Bravo</th><td>unselected</td></tr>
+    </tbody></Table>);
+    const sort=screen.getByRole('button',{name:'Sort by Name'});
+    const exportSelected=screen.getByRole('button',{name:'Export selected'});
+    const csv=async()=>{
+      create.mockClear();
+      revoke.mockClear();
+      fireEvent.click(exportSelected);
+      expect(create).toHaveBeenCalledOnce();
+      await waitFor(()=>expect(revoke).toHaveBeenCalledWith(url));
+      const blob=create.mock.calls[0][0];
+      if(!(blob instanceof Blob))throw new TypeError('Expected a CSV Blob');
+      return blob.text();
+    };
+    for(const name of ['Echo','Zulu','Alpha'])fireEvent.click(screen.getByRole('checkbox',{name:'Select '+name}));
+    expect(rows()).toEqual(['Zulu','Alpha','Echo','Bravo']);
+    expect(await csv()).toBe([header,zulu,alpha,echo].join('\r\n'));
+
+    fireEvent.click(sort);
+    expect(rows()).toEqual(['Alpha','Bravo','Echo','Zulu']);
+    expect(await csv(),'ascending export should follow the visible selected rows').toBe([header,alpha,echo,zulu].join('\r\n'));
+
+    fireEvent.click(sort);
+    expect(rows()).toEqual(['Zulu','Echo','Bravo','Alpha']);
+    expect(await csv()).toBe([header,zulu,echo,alpha].join('\r\n'));
+  }finally{
+    create.mockRestore();
+    revoke.mockRestore();
+    download.mockRestore();
+  }
+});

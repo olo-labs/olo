@@ -55,7 +55,8 @@ clear or unavailable. Its menu opens the relevant queues and refreshes every
 
 All tables support ascending/descending header sorting and page-local checkbox
 selection. Entity lists provide bulk enable, disable and confirmed delete;
-read-only lists export selected rows. Enablement uses red/green switches, and
+read-only lists export selected rows in the displayed order.
+Enablement uses red/green switches, and
 action icons have accessible names and tooltips. Sorting and selection affect
 only the displayed server page. Failed and pending bulk changes are reported
 per record; configuration drafts never appear as already applied changes.
