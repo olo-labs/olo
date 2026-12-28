@@ -128,7 +128,10 @@ def child_result(run, jobs, annotations):
     if 'failure' in results:
         raise ValueError('macOS child execution failed or was cancelled after assignment')
     if 'unavailable' in results:
-        if results.count('unavailable') != 1 or run.get('conclusion') != 'cancelled':
+        # GitHub may mark the workflow failed even though its only unsuccessful
+        # job was cancelled before acquisition. The complete job evidence above,
+        # rather than that aggregate label, decides whether capacity is excused.
+        if results.count('unavailable') != 1 or run.get('conclusion') not in ('cancelled', 'failure'):
             raise ValueError('Ambiguous capacity cancellation')
         return False
     if run.get('conclusion') != 'success' or classify(mac[0], []) != 'success':

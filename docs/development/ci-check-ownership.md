@@ -33,7 +33,10 @@ The controller accepts only GitHub's explicit hosted-runner acquisition error
 on a completed, cancelled macOS job with runner ID zero, an empty runner name
 and no steps. That case emits an Actions warning and an `unavailable` receipt
 while the parent controller succeeds. The child retains GitHub's cancelled
-status. Any assigned runner, started step, test/build failure, ordinary
+job status; GitHub may label the child workflow itself `cancelled` or `failure`.
+Both aggregate labels are accepted only when the complete job list proves one
+capacity-only Mac cancellation and every other job succeeded or was skipped.
+Any assigned runner, started step, test/build failure, ordinary
 cancellation, missing evidence, API error or observation timeout fails the
 parent. Linux and Windows failure handling is unchanged.
 

@@ -78,9 +78,28 @@ class ChildControllerTests(unittest.TestCase):
 
     def test_only_confirmed_never_assigned_capacity_returns_warning_success(self):
         mac = dict(self.mac, conclusion='cancelled', runner_id=0, runner_name='', steps=[])
-        self.execute(run(conclusion='cancelled'), [self.validation, mac])
-        self.assertIn('available=false', (self.root/'output').read_text())
-        self.assertEqual(json.loads((child.OUTPUT/'receipt.json').read_text())['state'], 'unavailable')
+        for conclusion in ('cancelled', 'failure'):
+            with self.subTest(workflow_conclusion=conclusion):
+                self.execute(run(conclusion=conclusion), [self.validation, mac])
+                self.assertIn('available=false', (self.root/'output').read_text())
+                self.assertEqual(json.loads((child.OUTPUT/'receipt.json').read_text())['state'], 'unavailable')
+
+    def test_capacity_never_masks_another_job_failure_or_unknown_aggregate(self):
+        mac = dict(self.mac, conclusion='cancelled', runner_id=0, runner_name='', steps=[])
+        for conclusion in ('failure', 'cancelled', 'timed_out', None):
+            with self.subTest(other_job=conclusion), self.assertRaises(ValueError):
+                self.execute(run(conclusion='failure'), [dict(self.validation, conclusion=conclusion), mac])
+        for conclusion in ('success', 'neutral', 'timed_out', 'action_required', None):
+            with self.subTest(workflow_conclusion=conclusion), self.assertRaises(ValueError):
+                self.execute(run(conclusion=conclusion), [self.validation, mac])
+
+    def test_started_mac_failure_cannot_use_capacity_annotation_to_pass(self):
+        for change in (dict(runner_id=42), dict(runner_name='assigned-mac'),
+                       dict(steps=[dict(name='Unit tests', conclusion='failure')])):
+            mac = dict(self.mac, conclusion='cancelled', runner_id=0, runner_name='', steps=[])
+            mac.update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.execute(run(conclusion='failure'), [self.validation, mac])
 
     def test_an_uncertain_dispatch_is_discovered_without_replay(self):
         self.execute(run(), [self.validation, self.mac], uncertain=True)
