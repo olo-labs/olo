@@ -72,6 +72,7 @@ POLICY = {
     'client.native-macos': 'macos-child',
     'foundation.python-sdk-macos': 'macos-child',
     'macos-worker.validate': 'macos-child',
+    'macos-worker.register': 'macos-child',
     'macos-worker.sdk': 'macos-child',
     'client.public-bundle': 'artifacts',
     'tenant-qualification.evidence': 'artifacts',

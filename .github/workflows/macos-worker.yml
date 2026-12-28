@@ -1,8 +1,11 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
 name: Isolated macOS worker
-run-name: macos-${{ fromJSON(inputs.request).request_id }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('macos-{0}', fromJSON(inputs.request).request_id) || 'Register macOS child workflow' }}
 'on':
+  push:
+    paths:
+    - .github/workflows/macos-worker.yml
   workflow_dispatch:
     inputs:
       request:
@@ -14,7 +17,17 @@ permissions:
   actions: write
   pull-requests: read
 jobs:
+  register:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+    - name: Register child dispatch without executing macOS work
+      run: echo "macOS worker registered; only authenticated workflow_dispatch requests execute builds."
   validate:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -34,7 +47,7 @@ jobs:
       run: python3 tools/ci/macos_child.py validate
   native:
     needs: validate
-    if: fromJSON(needs.validate.outputs.request).kind == 'native'
+    if: github.event_name == 'workflow_dispatch' && fromJSON(needs.validate.outputs.request).kind == 'native'
     uses: ./.github/workflows/client.yml
     with:
       macos_worker: true
@@ -48,7 +61,7 @@ jobs:
       run_tests: ${{ fromJSON(needs.validate.outputs.request).run_tests }}
   sdk:
     needs: validate
-    if: fromJSON(needs.validate.outputs.request).kind == 'sdk'
+    if: github.event_name == 'workflow_dispatch' && fromJSON(needs.validate.outputs.request).kind == 'sdk'
     permissions:
       contents: read
       actions: read

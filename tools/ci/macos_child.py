@@ -28,14 +28,24 @@ FIELDS = {'request_id', 'parent_id', 'parent_attempt', 'controller_sha', 'source
 OUTPUT = Path('build/ci/macos-child')
 
 
+class GitHubAPIError(ValueError):
+    def __init__(self, path, status=None):
+        self.status = status
+        super().__init__(f'GitHub API request failed (HTTP {status or "unknown"}): {path}')
+
+
 def api(path, *, method='GET', data=None, binary=False):
     command = ['gh', 'api', '--method', method, path]
+    if binary:
+        # ZIP bytes are captured and validated, never rendered to a terminal.
+        command += ['--allow-escape-sequences']
     if data is not None:
         command += ['--input', '-']
     result = subprocess.run(command, input=None if data is None else json.dumps(data).encode(),
                             capture_output=True, timeout=90)
     if result.returncode:
-        raise ValueError('GitHub API request failed: '+path)
+        match = re.search(rb'HTTP (\d{3})', result.stderr)
+        raise GitHubAPIError(path, int(match[1]) if match else None)
     return result.stdout if binary else (json.loads(result.stdout) if result.stdout else None)
 
 
@@ -188,6 +198,17 @@ def run_child():
     try:
         api(f'repos/{repo}/actions/workflows/macos-worker.yml/dispatches', method='POST',
             data=dict(ref=request['ref'], inputs=dict(request=json.dumps(request))))
+    except GitHubAPIError as error:
+        if error.status is not None and 400 <= error.status < 500:
+            write_receipt(request, state='dispatch-rejected', http_status=error.status)
+            if error.status == 404:
+                raise ValueError('macos-worker.yml is not registered or accessible. Push the worker '
+                                 'workflow to run its Linux-only registration job, or sync it into '
+                                 'the default branch. This is not macOS runner unavailability.') from error
+            raise ValueError(f'macOS child dispatch rejected with HTTP {error.status}; '
+                             'check workflow/ref/input configuration and Actions token permissions. '
+                             'No dispatch replay was attempted.') from error
+        dispatch_error = error
     except (ValueError, subprocess.TimeoutExpired) as error:
         dispatch_error = error
     deadline = time.monotonic()+75*60

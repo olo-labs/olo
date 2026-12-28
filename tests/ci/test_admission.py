@@ -42,8 +42,11 @@ class AdmissionTests(unittest.TestCase):
             if not any(event in events for event in ('push','pull_request','workflow_dispatch','workflow_run','schedule','issue_comment')):
                 continue
             if path.name=='macos-worker.yml':
-                self.assertEqual(set(events),{'workflow_dispatch'})
-                self.assertEqual(set(document['jobs']),{'validate','native','sdk'})
+                self.assertEqual(set(events),{'workflow_dispatch','push'})
+                self.assertEqual(events['push'],{'paths':['.github/workflows/macos-worker.yml']})
+                self.assertEqual(set(document['jobs']),{'register','validate','native','sdk'})
+                self.assertEqual(document['jobs']['register']['if'],"github.event_name == 'push'")
+                self.assertEqual(document['jobs']['validate']['if'],"github.event_name == 'workflow_dispatch'")
                 self.assertEqual(document['jobs']['native']['needs'],'validate')
                 self.assertEqual(document['jobs']['sdk']['needs'],'validate')
                 self.assertEqual(document['jobs']['validate']['permissions'],

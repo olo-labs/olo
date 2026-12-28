@@ -42,8 +42,8 @@ with the exact, case-sensitive prefix `RC:`.
 macOS stages run in isolated child workflows. Confirmed failure to acquire a
 hosted macOS runner produces a parent warning-success; failures after assignment
 remain failures. Missing macOS qualification prevents a complete client bundle
-and release promotion. Sync the child workflow into the default branch as well
-as the branch under test. See the [shared capacity policy and trust
+and release promotion. Push the worker workflow to run its Linux-only registration job before dispatch,
+or install it on the default branch; keep the tested branch in sync. See the [shared capacity policy and trust
 boundary](ci-check-ownership.md#macos-child-execution-and-capacity), which applies
 to Contributor CI, automatic/manual ToolGate CI and release callers.
 

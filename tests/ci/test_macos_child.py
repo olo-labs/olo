@@ -85,6 +85,39 @@ class ChildControllerTests(unittest.TestCase):
     def test_an_uncertain_dispatch_is_discovered_without_replay(self):
         self.execute(run(), [self.validation, self.mac], uncertain=True)
 
+    def test_rejected_dispatch_reports_configuration_error_without_lookup_or_replay(self):
+        for status in (401, 403, 404, 422):
+            with self.subTest(status=status), \
+                    patch.object(child, 'api', side_effect=child.GitHubAPIError('dispatch', status)) as calls, \
+                    patch.object(child, 'pages') as lookup, self.assertRaises(ValueError) as error:
+                child.run_child()
+            self.assertEqual(calls.call_count, 1)
+            lookup.assert_not_called()
+            if status == 404:
+                self.assertIn('not registered or accessible', str(error.exception))
+            else:
+                self.assertIn(str(status), str(error.exception))
+            receipt = json.loads((child.OUTPUT/'receipt.json').read_text())
+            self.assertEqual(receipt['state'], 'dispatch-rejected')
+            self.assertEqual(receipt['http_status'], status)
+
+    def test_api_preserves_http_status_without_echoing_server_error_content(self):
+        result = SimpleNamespace(returncode=1, stdout=b'',
+                                 stderr=b'gh: private-server-message (HTTP 404)')
+        with patch.object(child.subprocess, 'run', return_value=result), \
+                self.assertRaises(child.GitHubAPIError) as error:
+            child.api('repos/olo-labs/olo/actions/workflows/macos-worker.yml')
+        self.assertEqual(error.exception.status, 404)
+        self.assertNotIn('private-server-message', str(error.exception))
+
+    def test_binary_artifact_bytes_are_captured_without_terminal_escape_filtering(self):
+        raw = b'PK\x03\x04\x1bZIP-payload'
+        result = SimpleNamespace(returncode=0, stdout=raw, stderr=b'')
+        with patch.object(child.subprocess, 'run', return_value=result) as process:
+            self.assertEqual(child.api('repos/olo-labs/olo/actions/artifacts/1/zip', binary=True), raw)
+        self.assertIn('--allow-escape-sequences', process.call_args.args[0])
+        self.assertTrue(process.call_args.kwargs['capture_output'])
+
     def test_unconfirmed_dispatch_and_observation_timeout_never_replay(self):
         with patch.object(child, 'api', side_effect=ValueError('uncertain')) as calls, \
                 patch.object(child, 'pages', return_value=[]), self.assertRaises(ValueError):
@@ -221,6 +254,19 @@ class MacosWorkflowTests(unittest.TestCase):
         self.assertEqual(worker['jobs']['sdk']['needs'], 'validate')
         self.assertEqual(worker['jobs']['sdk']['permissions']['actions'], 'read')
         self.assertEqual(worker['jobs']['validate']['permissions']['actions'], 'read')
+
+    def test_registration_push_never_executes_mac_or_unvalidated_request_data(self):
+        worker = self.workflow('macos-worker')
+        self.assertEqual(worker['on']['push'], {'paths':['.github/workflows/macos-worker.yml']})
+        registration = worker['jobs']['register']
+        self.assertEqual(registration['if'], "github.event_name == 'push'")
+        self.assertEqual(registration['runs-on'], 'ubuntu-24.04')
+        self.assertEqual(registration['permissions'], {'contents':'read'})
+        self.assertEqual(len(registration['steps']), 1)
+        self.assertNotIn('uses', registration['steps'][0])
+        self.assertEqual(worker['jobs']['validate']['if'], "github.event_name == 'workflow_dispatch'")
+        for name in ('native', 'sdk'):
+            self.assertTrue(worker['jobs'][name]['if'].startswith("github.event_name == 'workflow_dispatch' && "))
 
     def test_every_caller_suppresses_material_dependent_work_when_mac_is_missing(self):
         for name in ('ci', 'ci-manual', 'build-release'):

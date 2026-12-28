@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 from jsonschema import Draft7Validator, ValidationError
 from test_foundation import schemas_at, validators
+from tests.ci.native_matrix import default_rows
 ROOT = Path(__file__).resolve().parents[2]
 
 class EndpointContractsTests(unittest.TestCase):
@@ -103,7 +104,8 @@ class EndpointContractsTests(unittest.TestCase):
 
     def test_native_matrix_and_packaging_targets_cover_six_platforms(self):
         workflow = yaml.safe_load((ROOT/'.github/workflows/client.yml').read_text())
-        matrix = workflow['jobs']['native']['strategy']['matrix']['include']
+        matrix = default_rows(workflow['jobs']['native'])
+        matrix += workflow['jobs']['native-macos']['strategy']['matrix']['include']
         self.assertEqual(6,len(matrix)); self.assertEqual(6,len({row['target'] for row in matrix}))
         self.assertTrue(all('arm' in row['runner'] or row['target'].startswith('x86_64') or row['runner']=='macos-15' for row in matrix))
         from importlib.util import spec_from_file_location, module_from_spec
