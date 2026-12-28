@@ -274,6 +274,55 @@ class AdmissionTests(unittest.TestCase):
         with patch('tools.ci.admission.merged_pr_title',return_value=RC_TITLE):
             self.assertEqual(self.run_admission('true',branch_checks='true'),'allow=true\n')
 
+    def test_fork_branch_checks_run_by_default_including_main(self):
+        payload={'after':MERGE_SHA,'repository':{'fork':True}}
+        for event in ('push','workflow_dispatch'):
+            for branch in ('main','docs/macos-client-diagnostics','feature/test'):
+                for enabled in (None,'','true','false'):
+                    with self.subTest(event=event,branch=branch,enabled=enabled), \
+                         patch('tools.ci.admission.merged_pr_title') as lookup:
+                        self.assertEqual(self.run_admission(enabled,payload,event,
+                            'refs/heads/'+branch,'true'),
+                            'allow='+str(enabled!='false').lower()+'\n')
+                        lookup.assert_not_called()
+
+    def test_fork_default_does_not_enable_release_or_non_branch_events(self):
+        payload={'after':MERGE_SHA,'repository':{'fork':True}}
+        cases=[('push','refs/heads/main','false'),
+               ('push','refs/tags/v1.0.0','true'),
+               ('push','refs/pull/176/merge','true'),
+               ('pull_request','refs/heads/main','true'),
+               ('workflow_run','refs/heads/main','true')]
+        for event,ref,branch_checks in cases:
+            with self.subTest(event=event,ref=ref,branch_checks=branch_checks), \
+                 patch('tools.ci.admission.merged_pr_title') as lookup:
+                self.assertEqual(self.run_admission(None,payload,event,ref,branch_checks),
+                                 'allow=false\n')
+                lookup.assert_not_called()
+        for fork in (False,None,'true'):
+            with self.subTest(fork=fork), patch('tools.ci.admission.merged_pr_title') as lookup:
+                self.assertEqual(self.run_admission(None,{'repository':{'fork':fork}},
+                    ref='refs/heads/feature/test',branch_checks='true'),'allow=false\n')
+                lookup.assert_not_called()
+
+    def test_deleted_branch_pushes_do_not_run_checks(self):
+        for fork in (True,False):
+            for branch in ('main','feature/test'):
+                with self.subTest(fork=fork,branch=branch), \
+                     patch('tools.ci.admission.merged_pr_title') as lookup:
+                    self.assertEqual(self.run_admission('true',
+                        {'repository':{'fork':fork},'deleted':True},
+                        ref='refs/heads/'+branch,branch_checks='true'),'allow=false\n')
+                    lookup.assert_not_called()
+
+    def test_workflow_admits_forks_by_default_and_respects_explicit_pause(self):
+        document=yaml.safe_load((Path(__file__).resolve().parents[2]/'.github/workflows/admission.yml').read_text())
+        condition=document['jobs']['admit']['if']
+        self.assertIn('github.event.repository.fork == true',condition)
+        self.assertNotIn('!github.event.repository.fork',condition)
+        self.assertIn("vars.TOOLGATE_CI_ENABLED != 'false'",condition)
+        self.assertIn("github.event_name != 'push' || !github.event.deleted",condition)
+
     def test_branch_opt_in_does_not_admit_pr_or_workflow_run_events(self):
         for event in ('pull_request','workflow_run'):
             with self.subTest(event=event), patch('tools.ci.admission.merged_pr_title') as lookup:

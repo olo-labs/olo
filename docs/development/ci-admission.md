@@ -5,13 +5,21 @@ It does not publish development packages. Admission runs once, then preflight,
 foundation, six native platform builds and production image checks retain their
 existing validation gates. See [check ownership](ci-check-ownership.md).
 
-The shared admission workflow allocates a runner only when repository variable
-`TOOLGATE_CI_ENABLED` is exactly `true`. On main it requires the merged PR title to start
+In the upstream repository, the shared admission workflow allocates a runner only
+when repository variable `TOOLGATE_CI_ENABLED` is exactly `true`. On main it requires the merged PR title to start
 with the exact, case-sensitive prefix `RC:`. Leave the variable absent or set it
 to `false` to pause automatic CI; there is no automatic re-enable schedule.
 
 Set the variable under GitHub Settings > Secrets and variables > Actions > Variables.
 
+- Fork pushes: every branch, including fork `main`, runs validation by default
+  without an `RC:` title or repository variable. Fork owners must enable GitHub
+  Actions in their fork and sync the updated workflow and admission script into
+  the branch they push. Runs execute in the fork with its own token and secrets;
+  upstream secrets are not supplied. Set `TOOLGATE_CI_ENABLED=false` in the fork
+  to pause these runs. Fork manual CI dispatch follows the same branch rules.
+  Deleted branches do not run validation. Local commits trigger CI when pushed
+  to GitHub; multiple commits in one push share a run for the pushed revision.
 - Main push: the commit-to-PR API finds the merged PR for the exact pushed commit
   and checks its title. Merge, squash and rebase commits use the same rule; the
   commit message is not checked. A direct push without a merged PR is not admitted.
@@ -30,7 +38,7 @@ Set the variable under GitHub Settings > Secrets and variables > Actions > Varia
   admission/tag helpers remain callable but are outside main's publication graph.
 
 When CI is disabled or admission rejects the ref, all dependent build jobs are
-skipped. Enabled push/dispatch events use a short admission job to look up the PR;
+skipped. Upstream main push/dispatch events use a short admission job to look up the PR;
 lookup errors fail closed. This needs `GITHUB_TOKEN` with Pull requests read.
 Every reusable caller must grant the scopes requested by its called workflow;
 omitted scopes in a job-level permission map become `none`. Ownership tests

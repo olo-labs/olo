@@ -95,12 +95,13 @@ Supported job bodies are `preflight.metadata`, the foundation gate groups
 `policy.enterprise-access`. Foundation jobs that consume same-run artifacts are
 `staged`. Use `plan` to see the current inventory before selecting jobs.
 
-On GitHub, the five CI workflows run automatically only for pushes to `main`.
-Pull requests and feature-branch pushes do not trigger CI. Manual runs must
-select `main`. Push, manual and development-release
-admission resolve the merged PR for the exact commit and check that same title.
-The title must start with `RC:` and `TOOLGATE_CI_ENABLED` must be `true`.
-Commit messages and manual comments do not override PR title admission.
+On GitHub, ToolGate CI runs on branch pushes. Contributor forks run checks on
+every branch, including `main`, by default once Actions is enabled and the branch
+contains the current workflow and admission script. Fork owners can pause checks
+with `TOOLGATE_CI_ENABLED=false`. Upstream requires that variable to be `true`;
+upstream main also requires the exact commit's merged PR title to start with
+`RC:`. Pull requests do not trigger this build pipeline. See
+[CI admission](../../docs/development/ci-admission.md) for the maintained rules.
 Local replay runs selected job bodies independently of these hosted
 trigger rules.
 

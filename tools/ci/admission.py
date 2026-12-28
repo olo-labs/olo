@@ -77,15 +77,21 @@ def trigger_message(event, event_name):
 
 def main():
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-    enabled = os.environ.get('CI_ENABLED') == 'true'
     ref = os.environ.get('GITHUB_REF', '')
-    branch_check = (enabled and os.environ.get('BRANCH_CHECKS') == 'true'
-                    and os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
-                    and ref.startswith('refs/heads/') and ref != 'refs/heads/main')
-    if branch_check:
+    event_name = os.environ['GITHUB_EVENT_NAME']
+    branch_event = (os.environ.get('BRANCH_CHECKS') == 'true'
+                    and event_name in ('push', 'workflow_dispatch')
+                    and ref.startswith('refs/heads/'))
+    fork_check = branch_event and (event.get('repository') or {}).get('fork') is True
+    enabled = (os.environ.get('CI_ENABLED') == 'true'
+               or (fork_check and os.environ.get('CI_ENABLED') != 'false'))
+    branch_check = enabled and branch_event and (fork_check or ref != 'refs/heads/main')
+    if event_name == 'push' and event.get('deleted'):
+        allowed, reason = False, 'Branch deletion is not a validation push'
+    elif branch_check:
         allowed, reason = True, 'Branch checks admitted; no publication'
     else:
-        title = trigger_message(event, os.environ['GITHUB_EVENT_NAME']) if enabled else ''
+        title = trigger_message(event, event_name) if enabled else ''
         allowed, reason = decision(title, enabled)
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
         output.write('allow=' + str(allowed).lower() + '\n')

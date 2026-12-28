@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       branch_checks:
-        description: Allow non-main branch push/manual checks without RC publication admission
+        description: Allow branch checks, including fork main, without RC publication admission
         type: boolean
         default: false
       main_only:
@@ -24,7 +24,11 @@ jobs:
       ((inputs.branch_checks && !inputs.main_only && startsWith(github.ref, 'refs/heads/'))
       || github.ref == 'refs/heads/main' || (!inputs.main_only && startsWith(github.ref, 'refs/tags/')))
       && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main')
-      && vars.TOOLGATE_CI_ENABLED == 'true'
+      && (github.event_name != 'push' || !github.event.deleted)
+      && (vars.TOOLGATE_CI_ENABLED == 'true'
+          || (inputs.branch_checks && !inputs.main_only && github.event.repository.fork == true
+              && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+              && startsWith(github.ref, 'refs/heads/') && vars.TOOLGATE_CI_ENABLED != 'false'))
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
