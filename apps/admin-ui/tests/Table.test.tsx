@@ -1,7 +1,7 @@
 // Copyright 2026 OLO Labs
 // SPDX-License-Identifier: Apache-2.0
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {Table,ActionButton,StatusToggle} from '../src/Table';
 afterEach(cleanup);
 function rows(){return screen.getAllByRole('row').slice(1).map(row=>within(row).getByRole('rowheader').textContent);}
@@ -23,4 +23,56 @@ it('drops selections when the displayed page changes',()=>{
 });
 it('exposes current enablement through an accessible switch',()=>{
   const change=vi.fn();const view=render(<StatusToggle enabled label="record" onClick={change}/>);const toggle=screen.getByRole('switch',{name:'Disable record'});expect(toggle.getAttribute('aria-checked')).toBe('true');fireEvent.click(toggle);expect(change).toHaveBeenCalledOnce();view.rerender(<StatusToggle enabled={false} label="record" onClick={change}/>);expect(screen.getByRole('switch',{name:'Enable record'}).getAttribute('aria-checked')).toBe('false');
+});
+it('sorts, exports, and clears selection without submitting an enclosing form',async()=>{
+  const submit=vi.fn();
+  const url='blob:table-test';
+  const create=vi.spyOn(URL,'createObjectURL').mockReturnValue(url);
+  const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});
+  const downloads:{href:string;name:string}[]=[];
+  const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){
+    downloads.push({href:this.href,name:this.download});
+  });
+  try{
+    render(<form onSubmit={event=>{
+      event.preventDefault();
+      submit((event.nativeEvent as SubmitEvent).submitter?.textContent);
+    }}>
+      <Table><thead><tr><th>Name</th></tr></thead><tbody>
+        <tr key="z"><th scope="row">Zulu</th></tr>
+        <tr key="a"><th scope="row">Alpha</th></tr>
+      </tbody></Table>
+      <button type="submit">Save</button>
+    </form>);
+    const sort=screen.getByRole<HTMLButtonElement>('button',{name:'Sort by Name'});
+    const exportSelected=screen.getByRole<HTMLButtonElement>('button',{name:'Export selected'});
+    expect(exportSelected.disabled).toBe(true);
+    fireEvent.click(sort);
+    expect(rows()).toEqual(['Alpha','Zulu']);
+
+    const alpha=screen.getByRole<HTMLInputElement>('checkbox',{name:'Select Alpha'});
+    fireEvent.click(alpha);
+    fireEvent.click(exportSelected);
+    expect(create).toHaveBeenCalledOnce();
+    const csv=create.mock.calls[0][0];
+    if(!(csv instanceof Blob))throw new TypeError('Expected a CSV Blob');
+    expect(await csv.text()).toBe('"Name"\r\n"Alpha"');
+    expect(downloads).toEqual([{href:url,name:'selected-rows.csv'}]);
+    await waitFor(()=>expect(revoke).toHaveBeenCalledWith(url));
+
+    const clear=screen.getByRole<HTMLButtonElement>('button',{name:'Clear selection'});
+    const utilityTypes=[sort.type,exportSelected.type,clear.type];
+    fireEvent.click(clear);
+    expect(alpha.checked).toBe(false);
+    expect(exportSelected.disabled).toBe(true);
+    expect(submit.mock.calls.flat()).toEqual([]);
+    expect(utilityTypes).toEqual(['button','button','button']);
+
+    fireEvent.click(screen.getByRole('button',{name:'Save'}));
+    expect(submit.mock.calls.flat()).toEqual(['Save']);
+  }finally{
+    create.mockRestore();
+    revoke.mockRestore();
+    download.mockRestore();
+  }
 });
