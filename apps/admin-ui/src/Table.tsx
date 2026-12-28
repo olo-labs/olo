@@ -37,7 +37,7 @@ export function Table({children,bulkActions,disabled=false,...props}:TableHTMLAt
   });
   function download(){
     const quote=(value:string)=>`"${(/^[=+@\-\t\r]/.test(value)?"'":"")+value.replaceAll('"','""')}"`;
-    const lines=[headers.map(h=>quote(content(h.props.children))).join(','),...rows.filter((row,index)=>checked.includes(rowKey(row,index))).map(row=>elements(row.props.children).map(cell=>quote(content(cell.props.children))).join(','))];
+    const lines=[headers.map(h=>quote(content(h.props.children))).join(','),...sorted.filter(({key})=>checked.includes(key)).map(({row})=>elements(row.props.children).map(cell=>quote(content(cell.props.children))).join(','))];
     const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='selected-rows.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),0);
   }
   return <>{rows.length>0&&<div className="bulk-actions"><span>{checked.length} selected on this page</span>{bulkActions?bulkActions(checked,()=>setSelected([])):<button type="button" disabled={!checked.length||disabled} onClick={download}>Export selected</button>}{checked.length>0&&<button type="button" disabled={disabled} onClick={()=>setSelected([])}>Clear selection</button>}<small>Sort and select the displayed page.</small></div>}
