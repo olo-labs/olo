@@ -1,11 +1,13 @@
 # Branch CI and RC admission
 
-**ToolGate CI** (`ci.yml`) is the automatic branch-push validation entry point for upstream and forks.
+**ToolGate CI** (`ci.yml`) is the automatic branch-push validation entry point for the upstream repository.
 It does not publish development packages. Admission runs once, then preflight,
 foundation, six native platform builds and production image checks retain their
 existing validation gates. See [check ownership](ci-check-ownership.md).
 
-**Contributor CI** (`fork-ci.yml`) runs in forks with GitHub Actions enabled.
+**Contributor CI** (`fork-ci.yml`) runs in forks outside the `olo-labs` account
+with GitHub Actions enabled. Every job explicitly excludes the `olo-labs` owner,
+non-fork repositories and branch deletions.
 Each branch push checks source headers, npm licenses, obvious secrets, Markdown
 links and the generated bot permission guide. Changes to Java examples, the SDK,
 contracts or Gradle build files also run the Java example suite. When the previous
@@ -13,13 +15,25 @@ commit is unavailable, the workflow runs that suite as well. A newer push cancel
 the previous run on that branch. This workflow uses a read-only token and runs
 on GitHub-hosted runners. The upstream PR policy still runs on PR updates.
 
-Fork pushes run the full ToolGate CI pipeline on every branch, including fork
-`main`, without an `RC:` title. Fork owners must enable GitHub Actions and sync
-the current workflow and admission script into the branch they push. Runs use
-the fork's token and secrets; upstream secrets are not supplied. Contributor CI
-continues to provide its separate focused checks. Branch deletion skips validation.
-Local commits trigger CI when pushed; one push with multiple commits validates
-the pushed revision. Fork manual dispatch follows the same branch rules.
+Every branch push also starts `preflight`, `build-and-unit-tests` and
+`native-build-and-unit-tests`, regardless of which files changed. These jobs
+reuse the current preflight, foundation and client workflows. Preflight checks
+metadata, generated contracts, CI regressions and extension packages. Foundation
+builds and tests Java, Rust, TypeScript/UI, Python, .NET, PHP, trigger packages
+and configured core MCP packages, including its existing browser, database and
+scan gates. Native checks run the existing six OS/architecture builds with
+`run_tests: true`. Foundation waits for preflight; native checks consume the
+completed foundation artifacts. Failed suites fail the workflow.
+
+This graph uses no inherited or upstream secrets, publishes no registry packages,
+and does not call the production image qualification or coverage/Sonar workflows.
+It exercises the repository's existing build/test suites; it does not establish
+complete production or end-to-end qualification. The separate ToolGate CI push
+pipeline remains excluded from forks so these suites run once per push.
+
+Contributors must sync these workflow files into the branch they push. Local
+commits start CI when pushed to GitHub; a push with multiple commits checks the
+pushed revision. Fork main needs no `RC:` title or repository variable.
 
 Automatic CI needs no repository variable. To pause it, disable the relevant
 workflow in GitHub Actions. On upstream main the merged PR title must start

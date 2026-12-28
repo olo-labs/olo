@@ -78,12 +78,8 @@ def main():
     ref = os.environ.get('GITHUB_REF', '')
     branch_check = (os.environ.get('BRANCH_CHECKS') == 'true'
                     and os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
-                    and ref.startswith('refs/heads/')
-                    and (ref != 'refs/heads/main'
-                         or (event.get('repository') or {}).get('fork') is True))
-    if os.environ['GITHUB_EVENT_NAME'] == 'push' and event.get('deleted'):
-        allowed, reason = False, 'Branch deletion is not a validation push'
-    elif branch_check:
+                    and ref.startswith('refs/heads/') and ref != 'refs/heads/main')
+    if branch_check:
         allowed, reason = True, 'Branch checks admitted; no publication'
     else:
         title = trigger_message(event, os.environ['GITHUB_EVENT_NAME'])
