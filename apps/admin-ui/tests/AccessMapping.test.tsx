@@ -53,3 +53,57 @@ it('initial publication retries the same revision and key after a network failur
 });
 it('keeps unavailable picker values until explicitly removed',async()=>{const changed=vi.fn();render(<ScopePicker client={new ControlClient('token',vi.fn(),vi.fn().mockImplementation(async()=>json({items:[]})))} kind="deviceGroups" label="Groups" value={['retired']} onChange={changed}/>);fireEvent.click(screen.getByRole('button',{name:'Choose groups'}));await screen.findByRole('checkbox',{name:/Unavailable selection/});fireEvent.click(screen.getByRole('button',{name:'Cancel'}));expect(changed).not.toHaveBeenCalled();});
 it('bounds paging when Control returns a repeated cursor',async()=>{const client=new ControlClient('token',vi.fn(),vi.fn().mockImplementation(async()=>json({items:[],nextCursor:'repeat'})));await expect(client.all('tools')).rejects.toMatchObject({code:'RESPONSE_LIMIT'});});
+
+it('explains a no-match scope search and restores options without changing the draft',async()=>{
+  const changed=vi.fn();
+  const transport=vi.fn<typeof fetch>().mockResolvedValue(json({items:[
+    {id:'team-ledger',name:'Finance',enabled:true,revision:1,deviceIds:[]},
+  ]}));
+  render(<ScopePicker client={new ControlClient('token',vi.fn(),transport)} kind="deviceGroups" label="Groups" value={['retired']} onChange={changed}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Choose groups'}));
+  fireEvent.click(await screen.findByRole('checkbox',{name:/Finance/}));
+  const search=screen.getByRole('textbox',{name:'Search'});
+  const notice='No matching records. Try a different search.';
+  search.focus();
+  fireEvent.change(search,{target:{value:'zz-no-match'}});
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+  expect(screen.getByText(notice).getAttribute('role')).toBe('status');
+  expect(screen.queryByText(/No records available/)).toBeNull();
+  expect(document.activeElement).toBe(search);
+
+  for(const query of ['FiNaNcE','TEAM-LEDGER','']){
+    fireEvent.change(search,{target:{value:query}});
+    expect(screen.getByRole<HTMLInputElement>('checkbox',{name:/Finance/}).checked).toBe(true);
+    expect(screen.queryByText(notice)).toBeNull();
+  }
+  expect(screen.getByRole<HTMLInputElement>('checkbox',{name:/Unavailable selection/}).checked).toBe(true);
+  fireEvent.change(search,{target:{value:'zz-no-match'}});
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Apply selection'}));
+  expect(changed.mock.calls).toEqual([[['retired','team-ledger']]]);
+  expect(transport).toHaveBeenCalledOnce();
+});
+it('keeps loading, a load failure, and an empty scope directory distinct',async()=>{
+  let finishLoad:(response:Response)=>void=()=>{};
+  const pending=new Promise<Response>(resolve=>{finishLoad=resolve;});
+  const transport=vi.fn<typeof fetch>().mockReturnValueOnce(pending).mockResolvedValueOnce(json({items:[]}));
+  render(<ScopePicker client={new ControlClient('token',vi.fn(),transport)} kind="deviceGroups" label="Groups" value={[]} onChange={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Choose groups'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Search'}),{target:{value:'zz-no-match'}});
+  expect(screen.getByRole('status').textContent).toBe('Loading options…');
+  const notice='No matching records. Try a different search.';
+  const guidance='No records available. Create them in the directory first.';
+  expect(screen.queryByText(notice)).toBeNull();
+  expect(screen.queryByText(guidance)).toBeNull();
+
+  finishLoad(json({},503));
+  await screen.findByRole('alert');
+  expect(screen.queryByText(notice)).toBeNull();
+  expect(screen.queryByText(guidance)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Try again'}));
+
+  expect(await screen.findByText(guidance)).toBeTruthy();
+  expect(screen.queryByText(notice)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('status')).toBeNull();
+});
