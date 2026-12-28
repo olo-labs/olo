@@ -96,7 +96,9 @@ Supported job bodies are `preflight.metadata`, the foundation gate groups
 `staged`. Use `plan` to see the current inventory before selecting jobs.
 
 GitHub runs [branch CI](../../docs/development/ci-admission.md) on pushes.
-Forks run Contributor CI. Upstream feature branches run ToolGate CI, and
+Forks outside `olo-labs` run Contributor CI, including the shared preflight,
+foundation build/test suites and six-platform native tests on every branch push.
+Upstream feature branches run ToolGate CI, and
 upstream main requires a merged PR for the exact commit with a title starting
 with `RC:`. The PR contribution policy runs on pull requests.
 Commit messages and manual comments do not override PR title admission.

@@ -6,12 +6,13 @@ name: Contributor CI
     branches: ['**']
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: fork-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
-    if: github.event.repository.fork == true && !github.event.deleted
+    if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -48,3 +49,19 @@ jobs:
         if: steps.java.outputs.run == 'true'
         working-directory: examples/java-tools
         run: ./gradlew --no-daemon check
+  preflight:
+    if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
+    uses: ./.github/workflows/preflight.yml
+    with:
+      shared_checks: true
+  build-and-unit-tests:
+    if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
+    needs: preflight
+    uses: ./.github/workflows/foundation.yml
+  native-build-and-unit-tests:
+    if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
+    needs: build-and-unit-tests
+    uses: ./.github/workflows/client.yml
+    with:
+      shared_checks: true
+      run_tests: true

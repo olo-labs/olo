@@ -13,6 +13,14 @@ publication selects any source branch; product publication retains its separate
 full-test graph. See [development releases](development-releases.md) and
 [how to release](how-to-release.md).
 
+In contributor forks outside `olo-labs`, `fork-ci.yml` owns push validation. Its
+`preflight`, `build-and-unit-tests` and `native-build-and-unit-tests` jobs call
+the same preflight, foundation and client stages, with native tests enabled.
+Every caller excludes `olo-labs`, non-forks and branch deletion. These suites
+run for all changed paths, alongside the focused contributor checks. Fork CI
+does not invoke production image qualification, coverage/Sonar or publishers;
+the main ToolGate CI push graph remains excluded from forks.
+
 | Check | Main owner |
 | --- | --- |
 | Branch and merged PR title admission | admission |

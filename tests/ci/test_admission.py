@@ -43,10 +43,15 @@ class AdmissionTests(unittest.TestCase):
                 continue
             if path.name=='fork-ci.yml':
                 self.assertEqual(events, {'push': {'branches': ['**']}})
-                self.assertEqual(document['permissions'], {'contents': 'read'})
-                self.assertEqual(set(document['jobs']), {'checks'})
+                self.assertEqual(document['permissions'], {'contents': 'read', 'pull-requests': 'read'})
+                self.assertEqual(set(document['jobs']),
+                                 {'checks','preflight','build-and-unit-tests','native-build-and-unit-tests'})
+                for contributor_job in document['jobs'].values():
+                    self.assertEqual(contributor_job['if'],
+                        "github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted")
+                    for field in ('secrets','environment','continue-on-error'):
+                        self.assertNotIn(field,contributor_job)
                 job = document['jobs']['checks']
-                self.assertEqual(job['if'], 'github.event.repository.fork == true && !github.event.deleted')
                 self.assertEqual(job['runs-on'], 'ubuntu-24.04')
                 self.assertLessEqual(job['timeout-minutes'], 20)
                 self.assertNotIn('environment', job)
