@@ -14,10 +14,15 @@ synthetic inputs and [review rubric](expected-review.md). Keep the output schema
 and graph mapping together. See [bot authoring](../../../docs/help/author-bots.md)
 for configuration references.
 
-From the repository root, build this configuration with Python:
+From the repository root in PowerShell, resolve Python with the
+[local debug setup](../../../debug/profiled/README.md) helper and build this
+configuration. If no usable Python is found, follow that setup guide to install
+the private launcher runtime, then retry:
 
 ```powershell
-python bot/build.py --configuration community-repro-checklist --version 1.0.0-community.local.1 --output build/community/repro-checklist
+. .\debug\profiled\python.ps1
+$debugPython = Find-DebugPython
+& $debugPython bot/build.py --configuration community-repro-checklist --version 1.0.0-community.local.1 --output build/community/repro-checklist
 ```
 
 Use the generated inventory and `SHA256SUMS` to identify and verify the exact
