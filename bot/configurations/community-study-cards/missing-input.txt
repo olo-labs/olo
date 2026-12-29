@@ -1,0 +1,1 @@
+Notes: unit tests isolate a function. Integration tests are mentioned, but their purpose is not explained.

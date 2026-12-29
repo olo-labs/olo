@@ -1,0 +1,133 @@
+{{/* Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 */}}
+{{- if .Values.runtime.enabled }}
+{{- $r := .Values.runtime }}
+{{- $name := include "olo.name" . }}
+{{- $tenant := required "runtime.tenantId requires the configured tenant UUID" $r.tenantId }}
+{{- if ne $tenant .Values.core.gateway.control.tenantId }}{{ fail "runtime.tenantId must equal core.gateway.control.tenantId" }}{{ end }}
+{{- if gt (int $r.autoscaling.minReplicas) (int $r.autoscaling.maxReplicas) }}{{ fail "runtime HPA minimum exceeds maximum" }}{{ end }}
+{{- if not .Values.core.control.enabled }}{{ fail "runtime requires core.control.enabled" }}{{ end }}
+{{- if not .Values.core.gateway.enabled }}{{ fail "runtime requires core.gateway.enabled" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-runtime
+data:
+  graph.json: {{ dict "host" "0.0.0.0" "port" 19460 "controlCaFile" "/custody/ca.crt" "readers" (dict $tenant (dict "origin" $r.controlOrigin "tokenFile" "/custody/worker.token")) "certificate" "/tls/tls.crt" "key" "/tls/tls.key" "clientCa" "/tls/client-ca.crt" "clientNames" $r.controlClientNames "graphDirectory" "/graphs" | toJson | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-runtime
+spec:
+  {{- if not $r.autoscaling.enabled }}
+  replicas: {{ $r.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: langgraph}
+  template:
+    metadata:
+      labels:
+        {{- include "olo.labels" . | nindent 8 }}
+        app.kubernetes.io/component: langgraph
+      annotations:
+        checksum/config: {{ toJson $r | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: langgraph}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: langgraph
+          image: {{ include "olo.image" (dict "root" . "image" $r.image) | quote }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          command: [/opt/toolgate-runtime/bin/python, -m, toolgate_runtime.worker]
+          args: [--control-origin, {{ $r.controlOrigin | quote }}, --gateway-origin, {{ $r.gatewayOrigin | quote }}, --token-file, /custody/worker.token, --control-ca-file, /custody/ca.crt, --gateway-ca-file, /custody/ca.crt, --graph-directory, /graphs, --status-file, /tmp/worker-status.json]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {{ toYaml $r.resources | nindent 12 }}
+          readinessProbe:
+            exec: {command: [/opt/toolgate-runtime/bin/python, -c, "from toolgate_runtime.availability import read_status; assert read_status('/tmp/worker-status.json')=='READY'"]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: custody, mountPath: /custody, readOnly: true}
+            - {name: temporary, mountPath: /tmp}
+            - {name: graphs, mountPath: /graphs, readOnly: true}
+        - name: graph-api
+          image: {{ include "olo.image" (dict "root" . "image" $r.image) | quote }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          command: [/opt/toolgate-runtime/bin/python, -m, toolgate_runtime.graph_server]
+          args: [--configuration, /configuration/graph.json]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports: [{name: graph, containerPort: 19460}]
+          resources: {{ toYaml $r.resources | nindent 12 }}
+          readinessProbe:
+            tcpSocket: {port: graph}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: configuration, mountPath: /configuration, readOnly: true}
+            - {name: custody, mountPath: /custody, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: graphs, mountPath: /graphs, readOnly: true}
+      volumes:
+        - name: configuration
+          configMap: {name: {{ $name }}-runtime}
+        - name: custody
+          secret:
+            secretName: {{ $r.credentialsSecret }}
+            defaultMode: 0440
+            items: [{key: worker.token, path: worker.token}, {key: ca.crt, path: ca.crt}]
+        - name: tls
+          secret:
+            secretName: {{ $r.tlsSecret }}
+            defaultMode: 0440
+            items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}, {key: client-ca.crt, path: client-ca.crt}]
+        - {name: temporary, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+        - name: graphs
+          {{- if $r.graphPackagesClaim }}
+          persistentVolumeClaim: {claimName: {{ $r.graphPackagesClaim }}, readOnly: true}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      nodeSelector: {{ toYaml $r.nodeSelector | nindent 8 }}
+      tolerations: {{ toYaml $r.tolerations | nindent 8 }}
+      affinity: {{ toYaml $r.affinity | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-runtime
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: langgraph}
+  ports: [{name: graph, port: 19460, targetPort: graph}]
+{{- if $r.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $name }}-runtime}
+spec:
+  minAvailable: {{ $r.pdb.minAvailable }}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: langgraph}
+{{- end }}
+{{- if $r.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: {{ $name }}-runtime}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}-runtime}
+  minReplicas: {{ $r.autoscaling.minReplicas }}
+  maxReplicas: {{ $r.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: {{ $r.autoscaling.targetCPUUtilizationPercentage }}}}
+{{- end }}
+{{- end }}

@@ -105,3 +105,8 @@ source-version refusal, duplicate/concurrent submission, expiry and atomic
 claim/job/outcome checks. These storage checks do not establish live Control
 acceptance. Qualify real mTLS, current grant denial, receipts, source changes,
 unknown outcomes and ordinary workflow Run before publishing runnable starters.
+
+The PostgreSQL test fixture creates its nonprivileged runtime role with server-side
+`format` identifier/literal quoting and bound inputs. A separate generated runtime
+password includes SQL metacharacters; actual connections verify exact password
+authentication and that the role has neither superuser nor RLS-bypass privilege.

@@ -1,0 +1,23 @@
+{{/* Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 */}}
+{{- if .Values.controlService.enabled }}
+{{- if not (and .Values.core.control.enabled .Values.core.control.endpoint.enabled) }}{{ fail "Control LoadBalancer requires the direct TLS Control endpoint" }}{{ end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "olo.name" . }}-control-access
+  {{- with .Values.controlService.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: LoadBalancer
+  {{- if .Values.controlService.loadBalancerClass }}
+  loadBalancerClass: {{ .Values.controlService.loadBalancerClass | quote }}
+  {{- end }}
+  externalTrafficPolicy: {{ .Values.controlService.externalTrafficPolicy }}
+  {{- with .Values.controlService.sourceRanges }}
+  loadBalancerSourceRanges: {{ toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    {{- include "olo-toolgate.controlSelector" .Subcharts.core | nindent 4 }}
+  ports: [{name: https, port: 443, targetPort: runtime, protocol: TCP}]
+{{- end }}

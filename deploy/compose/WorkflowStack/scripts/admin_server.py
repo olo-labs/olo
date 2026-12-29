@@ -3,11 +3,12 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -22,6 +23,36 @@ import lifecycle
 PORT = 48190
 ORIGIN = f'http://127.0.0.1:{PORT}'
 DEFAULT_IMAGE = 'ololab/olo-toolgate-quickstart:dev'
+PROXY_TARGET = re.compile(r"/(?:console/|api/control/|api/quickstart/|health/)[\x21-\x7e]*", re.ASCII)
+HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", re.ASCII)
+HEADER_VALUE = re.compile(r"[\t\x20-\x7e\x80-\xff]*")
+HOP_HEADERS = frozenset(('connection', 'keep-alive', 'proxy-connection', 'transfer-encoding',
+                         'proxy-authorization', 'proxy-authenticate', 'te', 'trailer', 'upgrade'))
+
+
+def proxy_headers(headers, *, exclude=()):
+    """Validate the whole header set before forwarding any part of it."""
+    headers = list(headers)
+    omitted = HOP_HEADERS.union(exclude)
+    for key, value in headers:
+        if (not isinstance(key, str) or not isinstance(value, str)
+                or not HEADER_NAME.fullmatch(key) or not HEADER_VALUE.fullmatch(value)):
+            raise ValueError('Invalid proxy HTTP header')
+        if key.lower() == 'connection':
+            omitted = omitted.union(part.strip().lower() for part in value.split(','))
+    return [(key, value) for key, value in headers if key.lower() not in omitted]
+
+
+def console_port(origin):
+    """Only the operator's literal loopback HTTP origin may select a port."""
+    if not isinstance(origin, str):
+        raise ValueError('Invalid Control origin')
+    target = urlsplit(origin)
+    if (target.scheme != 'http' or target.hostname != '127.0.0.1'
+            or target.username is not None or target.password is not None
+            or target.query or target.fragment or not target.port):
+        raise ValueError('Invalid Control origin')
+    return target.port
 
 
 def linked(path):
@@ -298,38 +329,67 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=f'127.0.0.1:{PORT}' or not origin:
             self.send(503,dict(error='Control is starting'))
             return
-        target=urlsplit(origin)
-        if target.scheme!='http' or target.hostname!='127.0.0.1' or not target.port:
+        try:
+            port = console_port(origin)
+        except ValueError:
             self.send(503,dict(error='Control origin unavailable'))
+            return
+        if not PROXY_TARGET.fullmatch(self.path):
+            self.send(400,dict(error='Invalid request target'))
             return
         if self.command!='GET' and self.headers.get('Origin')!=ORIGIN:
             self.send(403,dict(error='Same-origin requests required'))
             return
-        length=int(self.headers.get('Content-Length','0'))
+        lengths = self.headers.get_all('Content-Length') or []
+        if (self.headers.get_all('Transfer-Encoding') or len(lengths) > 1
+                or lengths and (not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 20)):
+            self.send(400,dict(error='Bounded unambiguous request required'))
+            return
+        length = int(lengths[0]) if lengths else 0
         limit=64*1024*1024 if urlsplit(self.path).path=='/api/control/v1/packages/uploads' else 2*1024*1024
         if not 0<=length<=limit:
             self.send(413,dict(error='Request too large'))
             return
-        skipped={'host','connection','transfer-encoding','content-length','origin','referer','x-workflowstack-csrf'}
-        headers={key:value for key,value in self.headers.items() if key.lower() not in skipped}
-        if self.headers.get('Cookie'):
-            cookies=SimpleCookie(self.headers['Cookie'])
+        skipped={'host','content-length','x-workflowstack-csrf'}
+        try:
+            forwarded=proxy_headers(self.headers.items(), exclude=skipped)
+        except ValueError:
+            self.send(400,dict(error='Invalid request headers'))
+            return
+        # HTTP names are case-insensitive. Never leave another spelling of an
+        # operator-only field in the forwarded set, or restore a hop-only field.
+        headers={key:value for key,value in forwarded if key.lower() not in ('cookie','origin','referer')}
+        cookies_to_forward=[value for key,value in forwarded if key.lower()=='cookie']
+        if cookies_to_forward:
+            try:
+                cookies=SimpleCookie('; '.join(cookies_to_forward))
+            except CookieError:
+                self.send(400,dict(error='Invalid request cookies'))
+                return
             if 'workflow_stack' in cookies:del cookies['workflow_stack']
             headers['Cookie']='; '.join(value.OutputString() for value in cookies.values())
-        if self.headers.get('Origin'):headers['Origin']=f'http://127.0.0.1:{target.port}'
-        if self.headers.get('Referer'):headers['Referer']=f'http://127.0.0.1:{target.port}/console/'
-        connection=http.client.HTTPConnection('127.0.0.1',target.port,timeout=60)
+        if any(key.lower()=='origin' for key,_ in forwarded):headers['Origin']=f'http://127.0.0.1:{port}'
+        if any(key.lower()=='referer' for key,_ in forwarded):headers['Referer']=f'http://127.0.0.1:{port}/console/'
         try:
-            connection.request(self.command,self.path,body=self.rfile.read(length) if length else None,headers=headers)
+            body = self.rfile.read(length) if length else None
+        except OSError:
+            self.send(400,dict(error='Incomplete request body'))
+            return
+        if body is not None and len(body) != length:
+            self.send(400,dict(error='Incomplete request body'))
+            return
+        connection=http.client.HTTPConnection('127.0.0.1',port,timeout=60)
+        try:
+            connection.request(self.command,self.path,body=body,headers=headers)
             response=connection.getresponse()
+            response_headers = proxy_headers(response.getheaders())
             self.send_response(response.status)
-            for key,value in response.getheaders():
-                if key.lower() not in ('connection','transfer-encoding'):
-                    if key.lower()=='set-cookie' and value.startswith('workflow_stack='):continue
-                    self.send_header(key,value)
+            for key,value in response_headers:
+                if key.lower()=='set-cookie' and value.startswith('workflow_stack='):continue
+                self.send_header(key,value)
             self.end_headers()
             while data:=response.read(65536):self.wfile.write(data)
-        except (OSError,http.client.HTTPException):
+        except (OSError,ValueError,http.client.HTTPException):
             # No retry of mutations, and no upstream bodies/credentials in errors.
             self.close_connection=True
         finally:connection.close()

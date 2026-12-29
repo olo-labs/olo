@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 import subprocess
 import unittest
+from tests.ci.native_matrix import default_rows
 from unittest.mock import patch
 from tools.ci import local
 from tools.contracts import generate
@@ -29,6 +30,16 @@ class LocalCiTests(unittest.TestCase):
         self.assertEqual(matrix['kind'], 'python-matrix')
         self.assertIn('3.10', matrix['reason'])
         self.assertNotIn(matrix['id'], local.replayable_jobs(rows))
+
+    def test_artifacthub_registry_publication_is_not_replayed(self):
+        rows = local.inventory(self.workflows)
+        metadata = next(row for row in rows if row['id'] == 'artifacthub.metadata')
+        self.assertEqual(metadata['kind'], 'publication')
+        self.assertNotIn(metadata['id'], local.replayable_jobs(rows))
+        code, report, called = self.run_mocked(['artifacthub.metadata'])
+        self.assertFalse(called)
+        self.assertFalse(report['passed'])
+        self.assertNotEqual(code, 0)
 
     def test_replayable_selection_follows_inventory_without_a_second_job_list(self):
         rows = local.inventory(self.workflows)
@@ -62,7 +73,9 @@ class LocalCiTests(unittest.TestCase):
         next(step for step in source['steps'] if 'run' in step)['run'] = 'python3 tools/ci/select_java.py --fixture-change'
         source['steps'].append({'name': 'New gate', 'run': 'python tools/new_gate.py'})
         body = local.replay_document('foundation.scans', self.workflows)['jobs']['replay']
-        expected=copy.deepcopy([step for step in source['steps'] if step.get('with',{}).get('name') != 'manual-development-source'])
+        expected=copy.deepcopy([step for step in source['steps']
+                                if step.get('with',{}).get('name') != 'manual-development-source'
+                                and step.get('uses') != './.github/actions/java-dependency-cache'])
         for step in expected:
             if step.get('name') == 'Derive build versions from version.json':
                 del step['env']
@@ -163,7 +176,8 @@ class LocalCiTests(unittest.TestCase):
 
     def test_native_matrix_is_preserved_in_inventory(self):
         rows = {row['id']: row for row in local.inventory(self.workflows)}
-        self.assertEqual(len(rows['client.native']['matrix']['include']), 6)
+        self.assertEqual(len(default_rows({'strategy':{'matrix':rows['client.native']['matrix']}})), 4)
+        self.assertEqual(len(rows['client.native-macos']['matrix']['include']), 2)
         self.assertEqual(rows['client.native']['kind'], 'native')
 
     def test_real_triggers_including_release_and_development_are_loaded(self):
@@ -328,10 +342,12 @@ class LocalCiTests(unittest.TestCase):
         self.assertTrue(any(row['status'] == 'not-selected' for row in report['jobs']))
 
     def test_selecting_publication_never_executes_it(self):
-        code, report, calls = self.run_mocked(['release-images.publish'])
-        self.assertEqual(code, 2)
-        self.assertEqual(calls, [])
-        self.assertFalse(report['passed'])
+        for job in ('release-images.publish', 'build-release.claim'):
+            with self.subTest(job=job):
+                code, report, calls = self.run_mocked([job])
+                self.assertEqual(code, 2)
+                self.assertEqual(calls, [])
+                self.assertFalse(report['passed'])
 
     def test_command_failure_is_recorded(self):
         code, report, _ = self.run_mocked(['preflight.metadata'], failure=True)

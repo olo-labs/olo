@@ -47,7 +47,7 @@ class PullRequestPolicyTest(unittest.TestCase):
         for change in [
                 {'owners': [{'name': 'OpenAI Codex'}]},
                 {'pullRequests': [{'number': 206, 'reviewers': [{'name': 'ChatGPT'}]}]},
-                {'tickets': [{'system': 'github', 'id': '205', 'url': 'https://github.com/olo-labs/olo-toolgate/issues/205',
+                {'tickets': [{'system': 'github', 'id': '205', 'url': 'https://github.com/olo-labs/olo/issues/205',
                               'summaryAuthor': {'name': 'OpenAI Codex'}}]}]:
             document = copy.deepcopy(self.document)
             document['changes'][0].update(change)
@@ -87,6 +87,16 @@ class PullRequestPolicyTest(unittest.TestCase):
         gate = next(step for step in steps if 'pr_policy.py --base' in step.get('run', ''))
         self.assertNotIn('if', gate)
         self.assertNotIn('continue-on-error', gate)
+        preflight = yaml.load((notes.ROOT/'.github/workflows/preflight.yml').read_text(), Loader=yaml.BaseLoader)
+        regression = next(step for step in preflight['jobs']['metadata']['steps']
+                          if step.get('name') == 'Verify CI regression tests')
+        self.assertIn(regression, steps)
+        quality = next(step for step in steps if step.get('run') == 'python tools/quality.py')
+        self.assertNotIn('if', quality)
+        self.assertNotIn('continue-on-error', quality)
+        self.assertTrue(any(step.get('run') == 'python tools/workflows/bot_permissions.py --check'
+                            for step in steps))
+        self.assertTrue(any(step.get('run') == 'python tools/docs/check_links.py' for step in steps))
 
     def test_release_cli_generates_current_notes_from_another_directory(self):
         self.write()

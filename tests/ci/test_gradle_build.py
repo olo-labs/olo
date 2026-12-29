@@ -9,19 +9,19 @@ from tools.ci import gradle_build as runner
 
 
 class GradleBuildTests(unittest.TestCase):
-    def plugin_missing(self,version='3.40.1'):
+    def plugin_missing(self,version='4.0.1'):
         return (f"Plugin [id: 'io.quarkus', version: '{version}'] was not found in any of the following sources:\n"
                 f"- Plugin Repositories (could not resolve plugin artifact 'io.quarkus:io.quarkus.gradle.plugin:{version}')\n"
                 'Searched in the following repositories:\nMavenRepo\nGradle Central Plugin Repository\n')
 
     def test_published_plugin_marker_gets_bounded_metadata_recovery(self):
         text=self.plugin_missing()
-        expected=('io.quarkus','io.quarkus.gradle.plugin','3.40.1')
+        expected=('io.quarkus','io.quarkus.gradle.plugin','4.0.1')
         checked=[]
         self.assertIsNotNone(runner.retry_reason(text,published=lambda value:checked.append(value) or value==expected))
         self.assertEqual([expected],checked)
         self.assertIsNone(runner.retry_reason(text,published=lambda _:False))
-        for suffix in ('\n> Task :control-plane:test FAILED','\nerror: compilation failed','\nThere were failing tests'):
+        for suffix in ('\n> Task :control-plane:test FAILED','\n> Task :control-plane:sdkWorkerTest FAILED','\nerror: compilation failed','\nThere were failing tests'):
             self.assertIsNone(runner.retry_reason(text+suffix,published=lambda _:self.fail('must not probe after failure')))
         self.assertIsNone(runner.retry_reason(text.replace('io.quarkus.gradle.plugin','unrelated.gradle.plugin'),published=lambda _:True))
         self.assertIsNone(runner.retry_reason(text.replace('MavenRepo','OtherRepo'),published=lambda _:True))

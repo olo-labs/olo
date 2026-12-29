@@ -262,8 +262,8 @@ def load_bundle(folder, row, *, version=None, commit=None):
 
 
 def fetch(url, maximum):
-    if not url.startswith(('https://api.github.com/repos/olo-labs/olo-toolgate/',
-                           'https://github.com/olo-labs/olo-toolgate/releases/download/')):
+    if not url.startswith(('https://api.github.com/repos/olo-labs/olo/',
+                           'https://github.com/olo-labs/olo/releases/download/')):
         raise Refused('Unexpected bot release location')
     request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'olo-quickstart'})
     try:
@@ -290,7 +290,7 @@ def release_bundles(stack, rows):
     if not indexes:
         release = None
         for page in range(1, 11):
-            releases = json.loads(fetch(f'https://api.github.com/repos/olo-labs/olo-toolgate/releases?per_page=100&page={page}', 8*1024*1024))
+            releases = json.loads(fetch(f'https://api.github.com/repos/olo-labs/olo/releases?per_page=100&page={page}', 8*1024*1024))
             release = next((item for item in releases if any(asset['name'] == 'olo-profiles-'+version+'.json' for asset in item['assets'])), None)
             if release or len(releases) < 100: break
         if release is None: raise Refused('No bot inventory matches the running images; choose a complete published release')

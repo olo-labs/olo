@@ -65,7 +65,13 @@ public class ApplicationEventResource {
                 }
             }catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
             catch(Exception closed){ /* Closed, revoked, expired or slow connections require a fresh authorized reconnect. */ }
-            finally{try{sink.close();}finally{synchronized(USERS){int count=USERS.getOrDefault(owner,1)-1;if(count==0)USERS.remove(owner);else USERS.put(owner,count);SLOTS.release();}}}
+            finally{releaseStream(sink,owner);}
         });
+    }
+
+    static void releaseStream(SseEventSink sink,String owner) {
+        try{sink.close();}
+        catch(java.io.IOException closed){ /* The client is already gone; capacity still belongs to this stream. */ }
+        finally{synchronized(USERS){int count=USERS.getOrDefault(owner,1)-1;if(count==0)USERS.remove(owner);else USERS.put(owner,count);SLOTS.release();}}
     }
 }

@@ -1,0 +1,1 @@
+Diff: adds Linux command example; changes output filename; removes stale image tag.

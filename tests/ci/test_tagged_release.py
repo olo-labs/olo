@@ -19,7 +19,7 @@ from tools.release import development as shared, tagged, notes
 
 ROOT=Path(__file__).resolve().parents[2]
 SHA='a'*40
-REPO='olo-labs/olo-toolgate'
+REPO='olo-labs/olo'
 
 
 class TaggedReleaseTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class TaggedReleaseTests(unittest.TestCase):
         self.assets=self.output/'assets';self.assets.mkdir()
         names=['LICENSE','NOTICE.md','RELEASE-NOTES.md','CHANGELOG.md','compatibility.json',
                'foundation-upgrades.md','gateway-upgrades.md','control-upgrades.md',
-               'sbom.cdx.json','olo-toolgate-1.2.3.tgz','olo-toolgate-contracts-1.2.3.tar.gz']
+               'sbom.cdx.json','olo-toolgate-1.2.3.tgz','olo-1.2.3.tgz','olo-device-1.2.3.tgz','olo-toolgate-contracts-1.2.3.tar.gz']
         names += [f'toolgate-contracts-1.2.3{c}.jar' for c in ('','-sources','-javadoc')]
         for name in names:(self.foundation/name).write_bytes(('checked '+name).encode())
         (self.root/'RELEASE-NOTES.md').write_bytes((self.foundation/'RELEASE-NOTES.md').read_bytes())
@@ -54,6 +54,9 @@ class TaggedReleaseTests(unittest.TestCase):
             'GITHUB_OUTPUT':str(self.root/'outputs.txt')},clear=True)
         environment.start();self.addCleanup(environment.stop)
         tools=patch('tools.release.tool_packages.validate');tools.start();self.addCleanup(tools.stop)
+        olo=patch('tools.release.olo_chart.publish',return_value='oci://ghcr.io/olo-labs/charts/olo:1.2.3')
+        self.olo_publish=olo.start();self.addCleanup(olo.stop)
+        verify_olo=patch('tools.release.olo_chart.verify');verify_olo.start();self.addCleanup(verify_olo.stop)
         tagged.prepare_assets(dict.fromkeys(shared.WORKFLOWS,123))
         for component in shared.IMAGES:
             folder=self.output/component;folder.mkdir()
@@ -243,7 +246,7 @@ class TaggedReleaseTests(unittest.TestCase):
 
 class UnifiedPublicationWorkflowTests(unittest.TestCase):
     def test_portal_and_standard_urls_are_routed_but_invalid_urls_fail(self):
-        for url in ('https://maven.pkg.github.com/olo-labs/olo-toolgate','https://maven.example.invalid/releases',
+        for url in ('https://maven.pkg.github.com/olo-labs/olo','https://maven.example.invalid/releases',
                     'https://central.sonatype.com/api/v1/publisher/upload'):
             with patch.dict(os.environ,{'MAVEN_REPOSITORY_URL':url}):shared.validate_maven_repository()
         for url in ('https://central.sonatype.com','https://central.sonatype.com/api/v1/publisher/status','https://s01.oss.sonatype.org',
@@ -254,8 +257,12 @@ class UnifiedPublicationWorkflowTests(unittest.TestCase):
 
     def test_one_tag_entry_and_one_environment_preserve_all_attestations(self):
         workflows={p.stem:yaml.safe_load(p.read_text()) for p in (ROOT/'.github/workflows').glob('*.yml')}
-        automatic=[name for name,doc in workflows.items() if 'push' in doc.get('on',{})]
-        self.assertEqual(automatic,['ci'])
+        automatic = {name for name, doc in workflows.items() if 'push' in doc.get('on', {})}
+        self.assertEqual(automatic, {'ci', 'fork-ci', 'macos-worker'})
+        self.assertEqual(workflows['macos-worker']['on']['push'],
+                         {'paths':['.github/workflows/macos-worker.yml']})
+        for name in automatic-{'macos-worker'}:
+            self.assertEqual(workflows[name]['on']['push'], {'branches': ['**']})
         self.assertEqual(set(workflows['tenant-qualification']['on']),{'workflow_dispatch'})
         self.assertNotIn('release-foundation',workflows)
         for name in ('control','gateway','quickstart'):

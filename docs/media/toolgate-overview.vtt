@@ -16,4 +16,4 @@ Allow permits an authorized action. Ask requires independent approval. Block pre
 Agents run in sequence. Follow structural spans in Langfuse, LangSmith and Phoenix; model output needs human review.
 
 00:00:30.000 --> 00:00:36.000
-Visit github.com/olo-labs/olo-toolgate. Choose a good first issue and help improve the docs.
+Visit github.com/olo-labs/olo. Choose a good first issue and help improve the docs.

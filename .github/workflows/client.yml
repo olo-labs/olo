@@ -4,34 +4,22 @@ name: endpoint-client
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 jobs:
   native:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - runner: ubuntu-24.04
-          target: x86_64-unknown-linux-gnu
-          binary: olo-toolgate-client
-        - runner: ubuntu-24.04-arm
-          target: aarch64-unknown-linux-gnu
-          binary: olo-toolgate-client
-        - runner: windows-2025
-          target: x86_64-pc-windows-msvc
-          binary: olo-toolgate-client.exe
-        - runner: windows-11-arm
-          target: aarch64-pc-windows-msvc
-          binary: olo-toolgate-client.exe
-        - runner: macos-15-intel
-          target: x86_64-apple-darwin
-          binary: olo-toolgate-client
-        - runner: macos-15
-          target: aarch64-apple-darwin
-          binary: olo-toolgate-client
+        include: ${{ inputs.macos_worker && fromJSON(inputs.macos_target == 'x86_64-apple-darwin' && '[{"runner":"macos-15-intel","target":"x86_64-apple-darwin","binary":"olo-toolgate-client"}]' || '[{"runner":"macos-15","target":"aarch64-apple-darwin","binary":"olo-toolgate-client"}]') || fromJSON('[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","binary":"olo-toolgate-client"},{"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu","binary":"olo-toolgate-client"},{"runner":"windows-2025","target":"x86_64-pc-windows-msvc","binary":"olo-toolgate-client.exe"},{"runner":"windows-11-arm","target":"aarch64-pc-windows-msvc","binary":"olo-toolgate-client.exe"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       TOOLGATE_RELEASE_BUILD: ${{ inputs.build_number }}
+      MACOS_VERSION_BUILD: ${{ inputs.version_build }}
       TOOLGATE_QUALIFICATION_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -44,6 +32,8 @@ jobs:
       with:
         name: manual-development-source
         path: .
+        run-id: ${{ inputs.overlay_run_id || github.run_id }}
+        github-token: ${{ github.token }}
     # windows-11-arm has no preinstalled x64 Python 3.12, so setup-python downloads it from
     # GitHub releases on every run. Restore the tool cache first so an outage there cannot
     # fail the job once a run has populated it.
@@ -71,11 +61,12 @@ jobs:
         python-version: '3.12'
         architecture: ${{ startsWith(matrix.target, 'aarch64') && runner.os != 'Windows' && 'arm64' || 'x64' }}
     - name: Derive build versions from version.json
+      shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
-        python tools/release/config.py
+        python tools/release/config.py --build "${MACOS_VERSION_BUILD:-$GITHUB_RUN_NUMBER}"
     - name: Install pinned discovery fixture dependency
       if: ${{ inputs.run_tests }}
       run: python -m pip install cryptography==50.0.1
@@ -118,14 +109,16 @@ jobs:
         cli=toolgate
         if [ "$RUNNER_OS" = Windows ]; then cli=toolgate.exe; fi
         test "$("target/release/$cli" --version)" = "toolgate $expected"
-    - name: Select installed Java 21
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: inputs.run_tests && matrix.target == 'x86_64-unknown-linux-gnu'
-      run: python3 tools/ci/select_java.py
+      with:
+        name: foundation-stage-core-mcp
+        path: build/core-mcp
     - name: Prove Java and Python Hello World run on pinned bases under the client sandbox
       if: inputs.run_tests && matrix.target == 'x86_64-unknown-linux-gnu'
       run: |
         python -m pip install -r tools/requirements.txt
-        python tools/client/runtime_check.py --cli target/release/toolgate
+        python tools/client/runtime_check.py --cli target/release/toolgate --core-packages build/core-mcp
     - name: Prove system service lifetime after installer and CLI exit
       shell: bash
       env:
@@ -176,8 +169,80 @@ jobs:
         name: endpoint-client-${{ matrix.target }}
         path: build/client/release/
         if-no-files-found: error
+  native-macos:
+    name: native (${{ matrix.runner }}, ${{ matrix.target }}, olo-toolgate-client)
+    if: ${{ !inputs.macos_worker }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - runner: macos-15-intel
+          target: x86_64-apple-darwin
+          binary: olo-toolgate-client
+        - runner: macos-15
+          target: aarch64-apple-darwin
+          binary: olo-toolgate-client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+      pull-requests: read
+    outputs:
+      available: ${{ steps.child.outputs.available }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ github.workflow_sha }}
+        persist-credentials: false
+    - id: child
+      name: Run isolated macOS child
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_KIND: native
+        MACOS_RUNNER: ${{ matrix.runner }}
+        MACOS_TARGET: ${{ matrix.target }}
+        MACOS_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        MACOS_CONTROLLER_SHA: ${{ github.workflow_sha }}
+        MACOS_REF: ${{ github.ref }}
+        MACOS_BUILD_NUMBER: ${{ inputs.build_number }}
+        MACOS_VERSION_BUILD: ${{ github.run_number }}
+        MACOS_DEVELOPMENT_SOURCE: ${{ inputs.development_source }}
+        MACOS_SHARED_CHECKS: ${{ inputs.shared_checks }}
+        MACOS_RUN_TESTS: ${{ inputs.run_tests }}
+      run: python3 tools/ci/macos_child.py run
+    - name: Cancel bound child when the parent is cancelled
+      if: cancelled()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 tools/ci/macos_child.py cancel
+    - name: macOS unavailable - qualification incomplete
+      if: steps.child.outputs.available == 'false'
+      run: echo "::warning::macOS runner unavailable; platform qualification and dependent publication are incomplete."
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: macos-child-native-${{ matrix.target }}
+        path: build/ci/macos-child/receipt.json
+        if-no-files-found: error
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: steps.child.outputs.available == 'true'
+      with:
+        name: endpoint-client-${{ matrix.target }}
+        path: build/ci/macos-child/artifacts/endpoint-client-${{ matrix.target }}/
+        if-no-files-found: error
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: steps.child.outputs.available == 'true' && inputs.run_tests
+      with:
+        name: native-qualification-${{ matrix.target }}
+        path: build/ci/macos-child/artifacts/native-qualification-${{ matrix.target }}/
+        if-no-files-found: error
   public-bundle:
-    needs: native
+    if: ${{ !inputs.macos_worker }}
+    needs: [native, native-macos]
+    outputs:
+      complete: ${{ steps.completeness.outputs.complete }}
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -190,6 +255,8 @@ jobs:
       with:
         name: manual-development-source
         path: .
+        run-id: ${{ inputs.overlay_run_id || github.run_id }}
+        github-token: ${{ github.token }}
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
       with:
         python-version: '3.12'
@@ -204,20 +271,40 @@ jobs:
         pattern: endpoint-client-*
         path: build/client/release
         merge-multiple: true
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        pattern: macos-child-native-*
+        path: build/ci/macos-receipts
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ github.workflow_sha }}
+        path: build/ci/controller
+        persist-credentials: false
+    - name: Require real macOS artifacts before packaging
+      id: completeness
+      env:
+        MACOS_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+      run: python build/ci/controller/tools/ci/macos_child.py completeness --directory build/ci/macos-receipts
     - name: Assemble anonymous client download manifest
+      if: steps.completeness.outputs.complete == 'true'
       run: python tools/client/manifest.py
     - name: Package Chrome Connect extension
+      if: steps.completeness.outputs.complete == 'true'
       env:
         TOOLGATE_CHROME_STORE_URL: ${{ vars.TOOLGATE_CHROME_STORE_URL }}
       run: |
         python tools/client/extension.py
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: steps.completeness.outputs.complete == 'true'
       with:
         name: public-client-bundle
         path: deploy/client-assets/release/
         if-no-files-found: error
 'on':
   workflow_call:
+    outputs:
+      complete:
+        value: ${{ jobs.public-bundle.outputs.complete }}
     inputs:
       development_source:
         type: boolean
@@ -239,3 +326,19 @@ jobs:
         type: boolean
         default: true
         description: Run native tests and smoke gates before packaging; false is manual build only
+      macos_worker:
+        type: boolean
+        default: false
+        description: Internal worker mode; schedules only the selected macOS native build
+      macos_target:
+        type: string
+        default: ''
+        description: Exact native target selected by the validated child request
+      overlay_run_id:
+        type: string
+        default: ''
+        description: Bound parent run supplying the immutable development overlay
+      version_build:
+        type: string
+        default: ''
+        description: Parent workflow run number used for source version materialization

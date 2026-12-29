@@ -32,6 +32,10 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
+      placeholder: |-
+        1. Open the demo-trim project root.
+        2. Run python -m unittest discover -s tests -p test_trim.py
+        3. Check the result of TrimTest.test_trailing_space.
     validations:
       required: true
 
@@ -39,6 +43,7 @@ body:
     id: expected
     attributes:
       label: Expected behavior
+      placeholder: 'The tool removes the trailing space from "Blue " and returns "Blue".'
     validations:
       required: true
 
@@ -46,6 +51,7 @@ body:
     id: version
     attributes:
       label: Version / commit
+      placeholder: "demo-trim 0.1.0, commit abc1234"
 
   - type: textarea
     id: env
@@ -57,4 +63,7 @@ body:
     id: logs
     attributes:
       label: Safe logs or trace ID
-      description: Remove credentials, tokens and personal data.
+      description: >-
+        Remove Authorization headers, tokens, passwords, other credentials and private user or device details.
+        If you suspect a vulnerability, follow the [private reporting instructions in SECURITY.md](https://github.com/olo-labs/olo/blob/main/SECURITY.md#reporting-a-vulnerability)
+        instead of opening a public issue.

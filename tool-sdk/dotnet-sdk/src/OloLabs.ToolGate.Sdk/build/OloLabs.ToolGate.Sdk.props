@@ -1,0 +1,10 @@
+<!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
+<Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ToolGateDescriptorGeneration" />
+    <CompilerVisibleProperty Include="ToolGatePackage" />
+    <Using Include="OloLabs.ToolGate.Sdk" />
+    <Using Include="OloLabs.ToolGate.Sdk.ValueType" Alias="ValueType" />
+    <Using Include="OloLabs.ToolGate.Sdk.HttpMethod" Alias="HttpMethod" />
+  </ItemGroup>
+</Project>

@@ -73,5 +73,7 @@ if __name__=='__main__':
     if sys.argv[1]=='initialize':initialize()
     else:
         server=ThreadingHTTPServer(('0.0.0.0',9443),Handler)
-        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(ROOT/'server.crt',ROOT/'server.key')
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version=ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(ROOT/'server.crt',ROOT/'server.key')
         server.socket=context.wrap_socket(server.socket,server_side=True);server.serve_forever()

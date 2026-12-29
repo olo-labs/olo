@@ -76,6 +76,7 @@ services:
       start_period: 30s
       retries: 24
   agent:
+    image: ${TOOLGATE_LANGCHAIN_AGENT_IMAGE:-olo-toolgate-langchain-agent:local}
     profiles: [ai]
     build:
       context: ../..

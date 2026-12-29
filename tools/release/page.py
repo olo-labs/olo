@@ -12,7 +12,7 @@ def render(info, fragments, registries=None, repository=None):
     version = info['version']
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:alpha|beta|rc|dev(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?)\.\d+)?', version):
         raise ValueError('Invalid release-page version')
-    repository = repository or os.environ.get('GITHUB_REPOSITORY', 'olo-labs/olo-toolgate')
+    repository = repository or os.environ.get('GITHUB_REPOSITORY', 'olo-labs/olo')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('Invalid release-page repository')
     commit = info.get('commit') or info.get('sourceCommit')

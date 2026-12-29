@@ -88,22 +88,14 @@ these dependencies, reducing repeated downloads across ephemeral matrix jobs.
 Producer repository outages can still fail preparation; no cache or successful
 download establishes passing package/runtime qualification.
 
-The producer restores dependency files, metadata and the Gradle bootstrap cache
-from previous successful runs before SDK publication. Its key tracks build
-scripts, dependency locks, the version catalog and wrapper pin; older matching
-OS caches can seed unchanged artifacts. A new cache is saved only after SDK,
-CLI and package dependency preparation succeed. User Gradle configuration and
-credentials are excluded. A cold/missing cache still requires Maven availability;
-unavailable publication verification remains a failure and records its HTTP
-status rather than assuming the dependency exists.
-If this producer cache has never been populated, CI can seed its dependency
-files and metadata from the branch-visible Linux JDK 21 Java cache. The seed's
-Gradle settings, init scripts and credentials are never copied into the producer
-home. A seed is an optimization; missing artifacts still require the repository.
-The seed restore uses the existing cache's exact `~/.gradle` path and Linux
-JDK 21 key prefix so GitHub's path-based cache version matches. Only
-`caches/modules-2/files-2.1` and `metadata-*` directories are copied into the
-isolated producer home before publication.
+The producer uses the common [CI dependency setup](../../docs/development/gradle.md#ci-dependency-reuse)
+to restore its own dependency/bootstrap cache before publication and retain
+completed downloads even if later preparation fails. Only a successful producer
+publishes the same-run SDK bundle consumed by package tests and the dependency
+seed reused by foundation's Java, examples, Core MCP and license-scan jobs.
+User Gradle configuration and credentials are excluded. A cold/missing cache
+still requires Maven availability; unavailable publication verification remains
+a failure and records its HTTP status rather than assuming the dependency exists.
 
 Run `python tools/triggers/package_tests.py --prepare-sdk` from the repository
 root to publish the shared test SDK. CI uses this command before the parallel

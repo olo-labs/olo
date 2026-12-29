@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Record the measured ingress validation microbenchmark and its execution context."""
 import json
+import os
 import platform
 import sys
 from pathlib import Path
@@ -12,7 +13,10 @@ from check import DOCKER, run
 
 
 def main():
-    result=run(['cargo','bench','-p','olo-toolgate-gateway','--bench','authorization','--locked'],capture=True)
+    binary = os.environ.get('TOOLGATE_GATEWAY_BENCHMARK')
+    if not binary and os.environ.get('TOOLGATE_ARTIFACT_ONLY') == '1':
+        raise RuntimeError('Verification requires the retained benchmark executable')
+    result=run([str(Path(binary).resolve(strict=True))] if binary else ['cargo','bench','-p','olo-toolgate-gateway','--bench','authorization','--locked'],capture=True)
     folder=ROOT/'build/gateway'; folder.mkdir(parents=True,exist_ok=True)
     for line in result.stdout.strip().splitlines():
         if not line.startswith('{'):continue

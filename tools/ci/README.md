@@ -95,14 +95,20 @@ Supported job bodies are `preflight.metadata`, the foundation gate groups
 `policy.enterprise-access`. Foundation jobs that consume same-run artifacts are
 `staged`. Use `plan` to see the current inventory before selecting jobs.
 
-On GitHub, the five CI workflows run automatically only for pushes to `main`.
-Pull requests and feature-branch pushes do not trigger CI. Manual runs must
-select `main`. Push, manual and development-release
-admission resolve the merged PR for the exact commit and check that same title.
-The title must start with `RC:` and `TOOLGATE_CI_ENABLED` must be `true`.
+GitHub runs [branch CI](../../docs/development/ci-admission.md) on pushes.
+Forks outside `olo-labs` run Contributor CI, including the shared preflight,
+foundation build/test suites and six-platform native tests on every branch push.
+Upstream feature branches run ToolGate CI, and
+upstream main requires a merged PR for the exact commit with a title starting
+with `RC:`. The PR contribution policy runs on pull requests.
 Commit messages and manual comments do not override PR title admission.
 Local replay runs selected job bodies independently of these hosted
 trigger rules.
+
+All macOS execution uses the [child runner capacity policy](../../docs/development/ci-check-ownership.md#macos-child-execution-and-capacity).
+Linux controllers distinguish GitHub's confirmed never-assigned runner from
+actual execution failure. Their authenticated dispatch/import is covered by
+offline regressions, but live child hand-off is outside local replay coverage.
 
 The first replay builds [`local.Dockerfile`](local.Dockerfile), downloads toolchains
 and can use several GB. Replay runs in a privileged Linux container with its own
@@ -163,6 +169,6 @@ a local pass cannot guarantee every GitHub trigger will succeed.
 
 See the [full local CI guide](../../docs/development/local-ci.md) for trigger
 coverage, execution isolation and limitations, and
-[CI admission](../../docs/development/ci-admission.md) for PR title rules and
-the automatic CI pause. Local replay does not enable automatic CI or publish
+[CI admission](../../docs/development/ci-admission.md) for branch and PR title rules.
+Local replay does not enable automatic CI or publish
 releases.

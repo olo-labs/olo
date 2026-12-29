@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Development publishing must reject unverified artifacts and failed CI."""
 import tempfile
+import io
 import json
 import os
 import subprocess
+import tarfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -93,17 +95,41 @@ class DevelopmentReleaseTests(unittest.TestCase):
             inventory=assets/('olo-tools-'+version+'.json')
             inventory.write_text(json.dumps(dict(format='olo-tools',version=version,sourceCommit=sha,
                 packages=[dict(metadata,filename=name,projects=projects)])),encoding='utf-8')
+            # The fresh runner receives the new orchestration/device archives too.
+            # Keep the real archive identity, dependency and registry checks active.
+            charts = {chart:dict(name=chart,version=version,appVersion=version)
+                      for chart in ('olo-toolgate','olo','olo-device')}
+            charts['olo']['dependencies'] = [
+                dict(name='olo-toolgate',alias='core',version=version),
+                dict(name='olo-device',alias='devices',version=version,condition='devices.enabled')]
+            for chart in charts:
+                # JSON is YAML; no Helm binary needed for these sealed fixtures.
+                values = {'global':{'imageRegistry':'fixture'}}
+                entries = {chart+'/Chart.yaml':charts[chart],chart+'/values.yaml':values}
+                if chart == 'olo':
+                    values.update(runtime=dict(enabled=True),listener=dict(enabled=True),devices=dict(enabled=False))
+                    for dependency in ('olo-toolgate','olo-device'):
+                        entries[f'olo/charts/{dependency}/Chart.yaml'] = charts[dependency]
+                with tarfile.open(assets/f'{chart}-{version}.tgz','w:gz') as archive:
+                    for path,document in entries.items():
+                        data=json.dumps(document).encode()
+                        entry=tarfile.TarInfo(path);entry.size=len(data)
+                        archive.addfile(entry,io.BytesIO(data))
             def command(*args,**kwargs):
                 stdout=''
                 if args[:2]==('gh','api'):stdout=json.dumps({'object':{'sha':sha}})
                 if args[:2]==('docker','inspect'):stdout=args[2].split(':')[0]+'@sha256:'+'b'*64
+                if args[:2]==('helm','pull'):
+                    chart=args[2].rsplit('/',1)[-1]
+                    (Path(args[-1])/f'{chart}-{version}.tgz').write_bytes((assets/f'{chart}-{version}.tgz').read_bytes())
                 return subprocess.CompletedProcess(args,0,stdout=stdout)
             with patch.object(manual_development,'ROOT',root),patch.object(manual_development,'OUTPUT',output), \
                  patch.object(manual_development,'ASSETS',assets),patch.object(manual_development,'run',side_effect=command) as run, \
                  patch.object(manual_development.github_release,'publish') as publish_release, \
                  patch.object(manual_development.development_source,'verify'), \
-                 patch.dict(os.environ,{'GITHUB_REPOSITORY':'olo-labs/olo-toolgate','DOCKERHUB_NAMESPACE':'fixture',
-                                        'DOCKERHUB_TOKEN':'fixture','DOCKERHUB_USERNAME':'fixture'}):
+                 patch.dict(os.environ,{'GITHUB_REPOSITORY':'olo-labs/olo','DOCKERHUB_NAMESPACE':'fixture',
+                                        'DOCKERHUB_TOKEN':'fixture','DOCKERHUB_USERNAME':'fixture',
+                                        'GITHUB_ACTOR':'fixture','GH_TOKEN':'fixture'}):
                 manual_development.publish()
             self.assertFalse((root/'packages/contracts/java/build').exists())
             self.assertEqual(pom.read_bytes(),b'prepared pom')
@@ -113,6 +139,10 @@ class DevelopmentReleaseTests(unittest.TestCase):
             self.assertEqual(raw,(assets/name).read_bytes())
             self.assertEqual(publish_release.call_args.args[4],assets)
             self.assertEqual(publish_release.call_args.args[2],info['releaseTag'])
+            published=json.loads((assets/'development-release.json').read_text())
+            for key,chart in (('helm','olo-toolgate'),('helmOlo','olo'),('helmDevice','olo-device')):
+                self.assertEqual(published[key],f'oci://ghcr.io/olo-labs/charts-dev/{chart}:{version}')
+                self.assertIn(f'{chart}-{version}.tgz',(assets/'SHA256SUMS').read_text())
 
     def test_device_is_published_by_both_existing_release_paths(self):
         self.assertEqual(development.IMAGES['device'],('olo-toolgate-device:module11','olo-toolgate-device'))
@@ -146,7 +176,7 @@ class DevelopmentReleaseTests(unittest.TestCase):
     def test_failed_gate_prevents_artifact_download(self):
         sha='a'*40
         with patch.dict(os.environ,{'GITHUB_REF':'refs/heads/main'}), \
-             patch.object(development,'coordinates',return_value=('olo-labs/olo-toolgate',sha,'olo')), \
+             patch.object(development,'coordinates',return_value=('olo-labs/olo',sha,'olo')), \
              patch.object(development,'run') as run, \
              patch.object(development,'api',return_value={'workflow_runs':[
                  {'head_sha':sha,'id':1,'status':'completed','conclusion':'failure'}]}):

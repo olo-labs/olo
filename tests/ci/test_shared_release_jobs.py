@@ -30,7 +30,7 @@ class SharedReleaseJobTests(unittest.TestCase):
         self.assertIs(automatic['clients']['with']['run_tests'],True)
         self.assertIs(automatic['images']['with']['run_tests'],True)
         self.assertNotIn('release',automatic)
-        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients'})
+        self.assertEqual(set(automatic['images']['needs']),{'foundation','clients','coverage','zero-trust-diagnostics'})
         for name in ('client','images'):
             self.assertIs(workflow(name)['on']['workflow_call']['inputs']['run_tests']['default'],True)
 
@@ -80,4 +80,7 @@ class SharedReleaseJobTests(unittest.TestCase):
                 schema=(called.get('on',called.get(True,{})).get('workflow_call') or {}).get('inputs',{})
                 for key,value in job.get('with',{}).items():
                     self.assertIn(key,schema,f'{path.name}: unsupported input {key}')
-                    if schema[key]['type']=='boolean':self.assertIsInstance(value,bool)
+                    if schema[key]['type']=='boolean':
+                        if isinstance(value,str) and value.startswith('${{') and value.endswith('}}'):
+                            self.assertIn('fromJSON(needs.validate.outputs.request)',value)
+                        else: self.assertIsInstance(value,bool)

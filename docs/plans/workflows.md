@@ -1,6 +1,6 @@
 # Remaining workflow work
 
-Status: unfinished work for [issue #295](https://github.com/olo-labs/olo-toolgate/issues/295).
+Status: unfinished work for [issue #295](https://github.com/olo-labs/olo/issues/295).
 Current [workflow architecture](../architecture/workflows.md) and
 [runtime operation](../../apps/langgraph-runtime/README.md) describe shipped behavior.
 

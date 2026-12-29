@@ -15,6 +15,7 @@ notices. Container SBOM and dependency/license scans include these runtime
 dependencies.
 
 The Quickstart image includes CNCF Distribution (registry), Apache-2.0,
-from the digest-pinned official registry:3.0.0 image. Source and notices:
-https://github.com/distribution/distribution/tree/v3.0.0 . The registry is used
+built from checksum-pinned [Distribution v3.1.2 source](https://github.com/distribution/distribution/tree/v3.1.2).
+Distribution and Go module notices ship under
+`/usr/share/licenses/olo-toolgate/registry/`. The registry is used
 only when the explicit local workflow-stack entrypoint is selected.

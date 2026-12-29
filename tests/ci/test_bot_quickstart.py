@@ -22,14 +22,29 @@ ROOT = Path(__file__).resolve().parents[2]
 class BotSelectionTests(unittest.TestCase):
     def test_catalog_contains_every_configuration_with_both_standalone_entrypoints(self):
         rows = setup.catalog()
-        self.assertEqual({folder.name for folder in (ROOT/'bot/configurations').iterdir() if folder.is_dir()},
-                         {row['id'] for row in rows})
+        configurations = ROOT/'bot/configurations'
+        catalog_ids = {row['id'] for row in rows}
+        quickstart_ids = {folder.name for folder in configurations.iterdir()
+                          if (folder/'quickstart').is_dir()}
+        for bot_id in sorted(quickstart_ids - catalog_ids):
+            with self.subTest(bot=bot_id):
+                self.fail(f'bot/configurations/{bot_id}/quickstart needs an entry in bot/AutoConfigure.yaml')
         for row in rows:
-            folder = ROOT/'bot/configurations'/row['id']
-            profile = json.loads((folder/'bot.json').read_text())
-            self.assertEqual(profile['workflows']['workflows'][0]['id'], row['workflowId'])
+            bot_id = row['id']
+            folder = configurations/bot_id
+            with self.subTest(bot=bot_id):
+                profile_path = folder/'bot.json'
+                self.assertTrue(profile_path.is_file(), f'Missing {profile_path.relative_to(ROOT)}')
+                profile = json.loads(profile_path.read_text(encoding='utf-8'))
+                self.assertEqual(profile['workflows']['workflows'][0]['id'], row['workflowId'],
+                                 f'Match workflowId for {bot_id} in bot/AutoConfigure.yaml to '
+                                 f'{profile_path.relative_to(ROOT)}')
             for suffix in ('bat', 'sh'):
-                self.assertIn(row['id'], (folder/'quickstart'/('configure.'+suffix)).read_text())
+                wrapper = folder/'quickstart'/f'configure.{suffix}'
+                with self.subTest(bot=bot_id, wrapper=wrapper.relative_to(ROOT).as_posix()):
+                    self.assertTrue(wrapper.is_file(), f'Missing {wrapper.relative_to(ROOT)}')
+                    self.assertIn(bot_id, wrapper.read_text(encoding='utf-8'),
+                                  f'Update {wrapper.relative_to(ROOT)} to configure {bot_id}')
 
     def test_blank_and_zero_select_no_bots_and_comma_selection_preserves_both(self):
         rows = setup.catalog()

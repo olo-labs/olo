@@ -46,7 +46,7 @@ class IsolatedPromotionTests(unittest.TestCase):
             changed[0]['artifactDigest']='different released JAR'
             with patch.object(images.demo3_packages,'stage',return_value=changed):
                 with self.assertRaisesRegex(ValueError,'exact seven executed SDK inputs'):
-                    images.collect(lambda *args:None,'olo-labs/olo-toolgate','123',output,source,commit,'3.0.0')
+                    images.collect(lambda *args:None,'olo-labs/olo','123',output,source,commit,'3.0.0')
 
     def test_mutated_archive_and_release_identity_refused_before_registry_write(self):
         with tempfile.TemporaryDirectory() as temporary:

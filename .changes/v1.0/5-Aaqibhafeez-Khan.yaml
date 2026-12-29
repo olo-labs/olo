@@ -14,5 +14,5 @@ changes:
     tickets:
       - system: github
         id: "#23"
-        url: https://github.com/olo-labs/olo-toolgate/issues/23
+        url: https://github.com/olo-labs/olo/issues/23
         summary: Document the supported JSON validation input and expected results.

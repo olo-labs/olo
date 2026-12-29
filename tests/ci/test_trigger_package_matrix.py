@@ -32,22 +32,15 @@ class TriggerPackageMatrixTests(unittest.TestCase):
         producer=workflow['jobs']['trigger-package-sdk']
         consumer=workflow['jobs']['trigger-package-tests']
         self.assertEqual(producer['env']['GRADLE_USER_HOME'],consumer['env']['GRADLE_USER_HOME'])
-        self.assertTrue(any('--prepare-dependencies' in step.get('run','') and 'gradle-cache.tar.gz' in step['run'] for step in producer['steps']))
+        self.assertTrue(any('--prepare-dependencies' in step.get('run','') and 'java_dependency_seed.py create' in step['run'] for step in producer['steps']))
         self.assertTrue(any('package_tests.py --offline' in step.get('run','') and 'tar -xzf' in step['run'] for step in consumer['steps']))
-        restore=next(step for step in producer['steps'] if step.get('id')=='trigger-cache')
-        save=next(step for step in producer['steps'] if step.get('name')=='Save successfully prepared producer dependencies')
-        self.assertIn('actions/cache/restore@',restore['uses'])
-        self.assertIn('actions/cache/save@',save['uses'])
-        self.assertEqual(restore['with']['path'],save['with']['path'])
-        self.assertNotIn('always()',save['if'])
-        self.assertNotIn('gradle.properties',restore['with']['path'])
-        seed=next(step for step in producer['steps'] if step.get('name')=='Restore existing Java cache for a cold producer')
-        self.assertEqual('~/.gradle',seed['with']['path'])
-        self.assertIn('jdk21-temurin-gradle-',seed['with']['restore-keys'])
-        self.assertIn("cache-matched-key == ''",seed['if'])
-        copy=next(step for step in producer['steps'] if step.get('name')=='Seed only dependency files and metadata')
-        self.assertIn("source/'files-2.1'",copy['run'])
-        self.assertIn("source.glob('metadata-*')",copy['run'])
+        restore=next(step for step in producer['steps'] if step.get('id')=='java-downloads')
+        save=next(step for step in producer['steps'] if step.get('name')=='Save Java dependency downloads')
+        self.assertEqual('./.github/actions/java-dependency-cache',restore['uses'])
+        self.assertEqual(restore['uses'],save['uses'])
+        self.assertEqual(restore['with']['gradle-home'],save['with']['gradle-home'])
+        self.assertIn('always()',save['if'])
+        self.assertNotIn('seed',restore['with'])  # Producer must not depend on its own artifact.
         self.assertLess(producer['steps'].index(restore),next(i for i,step in enumerate(producer['steps']) if '--prepare-sdk' in step.get('run','')))
 
     def test_offline_package_build_keeps_all_checks_and_stops_on_cache_failure(self):
@@ -68,7 +61,8 @@ class TriggerPackageMatrixTests(unittest.TestCase):
             delays=[]
             package_tests.gradle(command,{},root/'logs',sleep=delays.append)
             self.assertEqual('2',(root/'attempt').read_text())
-            self.assertEqual([5],delays)
+            self.assertEqual(1,len(delays))
+            self.assertTrue(60 <= delays[0] <= 65)
             self.assertIn('429',(root/'logs/gradle-1.log').read_text())
             self.assertIn('BUILD SUCCESSFUL',(root/'logs/gradle-2.log').read_text())
 
@@ -96,7 +90,7 @@ class TriggerPackageMatrixTests(unittest.TestCase):
         steps=workflow['jobs']['trigger-package-sdk']['steps']
         prepare=next(step for step in steps if step.get('name')=='Prepare the shared test SDK and offline package CLI once')
         self.assertIn('python tools/triggers/package_tests.py --prepare-sdk',prepare['run'])
-        self.assertNotIn('./gradlew ',prepare['run'])
+        self.assertIn('python tools/ci/prepare_java_dependencies.py',prepare['run'])
         build_script=(ROOT/'build.gradle.kts').read_text()
         scoped=build_script.split('tasks.register("publishJavaGradleSdkLocally") {',1)[1].split('tasks.register(',1)[0]
         self.assertIn('filterNot { it == ":sdk-java-maven-plugin" }',scoped)

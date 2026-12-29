@@ -20,7 +20,7 @@ def exclusion(path):
 
 def collect(root):
     entries = []
-    for name in subprocess.check_output(['git', 'ls-files'], cwd=root, text=True).splitlines():
+    for name in subprocess.check_output(['git', 'ls-files', '-z'], cwd=root, text=True, encoding='utf-8').split('\0'):
         path = Path(name)
         if path.suffix not in EXTENSIONS:
             continue

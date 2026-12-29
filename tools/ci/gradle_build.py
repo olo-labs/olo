@@ -1,7 +1,10 @@
 # Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
 """Bounded repository metadata recovery; never retry compiler or test failures."""
 import argparse
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -48,10 +51,15 @@ def published_dependency(coordinate):
 def retry_reason(text,published=published_dependency):
     # These tasks resolve their Java classpath before running the compiler or
     # SDK examples. A failed test task or another failed action is never retried.
-    allowed={'compileJava','compileTestJava','toolgateCheck','toolgatePackage','toolgateResolveDependencies'}
+    allowed={'compileJava','compileTestJava','toolgateCheck','toolgatePackage','toolgateResolveDependencies',
+             'toolgatePrepareJavaDependencies','jacocoTestReport','jacocoRootReport'}
     if any(task.rsplit(':',1)[-1] not in allowed
            for task in re.findall(r'(?m)^\s*> Task (\S+) FAILED\b',text)):return None
     if 'There were failing tests' in text or re.search(r'(?mi)^\s*(?:Compilation failed|.*\berror:)',text):return None
+    # Throttling takes priority over missing-marker diagnostics: do not issue
+    # independent POM probes or refresh every dependency while Central blocks us.
+    if 'Received status code 429 from server' in text and CENTRAL in text:
+        return 'Maven Central request was throttled'
     plugins=re.findall(r"Plugin \[id: '([^']+)', version: '([^']+)'\] was not found",text)
     if plugins:
         markers=re.findall(r"could not resolve plugin artifact '([^']+)'",text)
@@ -71,12 +79,32 @@ def retry_reason(text,published=published_dependency):
     if missing:
         if len(missing)>16 or not all(pom_url(item) in text and published(item) for item in sorted(missing)):return None
         return 'Missing Maven metadata is independently published'
-    if 'Received status code 429 from server' in text and CENTRAL in text:
-        return 'Maven Central request was throttled'
     return None
 
 
-def build(command,output,*,cwd=None,env=None,sleep=time.sleep,published=published_dependency):
+def retry_delay(text, attempt, reason, *, now=time.time, jitter=lambda: random.uniform(0, 5)):
+    if not reason.startswith('Maven Central request was throttled'):
+        return (5, 15)[attempt]
+    delay = (60, 180)[attempt]
+    # Gradle does not always expose response headers. Honor Retry-After when it
+    # is present in diagnostics; otherwise use bounded exponential backoff.
+    for value in re.findall(r'(?im)\bretry-after\s*:\s*([^\r\n]{1,128})', text):
+        try:
+            if value.strip().isdigit():
+                requested = int(value.strip())
+            else:
+                date = parsedate_to_datetime(value.strip())
+                if date.tzinfo is None: date = date.replace(tzinfo=timezone.utc)
+                requested = max(0, date.timestamp() - now())
+            delay = max(delay, requested)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    if delay > 600:
+        raise ValueError('Retry-After exceeds the ten-minute wait budget; stop instead of retrying early')
+    return min(600, round(delay + jitter(), 3))
+
+
+def build(command,output,*,cwd=None,env=None,sleep=time.sleep,published=published_dependency,jitter=lambda: random.uniform(0, 5)):
     output.mkdir(parents=True,exist_ok=True)
     current=list(command)
     for attempt in range(3):
@@ -87,9 +115,10 @@ def build(command,output,*,cwd=None,env=None,sleep=time.sleep,published=publishe
             for chunk in iter(lambda:log.read(65536),b''):sys.stdout.write(chunk.decode('utf-8',errors='replace'))
         if result.returncode==0:return
         if '--offline' in current:raise subprocess.CalledProcessError(result.returncode,current)
-        reason=None if attempt==2 else retry_reason(path.read_text(encoding='utf-8',errors='replace'),published)
+        diagnostic=path.read_text(encoding='utf-8',errors='replace')
+        reason=None if attempt==2 else retry_reason(diagnostic,published)
         if reason is None:raise subprocess.CalledProcessError(result.returncode,current)
-        delay=(5,15)[attempt]
+        delay=retry_delay(diagnostic,attempt,reason,jitter=jitter)
         print(f'{reason}; retrying dependency resolution after {delay} seconds.',flush=True)
         sleep(delay)
         # A 429 is not stale metadata: revalidating every cached artifact adds

@@ -21,6 +21,17 @@ target
 # Same-run CI may select the explicitly verified prebuilt console stage.
 !apps/admin-ui/dist
 !apps/admin-ui/dist/**
+# Explicit immutable CI payloads; other build outputs remain excluded.
+!build/
+build/*
+!build/ci/
+build/ci/*
+!build/ci/compiled/
+!build/ci/compiled/**
+!build/core-mcp/
+!build/core-mcp/**
+!build/workflow-stack-packages/
+!build/workflow-stack-packages/**
 **/coverage
 **/test-results
 **/__pycache__

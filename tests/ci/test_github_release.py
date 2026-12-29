@@ -59,7 +59,7 @@ class GithubReleaseTests(unittest.TestCase):
         return subprocess.CompletedProcess(args,0,stdout=result)
 
     def publish(self):
-        github_release.publish(self.command,'olo-labs/olo-toolgate','dev-test','a'*40,
+        github_release.publish(self.command,'olo-labs/olo','dev-test','a'*40,
                                self.folder,'development','notes.md')
 
     def test_create_draft_upload_each_file_verify_then_publish(self):
@@ -73,7 +73,7 @@ class GithubReleaseTests(unittest.TestCase):
         self.assertEqual(self.calls[-1][:3],('gh','release','edit'))
 
     def test_staging_retains_draft_until_provenance_has_completed(self):
-        github_release.publish(self.command,'olo-labs/olo-toolgate','dev-test','a'*40,
+        github_release.publish(self.command,'olo-labs/olo','dev-test','a'*40,
                                self.folder,'development','notes.md',finalize=False)
         self.assertTrue(self.current['draft'])
         self.assertEqual(set(self.remote),{'package.zip','SHA256SUMS'})
@@ -108,7 +108,7 @@ class GithubReleaseTests(unittest.TestCase):
         (self.folder/'package.zip').write_bytes(b'rebuilt package')
         self.remote['old.zip'] = {'id':999,'name':'old.zip','size':1,'digest':'sha256:old','state':'uploaded'}
         self.calls.clear()
-        github_release.publish(self.command,'olo-labs/olo-toolgate','dev-test','a'*40,
+        github_release.publish(self.command,'olo-labs/olo','dev-test','a'*40,
                                self.folder,'development','notes.md',replace=True)
         deleted = [call[4] for call in self.calls if call[:4] == ('gh','api','-X','DELETE')]
         self.assertEqual(len(deleted),2)
@@ -119,7 +119,7 @@ class GithubReleaseTests(unittest.TestCase):
         self.assertFalse(self.current['draft'])
 
     def test_stable_release_is_not_marked_as_a_prerelease(self):
-        github_release.publish(self.command,'olo-labs/olo-toolgate','dev-test','a'*40,
+        github_release.publish(self.command,'olo-labs/olo','dev-test','a'*40,
                                self.folder,'stable','notes.md',prerelease=False)
         create=next(call for call in self.calls if call[:3] == ('gh','release','create'))
         self.assertIn('--prerelease=false',create)
@@ -143,7 +143,7 @@ class GithubReleaseTests(unittest.TestCase):
             return self.command(*args,**kwargs)
         with patch.object(github_release.time,'sleep') as sleep:
             with self.assertRaises(subprocess.CalledProcessError):
-                github_release.publish(command,'olo-labs/olo-toolgate','dev-test','a'*40,
+                github_release.publish(command,'olo-labs/olo','dev-test','a'*40,
                                        self.folder,'development','notes.md')
         self.assertTrue(self.current['draft'])
         self.assertEqual(sleep.call_count,2)
@@ -152,7 +152,7 @@ class GithubReleaseTests(unittest.TestCase):
         def denied(*args,**kwargs):
             raise subprocess.CalledProcessError(1,args,output='{"status":"403"}')
         with self.assertRaises(subprocess.CalledProcessError):
-            github_release.publish(denied,'olo-labs/olo-toolgate','dev-test','a'*40,
+            github_release.publish(denied,'olo-labs/olo','dev-test','a'*40,
                                    self.folder,'development','notes.md')
 
     def test_created_draft_visibility_is_polled_without_recreating(self):
@@ -199,7 +199,7 @@ class GithubReleaseTests(unittest.TestCase):
             return self.command(*args,**kwargs)
         with patch.object(github_release.time,'sleep') as sleep:
             with self.assertRaises(subprocess.CalledProcessError):
-                github_release.publish(command,'olo-labs/olo-toolgate','dev-test','a'*40,
+                github_release.publish(command,'olo-labs/olo','dev-test','a'*40,
                                        self.folder,'development','notes.md')
         sleep.assert_not_called()
         self.assertTrue(self.current['draft'])
@@ -213,7 +213,7 @@ class GithubReleaseTests(unittest.TestCase):
             return result
         with patch.object(github_release.time,'sleep') as sleep:
             with self.assertRaisesRegex(ValueError,'commit or tag mismatch'):
-                github_release.publish(command,'olo-labs/olo-toolgate','dev-test','a'*40,
+                github_release.publish(command,'olo-labs/olo','dev-test','a'*40,
                                        self.folder,'development','notes.md')
         sleep.assert_not_called()
         self.assertTrue(self.current['draft'])

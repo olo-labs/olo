@@ -14,7 +14,7 @@ pub const TYP: &str = "toolgate-invocation-permit+jws";
 pub const SCAN_TYP: &str = "toolgate-mcp-scan-permit+jws";
 /// The longest admission window of a scan permit.
 const SCAN_WINDOW_MS: u64 = 10_000;
-const MAX_JWS: usize = 32 * 1024;
+pub(crate) const MAX_JWS: usize = 32 * 1024;
 /// Clock skew allowed on `nbf` and `exp`.
 const SKEW_MS: u64 = 2_000;
 

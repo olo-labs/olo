@@ -59,7 +59,7 @@ changes:
         # OPTIONAL: the actual PR title, or a concise approved description.
         title: "Recover interrupted tasks after a worker restart"
         # OPTIONAL: the real HTTPS URL of this PR; replace the example repository/number if needed.
-        url: https://github.com/olo-labs/olo-toolgate/pull/123
+        url: https://github.com/olo-labs/olo/pull/123
         # OPTIONAL: all people accountable for THIS PR; add/remove person items for shared ownership.
         owners:
           # REQUIRED FOR THIS PERSON: the first PR owner's full name.

@@ -46,8 +46,11 @@ it needs no cloud LangGraph API key. See the
 [quick-start prerequisites](../README.md#try-the-standard-demo-bots) and
 [selection/credential details](../deploy/docker/quickstart/dev/README.md#choose-demo-bots).
 
-Each bot also has `quickstart/configure.bat` and `quickstart/configure.sh`.
-For example, from the repository root:
+Configurations listed in the Quickstart menu also provide
+`quickstart/configure.bat` and `quickstart/configure.sh`. Add the catalog entry and
+both wrappers together when adding a menu option. A build-and-import
+configuration can live under `bot/configurations/` with its own README and
+omit the Quickstart directory. To run a menu bot directly from the repository root:
 
 ```powershell
 .\bot\configurations\log-triage\quickstart\configure.bat
@@ -157,7 +160,7 @@ and the same release downloads. Do not paste PowerShell commands into Bash.
    ```powershell
    New-Item -ItemType Directory -Force D:\git | Out-Null
    Set-Location D:\git
-   git clone https://github.com/olo-labs/olo-toolgate.git
+   git clone https://github.com/olo-labs/olo.git
    Set-Location .\olo-toolgate
    ```
 
@@ -167,7 +170,7 @@ and the same release downloads. Do not paste PowerShell commands into Bash.
 
 ### Choose one development release and download your bot
 
-1. Open [OLO releases](https://github.com/olo-labs/olo-toolgate/releases) in your
+1. Open [OLO releases](https://github.com/olo-labs/olo/releases) in your
    browser. Choose a **development prerelease** for the intended source branch.
    Open that release's own page. Do not use `/releases/latest`, which can select
    a different channel. Read its version and source branch/commit information.

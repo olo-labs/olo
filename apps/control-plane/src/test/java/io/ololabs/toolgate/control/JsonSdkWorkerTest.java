@@ -3,7 +3,7 @@
 package io.ololabs.toolgate.control;
 
 import io.ololabs.toolgate.control.adapter.JsonSdkProcessWorker;
-import io.ololabs.toolgate.jsonsdk.JsonSdk;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -24,6 +24,25 @@ class JsonSdkWorkerTest {
         source.put("sdkVersion", System.getProperty("toolgate.productVersion"));
         return json.writeValueAsBytes(source);
     }
+    private record Exports(Path packageFile, Path sourceFile) {}
+    private Exports standalone(byte[] source, Path work, Path exports) throws Exception {
+        var libraries = Path.of(System.getProperty("toolgate.sdkLibraries"));
+        java.net.URL[] urls;
+        try (var files = Files.list(libraries)) {
+            urls = files.filter(path -> path.toString().endsWith(".jar")).sorted()
+                .map(path -> { try { return path.toUri().toURL(); } catch (java.net.MalformedURLException invalid) { throw new IllegalArgumentException(invalid); } })
+                .toArray(java.net.URL[]::new);
+        }
+        // The standalone API must use the same installed dependency closure as
+        // the worker, rather than Control's independently aligned Quarkus BOM.
+        try (var loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            var api = loader.loadClass("io.ololabs.toolgate.jsonsdk.JsonSdk");
+            var result = api.getMethod("bundle", byte[].class, Path.class, Path.class, Map.class)
+                .invoke(null, source, work, exports, Map.of("TOOLGATE_CLI", System.getProperty("toolgate.cli")));
+            return new Exports((Path) result.getClass().getMethod("packageFile").invoke(result),
+                (Path) result.getClass().getMethod("sourceFile").invoke(result));
+        }
+    }
     @Test void builderWorkerAndStandaloneSdkProduceIdenticalPackagesAndSourceArchives() throws Exception {
         Path root = Path.of(System.getProperty("toolgate.workerWorkRoot")); Files.createDirectories(root);
         Path workerJobs = Files.createTempDirectory(root, "worker-proof-");
@@ -32,7 +51,7 @@ class JsonSdkWorkerTest {
                 Path.of(System.getProperty("toolgate.cli")), workerJobs, Duration.ofMinutes(2));
         var outputs = worker.build(source());
         Path proof = root.resolve("api-" + UUID.randomUUID());
-        var direct = JsonSdk.bundle(source(), proof.resolve("work"), proof.resolve("exports"), Map.of("TOOLGATE_CLI", System.getProperty("toolgate.cli")));
+        var direct = standalone(source(), proof.resolve("work"), proof.resolve("exports"));
         assertArrayEquals(Files.readAllBytes(direct.packageFile()), outputs.packageBytes());
         assertArrayEquals(Files.readAllBytes(direct.sourceFile()), outputs.sourceArchive());
         assertEquals("preserve unrelated data", Files.readString(workerJobs.resolve("keep.txt")));

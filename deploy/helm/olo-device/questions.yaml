@@ -1,0 +1,56 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+questions:
+- variable: replicaCount
+  label: Replica count
+  type: int
+  group: ''
+  description: Desired replicas. Every device ordinal retains its own volume, key
+    and enrollment; scaling never clones a registered device identity.
+  min: 1
+  max: 128
+  default: '2'
+- variable: caSecret
+  label: Ca secret
+  type: string
+  group: ''
+  description: Existing CA certificate Secret reference. Use the documented key names
+    and verified trust; never disable TLS to bypass a missing CA.
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-device-ca
+- variable: executionSecret
+  label: Execution secret
+  type: string
+  group: ''
+  description: Existing Secret containing execution.json with current execution settings
+    and public release/organization deployment trust.
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-device-execution
+- variable: storage.size
+  label: Size
+  type: string
+  group: storage
+  description: Set storage.size; see the complete values schema and README.md.
+  valid_chars: ^[1-9][0-9]*(Mi|Gi|Ti)$
+  default: 20Gi
+- variable: storage.storageClassName
+  label: Storage class name
+  type: string
+  group: storage
+  description: Existing StorageClass. Empty selects the cluster default; no cloud-specific
+    storage driver is installed.
+  default: ''
+- variable: image.tag
+  label: Tag
+  type: string
+  group: image
+  description: Optional image version tag. Empty uses this chart release appVersion.
+  max_length: 128
+  valid_chars: ^[a-zA-Z0-9_.-]*$
+  default: ''
+- variable: networkPolicy.enabled
+  label: Enabled
+  type: boolean
+  group: networkPolicy
+  description: Enable this component or feature. Installation and readiness do not
+    grant runtime or effect authority.
+  default: 'true'

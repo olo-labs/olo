@@ -1,7 +1,7 @@
 <!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
 # Remaining Marketplace Demo 3 Java delivery
 
-Tracking: [issue 339](https://github.com/olo-labs/olo-toolgate/issues/339).
+Tracking: [issue 339](https://github.com/olo-labs/olo/issues/339).
 Demo 3 is unavailable until the published-artifact acceptance below passes.
 
 - Qualify the actual Compose runtime container, including delegated CPU, memory,

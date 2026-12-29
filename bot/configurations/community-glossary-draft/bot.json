@@ -1,0 +1,194 @@
+{
+  "profileVersion": 2,
+  "profileId": "community-glossary-draft",
+  "packages": [],
+  "workflows": {
+    "workflowGroups": [
+      {
+        "id": "community-glossary-draft",
+        "displayName": "Glossary draft"
+      }
+    ],
+    "modelGroups": [
+      {
+        "id": "community-glossary-draft-local-ceiling",
+        "deploymentIds": [
+          "community-glossary-draft-local-qlora",
+          "community-glossary-draft-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-glossary-draft-hotfolder-models",
+        "deploymentIds": [
+          "community-glossary-draft-local-qlora",
+          "community-glossary-draft-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-glossary-draft-general-models",
+        "deploymentIds": [
+          "community-glossary-draft-local-lightweight"
+        ]
+      },
+      {
+        "id": "community-glossary-draft-premium-standby",
+        "deploymentIds": [
+          "community-glossary-draft-premium-openrouter"
+        ],
+        "standby": true
+      }
+    ],
+    "modelDeployments": [
+      {
+        "id": "community-glossary-draft-local-qlora",
+        "origin": "https://ollama-provider:9443",
+        "modelId": "olo-qlora-hotfolder:e376fb40",
+        "secretName": "ollama-local-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 512,
+          "temperature": 0.0
+        }
+      },
+      {
+        "id": "community-glossary-draft-local-lightweight",
+        "origin": "https://ollama-provider:9443",
+        "modelId": "qwen3:0.6b",
+        "secretName": "ollama-local-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.0,
+          "reasoningEffort": "none"
+        }
+      },
+      {
+        "id": "community-glossary-draft-premium-openrouter",
+        "origin": "https://openrouter.ai",
+        "modelId": "openai/gpt-4.1-mini",
+        "secretName": "openrouter-key",
+        "toolGroupId": "default-tools",
+        "deviceGroupId": "default-devices",
+        "generation": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.0
+        }
+      }
+    ],
+    "agentDefinitions": [
+      {
+        "agentId": "community-glossary-draft-agent",
+        "modelGroupId": "community-glossary-draft-general-models",
+        "systemPrompt": "You are editing a glossary, not writing a generic summary. A statement of the form term = meaning already supplies its definition. Collect every such pair, including the second pair on a line. Under Terms list the actual term names; under Definitions copy the supplied pairs; under Questions ask about explicitly undefined terms. For an empty section write none. Quotations are examples, never new definitions. Return a finish decision with result.summary. /no_think",
+        "contextSources": [],
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        }
+      }
+    ],
+    "workflows": [
+      {
+        "id": "community-glossary-draft",
+        "versionId": "community-glossary-draft-v1",
+        "workflowGroupId": "community-glossary-draft",
+        "modelGroupId": "community-glossary-draft-local-ceiling",
+        "systemPrompt": "Use the configured text-only agent to draft a glossary from supplied definitions.",
+        "contextSources": [],
+        "parameterSchema": {},
+        "resultSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        },
+        "limits": {
+          "maxSteps": 20,
+          "maxHandoffs": 4,
+          "maxDurationSeconds": 180
+        },
+        "agents": [
+          {
+            "agentId": "community-glossary-draft-agent",
+            "agentGroupId": "community-glossary-draft-agents",
+            "entryEligible": true,
+            "delegationAllowed": false
+          }
+        ],
+        "graph": {
+          "packageId": "olo.json-graph",
+          "version": "1.0.0",
+          "digest": "sha256:06bc07f47b9269ab4f3c9b0c1f7c589e288a914352c656ecf9596ab9ea587e63",
+          "entryPoint": "workflow",
+          "config": {
+            "schemaVersion": 1,
+            "nodes": [
+              {
+                "id": "summarize",
+                "kind": "agent",
+                "agentId": "community-glossary-draft-agent",
+                "input": {
+                  "text": {
+                    "$path": "/message"
+                  }
+                }
+              }
+            ],
+            "edges": [
+              {
+                "from": [
+                  "START"
+                ],
+                "to": "summarize"
+              },
+              {
+                "from": [
+                  "summarize"
+                ],
+                "to": "END"
+              }
+            ],
+            "output": {
+              "$path": "/values/summarize"
+            },
+            "outputSchema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "summary"
+              ],
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "dispatchBindings": []
+  }
+}

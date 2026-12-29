@@ -48,7 +48,9 @@ Raw URLs, paths, query strings, events, links, exception descriptions and trace-
 values are removed. SDK unit and real OTLP protobuf receiver tests verify this boundary.
 The image builds the `cdi` exporter; runtime export remains disabled unless explicitly
 enabled. Exporter selection is a build-time setting in
-[Quarkus 3.40](https://quarkus.io/version/3.40/guides/opentelemetry/).
+[Quarkus OpenTelemetry](https://quarkus.io/guides/opentelemetry/).
+The platform BOM supplies the aligned API/SDK/exporter set; verify alignment with
+`:control-plane:verifyOpenTelemetryAlignment` when changing the Quarkus version.
 
 Requests are limited to 2 MiB, headers to 16 KiB, data nesting to 32, and pages to
 100 entries. Each replica has a 16-connection pool with a 3-second acquisition

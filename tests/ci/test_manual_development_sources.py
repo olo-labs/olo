@@ -134,7 +134,8 @@ class ManualSourceTests(unittest.TestCase):
             root = Path(temporary)/'source'; root.mkdir()
             exact = {'VERSION','LICENSE','NOTICE.md','CHANGELOG.md','RELEASE-NOTES.md','Cargo.toml','Cargo.lock',
                      'package.json','build.gradle.kts','package-lock.json','apps/admin-ui/package.json',
-                     'apps/browser-extension/manifest.json','deploy/helm/olo-toolgate/Chart.yaml',
+                     'tool-sdk/typescript-sdk/sdk/package.json','tool-sdk/typescript-sdk/sdk/src/version.ts',
+                     'apps/browser-extension/manifest.json','deploy/helm/olo-toolgate/Chart.yaml','deploy/helm/olo/Chart.yaml','deploy/helm/olo-device/Chart.yaml',
                      'tools/contracts/version.py','tools/contracts/generate.py'}
             names = subprocess.check_output(['git','ls-files','-z'], cwd=ROOT).decode().split('\0')
             for name in names:
@@ -156,7 +157,7 @@ class ManualSourceTests(unittest.TestCase):
             self.assertEqual([p for p in lock['package'] if 'source' in p],
                              [p for p in original['package'] if 'source' in p])
             npm = json.loads((destination/'package-lock.json').read_text())
-            self.assertEqual({npm['packages'][p]['version'] for p in ('','apps/admin-ui','packages/contracts/typescript')}, {info['version']})
+            self.assertEqual({npm['packages'][p]['version'] for p in ('','apps/admin-ui','packages/contracts/typescript','tool-sdk/typescript-sdk/sdk')}, {info['version']})
             extension = json.loads((destination/'apps/browser-extension/manifest.json').read_text())
             self.assertEqual(extension['version_name'], info['version'])
             self.assertEqual(extension['version'], '1.0.0.42')
@@ -168,11 +169,15 @@ class ManualSourceTests(unittest.TestCase):
             return yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())
         ci = workflow('ci')
         self.assertNotIn('release', ci['jobs'])
-        self.assertTrue(all(level == 'read' for level in ci['permissions'].values()))
+        self.assertEqual(ci['permissions']['actions'], 'write')
+        self.assertTrue(all(level == 'read' for scope,level in ci['permissions'].items() if scope != 'actions'))
         manual_flow = workflow('manual-development-release')
         self.assertEqual(set(manual_flow['on']['workflow_dispatch']['inputs']), {'source_branch'})
-        for job in manual_flow['jobs'].values():
-            self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')")
+        for name,job in manual_flow['jobs'].items():
+            condition="github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')"
+            if name=='build': condition+=" && needs.native.outputs.complete == 'true'"
+            if name=='publish': condition+=" && needs.foundation.outputs.macos_complete == 'true' && needs.native.outputs.complete == 'true'"
+            self.assertEqual(job['if'],condition)
         source_step=next(s for s in manual_flow['jobs']['select']['steps'] if s.get('id')=='source')
         self.assertEqual(source_step['env']['SOURCE_COMMIT'],'latest')
         self.assertEqual(source_step['env']['SOURCE_BRANCH'],'${{ inputs.source_branch }}')
@@ -185,6 +190,11 @@ class ManualSourceTests(unittest.TestCase):
             for job_name, job in workflow(name)['jobs'].items():
                 steps = job['steps']
                 checkout = next((s for s in steps if s.get('uses','').startswith('actions/checkout@')), None)
+                if name=='client' and job_name=='native-macos':
+                    self.assertEqual(checkout['with']['ref'],'${{ github.workflow_sha }}')
+                    self.assertFalse(checkout['with']['persist-credentials'])
+                    self.assertEqual(job['permissions']['actions'],'write')
+                    continue
                 if checkout is None:
                     # The images release gate only reads stage results; it never builds source.
                     self.assertEqual((name, job_name), ('images', 'verify'))

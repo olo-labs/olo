@@ -1,0 +1,1 @@
+Findings: 10 rows, 2 missing city values, duplicate header name, no encoding result.

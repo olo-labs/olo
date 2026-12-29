@@ -17,6 +17,10 @@ HTTPS package downloads before the independent base installs ca-certificates;
 private Quickstart state and identity keys are not copied. Its build patches
 APT/libapt-pkg to at least 2.8.4ubuntu0.1 before installing other packages. The
 secured-device build requires that fixed package floor in its supplied base.
+The independent device build also upgrades `libc-bin` and `libc6` and requires
+`2.39-0ubuntu8.13` or later before installing its supervisor. Rebuild and scan
+both device images after a base-package fix; a patched Quickstart does not
+patch the device's separate Ubuntu runtime layer.
 Both use the HTTPS Ubuntu Azure archive/security mirror (Ubuntu Ports stays on
 its HTTPS endpoint), preserve Ubuntu signing keys and release suites, and stop
 on any refresh error instead of using stale indexes. Both final images must

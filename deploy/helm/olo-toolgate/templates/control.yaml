@@ -48,6 +48,12 @@ data:
   {{- end }}
   TOOLGATE_CONTROL_BUILDER_ENABLED: {{ $g.builder.enabled | quote }}
   TOOLGATE_CONTROL_BUILDER_DATA_DIRECTORY: /data/builder
+  {{- if $g.runtimeBuilder.enabled }}
+  TOOLGATE_CONTROL_RUNTIME_BUILDER_ORIGIN: {{ tpl (required "control.runtimeBuilder.origin required" $g.runtimeBuilder.origin) . | quote }}
+  TOOLGATE_CONTROL_RUNTIME_BUILDER_IDENTITY_PATH: /etc/toolgate/runtime-builder/control-builder.p12
+  TOOLGATE_CONTROL_RUNTIME_BUILDER_PASSWORD_PATH: /etc/toolgate/runtime-builder/identity.password
+  TOOLGATE_CONTROL_RUNTIME_BUILDER_CA_PATH: /etc/toolgate/runtime-builder/runtime-ca.crt
+  {{- end }}
   TOOLGATE_CONTROL_MAX_RECORDS: {{ printf "%d" (int $g.limits.maxRecords) | quote }}
   TOOLGATE_CONTROL_MAX_CONFIG_BYTES: {{ printf "%d" (int $g.limits.maxConfigBytes) | quote }}
   TOOLGATE_CAPACITY_REQUESTS_PER_SECOND: {{ printf "%d" (int $g.limits.requestsPerSecond) | quote }}
@@ -279,6 +285,9 @@ spec:
             - {name: initialization, mountPath: /etc/toolgate/initialization, readOnly: true}
             {{- end }}
             - {name: platform-db, mountPath: /etc/toolgate/platform-db, readOnly: true}
+            {{- if $g.runtimeBuilder.enabled }}
+            - {name: runtime-builder, mountPath: /etc/toolgate/runtime-builder, readOnly: true}
+            {{- end }}
             {{- if $g.vaultKeyRingSecret }}
             - {name: vault-wrapping, mountPath: /etc/toolgate/vault-wrapping, readOnly: true}
             {{- end }}
@@ -354,6 +363,13 @@ spec:
             secretName: {{ $g.database.credentialsSecret | quote }}
             defaultMode: 0440
             items: [{key: platformPassword, path: password}]
+        {{- if $g.runtimeBuilder.enabled }}
+        - name: runtime-builder
+          secret:
+            secretName: {{ required "control.runtimeBuilder.credentialsSecret required" $g.runtimeBuilder.credentialsSecret }}
+            defaultMode: 0440
+            items: [{key: control-builder.p12, path: control-builder.p12}, {key: identity.password, path: identity.password}, {key: runtime-ca.crt, path: runtime-ca.crt}]
+        {{- end }}
         {{- if eq $g.cache.mode "redis" }}
         - name: cache-credentials
           secret:

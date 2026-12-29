@@ -7,7 +7,7 @@ separate [two-job release guide](how-to-release.md).
 
 ## Run a development release
 
-1. Open [Manual development release](https://github.com/olo-labs/olo-toolgate/actions/workflows/manual-development-release.yml)
+1. Open [Manual development release](https://github.com/olo-labs/olo/actions/workflows/manual-development-release.yml)
    in Actions and select **Run workflow**.
 2. Choose the repository branch containing the workflow controls under **Use workflow from**.
    Feature branches are supported; environment protection rules still apply.
@@ -51,6 +51,13 @@ publication. The publisher records registry image digests as workflow outputs
 and hashes the final public asset bytes into `SHA256SUMS`, including updated
 compatibility and runtime metadata. The GitHub release remains draft until
 provenance succeeds.
+
+Set the repository variable `DOCKERHUB_NAMESPACE` before starting a development
+release. The initial foundation build prepares the chart for that namespace and
+runs the packaged chart gates against it. Publication checks that registry and
+uses the already verified archive; it does not rewrite or repackage the chart.
+The [shared artifact flow](ci-check-ownership.md) builds all production candidates
+and fixtures before packaging, then verifies and publishes those retained bytes.
 
 ## One version and isolated aliases
 
@@ -96,7 +103,8 @@ aliases. Production `latest` is unchanged.
 
 - Docker Hub: Control, Gateway, Quickstart, Linux device, secured Linux device and LangGraph runtime.
 - GitHub npm Packages: `@olo-labs/toolgate-contracts`.
-- GitHub OCI: the Helm chart, pinned to this run's images.
+- GitHub OCI: all three Helm charts under `oci://ghcr.io/olo-labs/charts-dev/`,
+  pinned to this run's images. Alpha/beta/RC/stable releases use `charts/`.
 - GitHub prerelease: six native clients/installers (Windows, macOS and Linux, x64
   and ARM64), browser extension, contracts, Rust/PHP/TypeScript packages, Java
   artifacts, every bot configuration's `.olo` bundle, `olo-profiles-<version>.json`,

@@ -180,6 +180,7 @@ class RuntimeTlsTests(unittest.TestCase):
                 self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
         endpoint=http.server.ThreadingHTTPServer(('127.0.0.1',0),CandidateHandler)
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version=ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(str(self.home/'localhost.crt'),str(self.home/'localhost.key'))
         endpoint.socket=context.wrap_socket(endpoint.socket,server_side=True)
         thread=threading.Thread(target=endpoint.serve_forever,daemon=True);thread.start()
@@ -217,6 +218,7 @@ class RuntimeTlsTests(unittest.TestCase):
                 token='synthetic-'+tenant
                 endpoint=http.server.ThreadingHTTPServer(('127.0.0.1',0),handler(tenant,token))
                 context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.minimum_version=ssl.TLSVersion.TLSv1_2
                 context.load_cert_chain(str(self.home/'localhost.crt'),str(self.home/'localhost.key'))
                 endpoint.socket=context.wrap_socket(endpoint.socket,server_side=True)
                 thread=threading.Thread(target=endpoint.serve_forever,daemon=True);thread.start()

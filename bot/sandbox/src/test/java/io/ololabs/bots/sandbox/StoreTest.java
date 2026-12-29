@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual PostgreSQL transactions, least-privilege runtime role and forced tenant RLS; not Control qualification. */
 class StoreTest {
-    static String admin,user,password,prefix;String database;Store store;
+    static String admin,user,password,prefix,runtimePassword;String database;Store store;
     static Connection admin(String database)throws Exception {
         return DriverManager.getConnection(prefix+database,"postgres",password);
     }
@@ -17,7 +17,23 @@ class StoreTest {
         admin=System.getenv("SANDBOX_TEST_JDBC");password=System.getenv("SANDBOX_TEST_PASSWORD");
         if(admin==null||password==null)throw new IllegalStateException("Run python bot/sandbox/test.py for an owned actual PostgreSQL fixture");
         prefix=admin.substring(0,admin.lastIndexOf('/')+1);user="sandbox_"+UUID.randomUUID().toString().replace("-","");
-        try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("CREATE ROLE "+user+" LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"+password+"'");}
+        // Exercise SQL metacharacters in every real runtime connection, independently of the admin credential.
+        runtimePassword="fixture'\\; --"+UUID.randomUUID();
+        try(var c=admin("postgres");var format=c.prepareStatement(
+                "SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L',CAST(? AS text),CAST(? AS text))")) {
+            // PostgreSQL quotes identifiers and literals using the connection's actual string settings.
+            format.setString(1,user);format.setString(2,runtimePassword);
+            try(var rows=format.executeQuery();var q=c.createStatement()) {
+                assertTrue(rows.next());q.executeUpdate(rows.getString(1));
+            }
+        }
+    }
+    @Test void runtime_role_uses_exact_quoted_password_without_elevated_privileges()throws Exception {
+        try(var c=DriverManager.getConnection(prefix+database,user,runtimePassword);
+                var q=c.createStatement();var rows=q.executeQuery("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")) {
+            assertTrue(rows.next());assertFalse(rows.getBoolean(1));assertFalse(rows.getBoolean(2));
+        }
+        assertThrows(SQLException.class,()->DriverManager.getConnection(prefix+database,user,runtimePassword+"wrong"));
     }
     @AfterAll static void role()throws Exception {
         if(prefix!=null&&user!=null)try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("DROP ROLE "+user);}
@@ -36,7 +52,7 @@ class StoreTest {
             q.executeUpdate("GRANT USAGE ON SCHEMA public TO "+user);
             q.executeUpdate("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO "+user);
         }
-        store=new Store(prefix+database,user,password,"tenant-a");store.validate();
+        store=new Store(prefix+database,user,runtimePassword,"tenant-a");store.validate();
     }
     @AfterEach void drop()throws Exception {
         if(database!=null)try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("DROP DATABASE "+database+" WITH (FORCE)");}

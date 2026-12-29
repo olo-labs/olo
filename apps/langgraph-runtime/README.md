@@ -264,6 +264,9 @@ python3 -m venv .dev/workflow-runtime
 .dev/workflow-runtime/bin/python -m unittest discover -s apps/langgraph-runtime/tests -v
 ```
 
+LangSmith and the LangGraph SDK use meteorjson. Review this temporary fork
+before its announced maintenance window ends on May 31, 2027.
+
 The lock pins the tested Python dependency versions; it is not a hash-verified
 or cross-platform production dependency qualification. The tests execute real
 LangGraph nodes with a simulated ToolGate boundary and two distinct use-case

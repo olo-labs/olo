@@ -21,6 +21,20 @@ Keep one maintained guide per topic and link it from the [documentation home](..
   build output. A local demo or structural check is not production qualification.
 - Run `make docs` or its documented Python checks after changing documentation.
 
+For a first one-file edit, follow the [fork-to-PR walkthrough](good-first-contributions.md#your-first-documentation-pr-step-by-step).
+Use Mermaid fenced blocks for flow diagrams in maintained Markdown; keep commands,
+sample payloads and directory layouts in their appropriate code blocks. Preview
+changed diagrams as well as prose. Rendering a diagram verifies its presentation,
+not the runtime behavior it describes.
+
+Report checks precisely in your PR. For example, the following is an illustrative
+record for a prose-only edit, not evidence of an executed test:
+
+| Check | Result to record |
+|---|---|
+| `python tools/docs/check_links.py` | Passed only if actually executed with exit code zero; otherwise include the failure or say not run |
+| Runtime / E2E | Not run for this prose-only edit; no runtime behavior changed |
+
 The root README has two demonstration slideshows: bot execution and device
 operation. Put additional images/videos in [media documentation](../media/README.md).
 Keep detailed performance and monitoring guidance in their dedicated guides.

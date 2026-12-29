@@ -22,7 +22,7 @@ does not grant enrollment or runtime permission. See the
 
 Preferred:
 
-1. Use GitHub's **Private Vulnerability Reporting** for `olo-labs/olo-toolgate` when enabled.
+1. Use GitHub's **Private Vulnerability Reporting** for `olo-labs/olo` when enabled.
 2. If private reporting is temporarily unavailable, open a minimal non-sensitive maintainer contact request without publishing exploit details.
 
 Do not include secrets, customer information, or working exploit details in public Discussions/issues.

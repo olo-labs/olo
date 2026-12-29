@@ -35,6 +35,13 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y skopeo
+    - name: Install checksum-verified Helm for OLO publication
+      run: |
+        curl --fail --location --proto '=https' -o helm.tar.gz https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+        curl --fail --location --proto '=https' -o helm.sha256 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum
+        printf '%s  helm.tar.gz\n' "$(cut -d ' ' -f 1 helm.sha256)" | sha256sum --check
+        tar -xzf helm.tar.gz
+        sudo install linux-amd64/helm /usr/local/bin/helm
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: verified-release-packages

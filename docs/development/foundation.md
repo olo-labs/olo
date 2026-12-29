@@ -1,5 +1,14 @@
 # Foundation developer workflow
 
+The shared UI foundation group and full repository check also run
+`npm run sdk:check` for the private [TypeScript authoring preview](../../tool-sdk/typescript-sdk/README.md).
+This validates declarations and descriptor bytes; execution conformance remains #242.
+
+The .NET authoring preview uses .NET SDK 10.x. Run `python tools/dotnet/check.py`
+for its locked restore, tests, vulnerability audit and installed-package checks.
+The full repository check and dedicated foundation SDK job run the same command.
+See the [component guide](../../tool-sdk/dotnet-sdk/README.md) for scope and limits.
+
 ## Before committing
 
 Run `npm ci` to install workspace dependencies and the repository pre-commit hook.
@@ -187,7 +196,10 @@ Manual publication requires the matching tag already to exist. Configure the
 protected environment before using publication. Rust/npm/Composer package
 publication remains registry opt-in; their identities and source packages exist.
 
-Helm OCI is `oci://ghcr.io/olo-labs/charts/olo-toolgate:<chart-version>`.
+Helm OCI uses `oci://ghcr.io/olo-labs/charts/<chart>:<chart-version>` for
+alpha/beta/RC/stable and `oci://ghcr.io/olo-labs/charts-dev/<chart>:<chart-version>`
+for development. Chart names are `olo-toolgate`, `olo` and `olo-device`; see
+[Helm distribution and catalogs](../deployment/helm-catalogs.md).
 Reserved runtime image names are `ghcr.io/olo-labs/olo-toolgate-{quickstart,
 gateway,control}:<product-version>`.
 No image is built or published until its owning module delivers a real service.
@@ -240,6 +252,20 @@ tracked working file and untracked non-ignored source. This avoids slow Windows
 bind-mount traversal and concurrent drift-test file locks while retaining all
 release sources and dependency lockfiles. Ignored caches/build outputs are
 covered by resolved dependency and production-image inventories.
+
+The shared check runner decodes captured tool JSON and diagnostics as UTF-8,
+including Cargo dependency author/license metadata. Windows code pages must not
+change the dependency inventory or discard failure diagnostics.
+The Maven license reader recognizes published POM 4.0.0 HTTP and HTTPS namespaces,
+including parent declarations. It retains upstream license choices and rejects
+unknown namespaces, missing evidence and unreviewed license expressions.
+
+The Core MCP SDK worker check uses the shared bounded Gradle metadata-recovery
+runner. Missing-plugin recovery requires independent confirmation that the
+requested version is published. Every attempt is retained, and compiler or test
+failures are never retried.
+CI uploads its resolution logs as `foundation-core-mcp-resolution` even when the
+job fails; the worker's package equality, deadline and cleanup checks still run.
 
 ## Early release metadata gate
 

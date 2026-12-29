@@ -41,13 +41,18 @@ def expected():
     outputs[cargo] = re.sub(r'(olo-toolgate-contracts = \{[^\n]*version = ")[^"]+', lambda m: m[1]+contracts, outputs[cargo])
     crate = ROOT/'packages/contracts/rust/Cargo.toml'
     outputs[crate] = re.sub(r'^version(?:\.workspace = true| = "[^"]+")', f'version = "{contracts}"', crate.read_text(encoding='utf-8'), flags=re.M)
-    for path in ('package.json','packages/contracts/typescript/package.json','apps/admin-ui/package.json'):
+    for path in ('package.json','packages/contracts/typescript/package.json','apps/admin-ui/package.json',
+                 'tool-sdk/typescript-sdk/sdk/package.json'):
         p = ROOT/path
         content = json.loads(p.read_text(encoding='utf-8'))
         content['version'] = contracts if 'contracts' in path else product
         if path == 'apps/admin-ui/package.json':
             content['dependencies']['@olo-labs/toolgate-contracts'] = contracts
         outputs[p] = json.dumps(content, indent=2) + '\n'
+    typescript_version = ROOT/'tool-sdk/typescript-sdk/sdk/src/version.ts'
+    source = typescript_version.read_text(encoding='utf-8')
+    source = re.sub(r'^export const SDK_VERSION = .*', f'export const SDK_VERSION = "{product}";', source, flags=re.M)
+    outputs[typescript_version] = re.sub(r'^export const CONTRACTS_VERSION = .*', f'export const CONTRACTS_VERSION = "{contracts}";', source, flags=re.M)
     for collection in ('core-mcp', 'examples'):
         for example in (ROOT/collection).glob('*/toolgate.json'):
             content = json.loads(example.read_text(encoding='utf-8'))
@@ -57,6 +62,19 @@ def expected():
     chart = ROOT/'deploy/helm/olo-toolgate/Chart.yaml'
     outputs[chart] = re.sub(r'^version: .*', f'version: {product}', chart.read_text(encoding='utf-8'), flags=re.M)
     outputs[chart] = re.sub(r'^appVersion: .*', f'appVersion: "{product}"', outputs[chart], flags=re.M)
+    outputs[chart] = re.sub(r'^(  artifacthub\.io/prerelease: ).*',
+                            lambda m: m[1]+'"'+str('-' in product).lower()+'"', outputs[chart], flags=re.M)
+    outputs[chart] = re.sub(r'^(      image: ghcr\.io/olo-labs/olo-toolgate-(?:control|gateway):).*',
+                            lambda m: m[1]+product, outputs[chart], flags=re.M)
+    for name in ('olo', 'olo-device'):
+        target = ROOT/'deploy/helm'/name/'Chart.yaml'
+        text = target.read_text(encoding='utf-8')
+        text = re.sub(r'^version: .*', f'version: {product}', text, flags=re.M)
+        text = re.sub(r'^appVersion: .*', f'appVersion: "{product}"', text, flags=re.M)
+        text = re.sub(r'^  version: .*', f'  version: {product}', text, flags=re.M)
+        text = re.sub(r'^(  artifacthub\.io/prerelease: ).*', lambda m:m[1]+'"'+str('-' in product).lower()+'"', text, flags=re.M)
+        text = re.sub(r'^(      image: ghcr\.io/olo-labs/olo-toolgate-(?:control|gateway|langgraph-runtime|device):).*', lambda m:m[1]+product, text, flags=re.M)
+        outputs[target] = text
     python_project = ROOT/'tool-sdk/python-sdk/pyproject.toml'
     if python_project.is_file():
         core, _, prerelease = product.partition('-')

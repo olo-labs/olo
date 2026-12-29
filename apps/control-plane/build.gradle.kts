@@ -72,7 +72,7 @@ val enterpriseTests = sourceSets.create("enterpriseTest") {
 sourceSets.test { java.srcDir("src/sharedTest/java") }
 sourceSets.test { resources.srcDir("src/enterpriseTest/resources") }
 enterpriseTests.java.srcDir("src/sharedTest/java")
-// The enforced Quarkus 3.40 BOM pins Guava 33.6.0; 33.7.2 fixes CVE-2026-102554.
+// Retain the minimum security pin across Quarkus platform updates (CVE-2026-102554).
 val guava = libs.guava.get()
 configurations.configureEach {
     resolutionStrategy.eachDependency {
@@ -82,9 +82,8 @@ configurations.configureEach {
         }
     }
 }
-// OpenTelemetry is never overridden: the Quarkus OpenTelemetry extension calls internal classes of the SDK and
-// exporters, and the SDK calls internal classes of the API, so any module off the BOM's version fails at startup
-// (1.67.0 removed both). CVE-2026-118259 in the 1.62.0 API waits for a Quarkus release that ships 1.67.0 or later.
+// OpenTelemetry is never overridden: the Quarkus extension, SDK and exporters use matching internal APIs.
+// Quarkus 4.0.1 aligns them on the patched 1.67.0 release for CVE-2026-118259.
 // This fails the build, not the started app, when any OpenTelemetry module leaves the BOM's version.
 val quarkusOpenTelemetry = configurations.detachedConfiguration(
     dependencies.enforcedPlatform("io.quarkus.platform:quarkus-bom:${libs.versions.quarkus.get()}"),

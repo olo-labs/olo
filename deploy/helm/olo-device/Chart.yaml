@@ -1,0 +1,44 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: olo-device
+description: Independent persistent Linux device pool for OLO ToolGate with isolated
+  per-device container engines
+type: application
+version: 1.0.0-dev.1
+appVersion: "1.0.0-dev.1"
+home: https://github.com/olo-labs/olo
+sources:
+- https://github.com/olo-labs/olo
+maintainers:
+- name: OLO Labs
+  url: https://github.com/olo-labs
+icon: https://raw.githubusercontent.com/olo-labs/olo/main/apps/admin-ui/src/assets/olo-favicon.svg
+kubeVersion: '>=1.32.0-0'
+keywords:
+- olo
+- toolgate
+- linux
+- devices
+- tools
+- mcp
+- triggers
+annotations:
+  artifacthub.io/category: integration-delivery
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "true"
+  artifacthub.io/links: |
+    - name: Source
+      url: https://github.com/olo-labs/olo
+    - name: Support
+      url: https://github.com/olo-labs/olo/issues
+    - name: Deployment prerequisites
+      url: https://github.com/olo-labs/olo/blob/main/docs/deployment/production.md
+  catalog.cattle.io/display-name: OLO Linux Devices
+  catalog.cattle.io/os: linux
+  artifacthub.io/images: |
+    - name: linux-device
+      image: ghcr.io/olo-labs/olo-toolgate-device:1.0.0-dev.1
+    - name: device-engine
+      image: docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+  catalog.cattle.io/requests-cpu: 700m
+  catalog.cattle.io/requests-memory: 768Mi

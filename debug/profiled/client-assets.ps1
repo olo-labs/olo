@@ -15,7 +15,7 @@ $source = Join-Path $root '.dev/debug/client-assets'
 New-Item -ItemType Directory -Force $source | Out-Null
 $usingCachedInputs = $false
 try {
-    $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/olo-labs/olo-toolgate/releases?per_page=30' -Headers $githubHeaders
+    $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/olo-labs/olo/releases?per_page=30' -Headers $githubHeaders
 } catch {
     # Public API quotas must not strand a previously verified local bundle.
     # Invalid supplied credentials still fail; never silently retry without them.

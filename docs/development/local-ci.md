@@ -6,7 +6,16 @@ actions and setup versions. Changing a workflow step changes the local run too.
 Changes inside existing validation scripts affect both callers. There is no
 separate local list of build/test commands.
 
+The local scan replay omits the exact reviewed hosted Java cache restore/save
+steps. It runs the same license audit using local dependency files and its local
+POM cache; it does not qualify GitHub cache storage or same-run artifact transfer.
+
 ## Setup
+
+The generic replay image has no .NET SDK. The `foundation.dotnet-sdk` job is
+accounted for as a coverage gap in that image; verify it on a .NET 10 host with
+`python tools/dotnet/check.py`. See the [.NET authoring guide](../../tool-sdk/dotnet-sdk/README.md)
+for its locked restore and actual NuGet consumer checks.
 
 Use Python 3.12 or newer and Docker running Linux containers. Install validation
 dependencies in your own virtual environment:
@@ -101,9 +110,7 @@ Replay deliberately runs the **job body**, independently of admission and
 upstream dependencies, using a synthetic dispatch workflow. Real GitHub job
 conditions and event payload routing are recorded in the plan and are not
 represented as locally verified. Shared offline admission tests cover branch restrictions,
-merged PR lookup, upstream conclusions and the pause variable.
-Replay does not change `TOOLGATE_CI_ENABLED`, enable automatic CI, or bypass those
-rules on GitHub.
+merged PR lookup and upstream conclusions. Replay runs locally without triggering GitHub CI.
 
 The client matrix needs six genuine OS/architecture VMs. Service/installer
 checks require systemd, Windows services or launchd, which a Linux container
@@ -118,7 +125,7 @@ images, GitHub APIs, permissions, approvals, artifacts, registries and upstream
 dependencies can differ or fail. The report always sets
 `allGitHubTriggersVerified` to `false`. Use hosted CI on the final commit, with
 the actual native matrix and release environments, to close these gaps. See
-[RC admission](ci-admission.md) for the automatic CI enablement and PR title rules.
+[RC admission](ci-admission.md) for branch and PR title rules.
 
 The unified main workflow delegates production UI/browser checks to foundation.
 A standalone preflight replay includes its browser check using the reviewed

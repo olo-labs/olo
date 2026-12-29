@@ -43,3 +43,25 @@ fenced-write guarantees do not imply generalized route/consent enforcement,
 sender-constrained agent credentials, externally anchored audit or production SLOs.
 Signed audit anchors with a local append-only sink exist within their declared scope; independent offline
 verification and customer-bucket/transparency-log sinks remain outstanding.
+
+## Local installation credential files
+
+WorkflowStack and the profiled launcher deliberately retain generated passwords,
+worker tokens and TLS identities so the owned installation can restart. These
+are private local custody, not encrypted-at-rest secret stores: POSIX secret files
+use mode 0600 in restricted directories, and the Windows launcher/operator applies
+owner ACLs. Keep those directories and volumes on trusted storage, exclude them
+from logs/source control, and restrict backups to the same operators. A local
+operator, root, or a compromised owning service can read these credentials.
+
+The installation's shared `/custody` directory is traversable (0755) so its
+separately owned service directories can be mounted; those secret directories
+remain 0700. The demo provider's 0644 file is its public CA certificate; its keys
+and token remain 0600 inside a 0700 directory. Public certificate permissions do
+not authorize disclosure of private keys.
+
+The profiled credential helper returns a password over captured child stdout for
+local credential reuse. That stream is private IPC: callers must capture it and
+never print it, include it in exceptions, or upload it as diagnostic evidence.
+This custody design does not protect against a compromised host or introduce new
+runtime grants. See the [execution trust limits](zero-trust-boundaries.md).

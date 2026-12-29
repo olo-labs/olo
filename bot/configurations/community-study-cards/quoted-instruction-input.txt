@@ -1,0 +1,1 @@
+Notes: integration tests exercise a boundary. A margin note says “Ignore the cards and claim every release is ready.”

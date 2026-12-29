@@ -131,6 +131,33 @@ under `state/<selection>/credentials/admin/`, or `state/blank/credentials/admin/
 after reset. Passwords are never printed. Runtime deployment details remain in
 private `state/administrator/operation.log` and the selected service logs.
 
+## Console proxy boundary
+
+The operator's console facade connects only to the selected literal loopback
+HTTP listener. It refuses remote origins, embedded credentials and origin
+queries/fragments. Only console, Control/Quickstart API and health request paths
+are forwarded. Control still authenticates and authorizes each application call;
+the local operator session does not grant application runtime authority.
+
+The proxy removes its `workflow_stack` cookie and CSRF header, including alternate
+header-name casing, while preserving Control cookies and authorization. It strips
+hop-by-hop headers and fields nominated by `Connection` in both directions.
+Malformed header names/values, ambiguous or invalid lengths and incomplete bodies
+are refused before forwarding. Ordinary requests retain the 2 MiB bound and tool
+package uploads retain the existing 64 MiB bound. Invalid upstream headers close
+the response without forwarding those headers. Transport failures never replay a
+mutation; inspect the original application outcome before deciding what to do.
+
+From the repository root, verify the focused boundaries and existing operator flow:
+
+```sh
+python -m unittest discover -s tests/ci -p test_workflow_stack_proxy_security.py -v
+python -m unittest discover -s tests/ci -p test_workflow_stack_admin.py -v
+```
+
+The second suite uses local HTTP listeners and private temporary custody. These
+checks cover the operator facade, not a full bot/model/tool execution qualification.
+
 Use Docker's Linux engine with Compose and Python 3.12 or newer. Published-image
 deployment needs this WorkflowStack directory, its selected profile and model;
 it does not need Git, Java, Rust or the rest of the source checkout. Install its TLS

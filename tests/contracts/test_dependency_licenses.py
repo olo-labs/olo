@@ -15,6 +15,34 @@ from tools import dependency_licenses as licenses
 
 
 class MavenLicenseTests(unittest.TestCase):
+    def test_published_http_and_https_maven_namespaces_preserve_license_choices(self):
+        for namespace in ('http://maven.apache.org/POM/4.0.0', 'https://maven.apache.org/POM/4.0.0'):
+            pom = f'<project xmlns="{namespace}"><licenses><license><name>The Apache Software License, Version 2.0</name></license><license><name>Eclipse Public License - v 2.0</name></license></licenses></project>'
+            with self.subTest(namespace=namespace), tempfile.TemporaryDirectory() as directory, \
+                    patch.object(licenses, 'ROOT', Path(directory)), \
+                    patch.object(licenses, 'metadata_bytes', return_value=pom.encode()):
+                result = licenses.maven_license('io.vertx', 'vertx-web', '5.2.3', {})
+                self.assertEqual('Apache-2.0 OR EPL-2.0', result)
+                self.assertTrue(licenses.accepted(result))
+
+    def test_https_pom_inherits_license_from_its_published_parent(self):
+        child = b'<project xmlns="https://maven.apache.org/POM/4.0.0"><parent><groupId>example</groupId><artifactId>parent</artifactId><version>1.0</version></parent></project>'
+        parent = b'<project xmlns="http://maven.apache.org/POM/4.0.0"><licenses><license><name>MIT</name></license></licenses></project>'
+        with tempfile.TemporaryDirectory() as directory, patch.object(licenses, 'ROOT', Path(directory)), \
+                patch.object(licenses, 'metadata_bytes', side_effect=[child, parent]) as fetch:
+            self.assertEqual('MIT', licenses.maven_license('example', 'child', '1.0', {}))
+            self.assertEqual(2, fetch.call_count)
+            self.assertIn('/example/parent/1.0/parent-1.0.pom', fetch.call_args.args[0])
+
+    def test_unknown_namespace_or_https_license_is_not_a_metadata_exception(self):
+        fixtures = [b'<project xmlns="https://untrusted.invalid/POM"><licenses><license><name>MIT</name></license></licenses></project>',
+                    b'<project xmlns="https://maven.apache.org/POM/4.0.0"><licenses><license><name>Unknown private license</name></license></licenses></project>']
+        for pom in fixtures:
+            with self.subTest(pom=pom), tempfile.TemporaryDirectory() as directory, \
+                    patch.object(licenses, 'ROOT', Path(directory)), \
+                    patch.object(licenses, 'metadata_bytes', return_value=pom), self.assertRaises(ValueError):
+                licenses.maven_license('example', 'artifact', '1.0', {})
+
     def test_rate_limited_metadata_is_retried_without_waiving_license_evidence(self):
         failure=urllib.error.HTTPError('https://repo.maven.apache.org/metadata',429,'limited',{'Retry-After':'2'},io.BytesIO(b'private provider body'))
         with patch.object(licenses.urllib.request,'urlopen',side_effect=[failure,io.BytesIO(b'<project/>')]) as fetch,patch.object(licenses.time,'sleep') as sleep:
@@ -38,7 +66,7 @@ class MavenLicenseTests(unittest.TestCase):
 
     def declared_license(self, name, group='aopalliance', artifact='aopalliance', version='1.0', url=''):
         pom = f'<project><licenses><license><name>{name}</name><url>{url}</url></license></licenses></project>'
-        with patch.object(licenses.urllib.request, 'urlopen', return_value=io.BytesIO(pom.encode())):
+        with patch.object(licenses, 'maven_pom', return_value=licenses.ET.fromstring(pom)):
             return licenses.maven_license(group, artifact, version, {})
 
     def test_aopalliance_preserves_its_public_domain_declaration(self):

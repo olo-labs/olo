@@ -41,5 +41,5 @@ windows-sys = { workspace = true, features = ["Win32_System_Time", "Win32_System
 windows-service.workspace = true
 
 [dev-dependencies]
-rsa = { version = "0.9.10", features = ["sha2"] }
-rand = "0.8.5"
+rsa.workspace = true
+rand = "0.10.0"

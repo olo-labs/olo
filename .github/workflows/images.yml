@@ -1,6 +1,6 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
-name: Tested production images
+name: Build, package and verify production artifacts
 'on':
   workflow_call:
     inputs:
@@ -15,18 +15,109 @@ name: Tested production images
       run_tests:
         type: boolean
         default: true
-        description: Verify production images before publication; false builds manual release artifacts only
+        description: All qualification is mandatory; false is rejected before building
 permissions:
   contents: read
-# With run_tests, Quickstart is built and tested first. Control, Gateway and the device image then
-# verify in parallel against the saved Quickstart image, and the secured device and LangChain smoke
-# follow the device image. Each evidence artifact carries its image.tar, which later jobs load.
-# "verify" is the release gate: it passes only when every stage of the selected mode passed.
 jobs:
-  quickstart:
-    if: ${{ inputs.run_tests }}
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Require complete qualification
+      env:
+        RUN_TESTS: ${{ inputs.run_tests }}
+      run: test "$RUN_TESTS" = true
+    - name: Restore prepared Java dependencies for fixture compilation
+      id: java-downloads
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: images-build
+        enabled: ${{ !inputs.development_source }}
+        seed: 'true'
+        seed-artifact: java-downloads-core-mcp
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - name: Select installed Java 21
+      run: python3 tools/ci/select_java.py
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: compiled-java
+        path: build/ci
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: compiled-sdk
+        path: build/ci
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-evidence
+        path: .
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: foundation-stage-tool-packages
+        path: .
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: public-client-bundle
+        path: deploy/client-assets/release
+    - name: Prepare build tooling and retained package catalog
+      env:
+        RUSTUP_HOME: ${{ runner.temp }}/toolgate-rustup
+        CARGO_HOME: ${{ runner.temp }}/toolgate-cargo
+      run: |
+        python -m pip install -r tools/requirements.txt
+        python tools/ci/install_rust.py
+        printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+        printf 'CARGO_HOME=%s\n' "$CARGO_HOME" >> "$GITHUB_ENV"
+        printf '%s/bin\n' "$CARGO_HOME" >> "$GITHUB_PATH"
+        tar -xf build/ci/compiled-sdk.tar -C build
+        python deploy/compose/WorkflowStack/scripts/seal_assets.py examples/java-tools build/workflow-stack-packages
+    - name: Compile all production candidates and verification fixtures
+      run: python tools/ci/production_build.py build
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: production-build
+        path: |
+          build/ci/production/candidates.tar
+          build/ci/production/fixtures.tar
+          build/ci/production/build.json
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - name: Save completed Java fixture downloads
+      if: ${{ always() && !cancelled() && !inputs.development_source && (inputs.source_sha == '' || inputs.source_sha == github.sha) && steps.java-downloads.outputs.key
+        != '' }}
+      continue-on-error: true
+      uses: ./.github/actions/java-dependency-cache
+      with:
+        scope: images-build
+        mode: save
+        key: ${{ steps.java-downloads.outputs.key }}
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
     steps:
@@ -48,8 +139,129 @@ jobs:
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
         python tools/release/config.py
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: production-build
+        path: build/ci/production
+    - name: Package the exact compiled candidates without rebuilding
+      run: python tools/ci/production_build.py package
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-control
+        path: build/ci/packaged/control/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-gateway
+        path: build/ci/packaged/gateway/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-quickstart
+        path: build/ci/packaged/quickstart/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-device
+        path: build/ci/packaged/device/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-secured_device
+        path: build/ci/packaged/secured_device/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-langgraph_runtime
+        path: build/ci/packaged/langgraph_runtime/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-langgraph-verification
+        path: build/ci/packaged/langgraph-verification/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-langchain-agent
+        path: build/ci/packaged/langchain-agent/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: packaged-langchain-triggers
+        path: build/ci/packaged/langchain-triggers/
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: verification-fixtures
+        path: build/ci/verification-fixtures.tar
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 1
+  quickstart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      TOOLGATE_ARTIFACT_ONLY: '1'
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ inputs.source_sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.development_source }}
+      with:
+        name: manual-development-source
+        path: .
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Derive build versions from version.json
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -m pip install -r tools/release/notes-requirements.txt
+        python tools/release/config.py
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-quickstart
+        path: build/quickstart
+    - name: Load immutable quickstart candidate
+      run: |
+        python tools/ci/production_build.py load --component quickstart --folder build/quickstart
     - name: Select installed Java 21
-      run: python3 tools/ci/select_java.py
+      run: |
+        python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '22'
@@ -61,26 +273,21 @@ jobs:
       with:
         name: foundation-evidence
         path: .
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
         npm ci --ignore-scripts
         npx --no-install playwright install --with-deps chromium
-        rustup show
-      if: ${{ inputs.run_tests }}
-    - name: Build and test the actual composed image
+    - name: Verify the packaged composed image
       run: |
-        python tools/quickstart/check.py --build --image olo-toolgate-quickstart:module11 --client-assets deploy/client-assets/release --prebuilt-ui
+        python tools/quickstart/check.py --image olo-toolgate-quickstart:module11
         docker run --rm -e PYTHONPATH=/opt/quickstart --entrypoint /opt/quickstart-python/bin/python -v "$PWD:/work:ro" -w /work olo-toolgate-quickstart:module11 -m unittest discover -s tests/quickstart -v
         python tools/quickstart/check.py --image olo-toolgate-quickstart:module11 --postgresql --no-browser
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-quickstart:module11
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/quickstart:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/quickstart-sbom.cdx.json olo-toolgate-quickstart:module11
         python tools/ui/merge_sbom.py --image-sbom build/quickstart/quickstart-sbom.cdx.json
-        docker save olo-toolgate-quickstart:module11 -o build/quickstart/image.tar
         cp CHANGELOG.md docs/deployment/quickstart.md build/quickstart/
         (cd build/quickstart && sha256sum image.tar quickstart-sbom.cdx.json > SHA256SUMS)
-      if: ${{ inputs.run_tests }}
     - name: Preserve browser and runtime diagnostics
       if: ${{ always() && inputs.run_tests }}
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -97,9 +304,6 @@ jobs:
         name: quickstart-evidence
         path: build/quickstart/
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
-    # The Quickstart run adds enterprise configuration evidence and browser results that Control's
-    # evidence bundle includes.
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: images-stage-quickstart
@@ -108,13 +312,22 @@ jobs:
           build/ui/
         retention-days: 1
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
+    needs:
+    - package
   control:
-    needs: quickstart
+    needs:
+    - package
+    - quickstart
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      TOOLGATE_ARTIFACT_ONLY: '1'
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -134,8 +347,23 @@ jobs:
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
         python tools/release/config.py
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-control
+        path: build/control
+    - name: Load immutable control candidate
+      run: |
+        python tools/ci/production_build.py load --component control --folder build/control
     - name: Select installed Java 21
-      run: python3 tools/ci/select_java.py
+      run: |
+        python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '22'
@@ -147,28 +375,24 @@ jobs:
       with:
         name: foundation-evidence
         path: .
-      if: ${{ inputs.run_tests }}
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: images-stage-quickstart
         path: build
-      if: ${{ inputs.run_tests }}
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: quickstart-evidence
         path: build/quickstart
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
         npm ci --ignore-scripts
         npx --no-install playwright install --with-deps chromium
         docker load -i build/quickstart/image.tar
-      if: ${{ inputs.run_tests }}
     - name: Reuse the tested Quickstart helper and verify production Control
       run: |
         docker tag olo-toolgate-quickstart:module11 olo-toolgate-quickstart:enterprise-validation
-        python tools/control/container.py --client-assets deploy/client-assets/release --prebuilt-ui
+        python tools/control/container.py --no-build
         docker tag olo-toolgate-control:module05 olo-toolgate-control:enterprise-production
         python tools/enterprise/restore_check.py
         python tools/client/downloads.py --image olo-toolgate-control:module05
@@ -177,23 +401,28 @@ jobs:
         python tools/ui/merge_sbom.py
         cp -r build/enterprise build/control/enterprise-evidence
         cp -r build/quickstart build/control/quickstart-evidence
-        docker save olo-toolgate-control:module05 -o build/control/image.tar
         cp -r build/ui build/control/ui-evidence
         cp CHANGELOG.md docs/architecture/compatibility.md build/control/
         (cd build/control && sha256sum image.tar control-sbom.cdx.json > SHA256SUMS)
-      if: ${{ inputs.run_tests }}
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: control-evidence
         path: build/control/
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
   gateway:
-    needs: quickstart
+    needs:
+    - package
+    - quickstart
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      TOOLGATE_ARTIFACT_ONLY: '1'
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -213,8 +442,23 @@ jobs:
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
         python tools/release/config.py
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-gateway
+        path: build/gateway
+    - name: Load immutable gateway candidate
+      run: |
+        python tools/ci/production_build.py load --component gateway --folder build/gateway
     - name: Select installed Java 21
-      run: python3 tools/ci/select_java.py
+      run: |
+        python3 tools/ci/select_java.py
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '22'
@@ -222,37 +466,38 @@ jobs:
       with:
         name: quickstart-evidence
         path: build/quickstart
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
-        rustup show
         docker load -i build/quickstart/image.tar
-      if: ${{ inputs.run_tests }}
     - name: Verify production Gateway using the tested helper
       run: |
         docker tag olo-toolgate-quickstart:module11 olo-toolgate-quickstart:enterprise-validation
-        docker build -f apps/gateway/Dockerfile --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$RELEASE_SHA" -t olo-toolgate-gateway:module05 .
         python tools/gateway/container.py --no-build
         python tools/gateway/benchmark.py
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-gateway:module05
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/gateway:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/gateway-sbom.cdx.json olo-toolgate-gateway:module05
-        docker save olo-toolgate-gateway:module05 -o build/gateway/image.tar
         cp CHANGELOG.md docs/architecture/compatibility.md build/gateway/
         (cd build/gateway && sha256sum image.tar gateway-sbom.cdx.json > SHA256SUMS)
-      if: ${{ inputs.run_tests }}
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: gateway-evidence
         path: build/gateway/
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
   device:
-    needs: quickstart
+    needs:
+    - package
+    - quickstart
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      TOOLGATE_ARTIFACT_ONLY: '1'
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
@@ -274,32 +519,42 @@ jobs:
         python tools/release/config.py
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-device
+        path: build/device
+    - name: Load immutable device candidate
+      run: |
+        python tools/ci/production_build.py load --component device --folder build/device
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
         name: quickstart-evidence
         path: build/quickstart
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
         docker load -i build/quickstart/image.tar
-      if: ${{ inputs.run_tests }}
-    - name: Build and verify the matching Linux device image
+    - name: Verify the packaged Linux device image
       run: |
-        docker build -f apps/device/Dockerfile --build-arg QUICKSTART_IMAGE=olo-toolgate-quickstart:module11 --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$RELEASE_SHA" -t olo-toolgate-device:module11 .
         python tools/device/check.py
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-device:module11
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/device:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/device-sbom.cdx.json olo-toolgate-device:module11
-        docker save olo-toolgate-device:module11 -o build/device/image.tar
         cp docs/deployment/device.md build/device/
         (cd build/device && sha256sum image.tar device-sbom.cdx.json > SHA256SUMS)
-      if: ${{ inputs.run_tests }}
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: device-evidence
         path: build/device/
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
   secured-device:
-    needs: device
+    needs:
+    - package
+    - device
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -323,38 +578,55 @@ jobs:
         python tools/release/config.py
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-secured_device
+        path: build/secured_device
+    - name: Load immutable secured_device candidate
+      run: |
+        python tools/ci/production_build.py load --component secured_device --folder build/secured_device
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
         name: quickstart-evidence
         path: build/quickstart
-      if: ${{ inputs.run_tests }}
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: device-evidence
         path: build/device
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
         docker load -i build/quickstart/image.tar
         docker load -i build/device/image.tar
-      if: ${{ inputs.run_tests }}
-    - name: Build and verify the Gateway-only secured Linux device
+    - name: Verify the packaged Gateway-only secured Linux device
       run: |
-        docker build -f apps/device/secured.Dockerfile --build-arg DEVICE_IMAGE=olo-toolgate-device:module11 -t olo-toolgate-linux-secured-device:module11 .
         python tools/device/secured_check.py
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-linux-secured-device:module11
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/secured_device:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/secured-device-sbom.cdx.json olo-toolgate-linux-secured-device:module11
-        docker save olo-toolgate-linux-secured-device:module11 -o build/secured_device/image.tar
         cp docs/deployment/secured-device.md build/secured_device/
         (cd build/secured_device && sha256sum image.tar secured-device-sbom.cdx.json > SHA256SUMS)
-      if: ${{ inputs.run_tests }}
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: secured-device-evidence
         path: build/secured_device/
         if-no-files-found: error
-      if: ${{ inputs.run_tests }}
+    env:
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_ARTIFACT_ONLY: '1'
   langchain:
-    needs: device
+    needs:
+    - package
+    - device
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -378,20 +650,35 @@ jobs:
         python tools/release/config.py
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-langchain-agent
+        path: build/ci/verify/langchain-agent
+    - name: Load immutable langchain-agent candidate
+      run: python tools/ci/production_build.py load --component langchain-agent --folder build/ci/verify/langchain-agent
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-langchain-triggers
+        path: build/ci/verify/langchain-triggers
+    - name: Load immutable langchain-triggers candidate
+      run: python tools/ci/production_build.py load --component langchain-triggers --folder build/ci/verify/langchain-triggers
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
         name: quickstart-evidence
         path: build/quickstart
-      if: ${{ inputs.run_tests }}
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: device-evidence
         path: build/device
-      if: ${{ inputs.run_tests }}
     - name: Prepare runtime tooling
       run: |
         python -m pip install -r tools/requirements.txt
         docker load -i build/quickstart/image.tar
         docker load -i build/device/image.tar
-      if: ${{ inputs.run_tests }}
     - name: LangChain unqualified native outcome boundary on the published device
       env:
         TOOLGATE_QUICKSTART_IMAGE: olo-toolgate-quickstart:module11
@@ -418,18 +705,16 @@ jobs:
         python -m unittest discover -s . -p test_manage.py
         python -m unittest discover -s . -p test_packages.py
         python manage.py prepare
-        docker compose build agent
-        docker compose up -d --wait --wait-timeout 180 quickstart linux-device
+        docker compose up -d --no-build --wait --wait-timeout 180 quickstart linux-device
         python manage.py setup --bootstrap-local --approve-linux-device --target linux
-        docker compose run --rm -T --no-deps --entrypoint python -v "$PWD/test_agent.py:/app/test_agent.py:ro" agent /app/test_agent.py
-        docker compose run --rm -T --no-deps --entrypoint python -v "$PWD/test_trigger_agent.py:/app/test_trigger_agent.py:ro" agent /app/test_trigger_agent.py
-        docker compose run --rm -T agent --target linux --verify-native-boundary
+        docker compose -f compose.yaml -f compose.ci.yaml run --pull never --rm -T --no-deps --entrypoint python -v "$PWD/test_agent.py:/app/test_agent.py:ro" agent /app/test_agent.py
+        docker compose -f compose.yaml -f compose.ci.yaml run --pull never --rm -T --no-deps --entrypoint python -v "$PWD/test_trigger_agent.py:/app/test_trigger_agent.py:ro" agent /app/test_trigger_agent.py
+        docker compose -f compose.yaml -f compose.ci.yaml run --pull never --rm -T agent --target linux --verify-native-boundary
         # Hot-folder trigger (issue #274, modules 5 and 10-12): the profile overlay enables triggers and assigns
         # file-dropped; a dropped file reaches the LangGraph agent over toolgate.triggers.v1.
         python -m pip install -r requirements.txt
-        docker compose -f compose.yaml -f compose.triggers.yaml up -d --build --wait --wait-timeout 180 quickstart linux-device
+        docker compose -f compose.yaml -f compose.triggers.yaml up -d --no-build --wait --wait-timeout 180 quickstart linux-device
         python trigger_e2e.py
-      if: ${{ inputs.run_tests }}
     - name: Preserve LangChain diagnostics
       if: ${{ always() && inputs.run_tests }}
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -437,9 +722,15 @@ jobs:
         name: langchain-diagnostics
         path: build/langchain/
         if-no-files-found: ignore
-
+    env:
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
+      RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
+      TOOLGATE_ARTIFACT_ONLY: '1'
   langgraph-runtime:
-    if: ${{ inputs.run_tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -461,106 +752,66 @@ jobs:
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
         python tools/release/config.py
-    - name: Build and verify the standalone LangGraph image
-      if: ${{ inputs.run_tests }}
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: verification-fixtures
+        path: build/ci
+    - name: Verify and restore prepared fixtures
+      run: |
+        python tools/ci/production_build.py fixtures
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-langgraph_runtime
+        path: build/langgraph-runtime
+    - name: Load immutable langgraph_runtime candidate
+      run: |
+        python tools/ci/production_build.py load --component langgraph_runtime --folder build/langgraph-runtime
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: packaged-langgraph-verification
+        path: build/ci/verify/langgraph-verification
+    - name: Load immutable langgraph-verification candidate
+      run: |
+        python tools/ci/production_build.py load --component langgraph-verification --folder build/ci/verify/langgraph-verification
+    - name: Verify the packaged standalone LangGraph image
       env:
         RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
       run: |
         mkdir -p build/langgraph-runtime
-        docker build --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$RELEASE_SHA" -t olo-toolgate-langgraph-runtime:tested apps/langgraph-runtime
         docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true olo-toolgate-langgraph-runtime:tested --help
         docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint /opt/toolgate-runtime/bin/python olo-toolgate-langgraph-runtime:tested -m toolgate_runtime.worker --help
         docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint /opt/toolgate-runtime/bin/python olo-toolgate-langgraph-runtime:tested -m toolgate_runtime.trigger_listener --help
         docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint /opt/toolgate-runtime/bin/python olo-toolgate-langgraph-runtime:tested -m pip check
-        docker build --target verification --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$RELEASE_SHA" -t olo-toolgate-langgraph-runtime:verification apps/langgraph-runtime
         docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges:true -v "$PWD/apps/langgraph-runtime/tests:/workspace/apps/langgraph-runtime/tests:ro" -v "$PWD/tools/workflows:/workspace/tools/workflows:ro" -v "$PWD/examples/native-graphs:/workspace/examples/native-graphs:ro" -v "$PWD/bot/configurations:/workspace/bot/configurations:ro" -v "$PWD/bot/bundle.py:/workspace/bot/bundle.py:ro" -v "$PWD/tests/ci/starter_fixture.py:/workspace/tests/ci/starter_fixture.py:ro" --entrypoint /opt/toolgate-runtime/bin/python olo-toolgate-langgraph-runtime:verification -m unittest discover -s /workspace/apps/langgraph-runtime/tests -v
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --no-progress --exit-code 1 --severity HIGH,CRITICAL olo-toolgate-langgraph-runtime:tested
         docker run --rm -v "$PWD/.dev/trivy-cache:/root/.cache/trivy" -e TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2 -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/build/langgraph-runtime:/evidence" aquasec/trivy:0.61.1 image --no-progress --format cyclonedx --output /evidence/langgraph-runtime-sbom.cdx.json olo-toolgate-langgraph-runtime:tested
-        docker save olo-toolgate-langgraph-runtime:tested -o build/langgraph-runtime/image.tar
         (cd build/langgraph-runtime && sha256sum image.tar langgraph-runtime-sbom.cdx.json > SHA256SUMS)
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: langgraph-runtime-evidence
         path: build/langgraph-runtime/
         if-no-files-found: error
-
-  build:
-    if: ${{ !inputs.run_tests }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    needs:
+    - package
     env:
+      TOOLGATE_STARTER_PACKAGE: ${{ github.workspace }}/build/ci/production/fixtures/starter.olotool
+      TOOLGATE_CLI: ${{ github.workspace }}/build/ci/production/fixtures/toolgate
+      TOOLGATE_GATEWAY_BENCHMARK: ${{ github.workspace }}/build/ci/production/fixtures/authorization
+      TOOLGATE_LANGCHAIN_PACKAGES: ${{ github.workspace }}/build/ci/production/fixtures/langchain-package
+      TOOLGATE_LANGCHAIN_AGENT_IMAGE: olo-toolgate-langchain-agent:compiled
       RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        ref: ${{ inputs.source_sha || github.sha }}
-        persist-credentials: false
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      if: ${{ inputs.development_source }}
-      with:
-        name: manual-development-source
-        path: .
-    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-      with:
-        python-version: '3.12'
-    - name: Derive build versions from version.json
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        python -m pip install -r tools/release/notes-requirements.txt
-        python tools/release/config.py
-    - name: Select installed Java 21
-      run: python3 tools/ci/select_java.py
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: '22'
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      with:
-        name: public-client-bundle
-        path: deploy/client-assets/release
-    - name: Build containers and library packages
-      env:
-        RELEASE_SHA: ${{ inputs.source_sha || github.sha }}
-        TOOLGATE_CLI: ${{ github.workspace }}/target/debug/toolgate
-        DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
-        DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      run: |
-        npm ci --ignore-scripts --no-audit
-        cargo build --locked -p toolgate-cli
-        python tools/release/manual_development.py build
-      if: ${{ !inputs.run_tests }}
-    - name: Save built container images
-      run: |
-        docker save --output build/manual-development/images.tar \
-          olo-toolgate-control:manual-development olo-toolgate-gateway:manual-development \
-          olo-toolgate-quickstart:manual-development olo-toolgate-device:manual-development \
-          olo-toolgate-linux-secured-device:manual-development olo-toolgate-langgraph-runtime:manual-development
-      if: ${{ !inputs.run_tests }}
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: manual-development-assets
-        path: build/manual-development/assets/
-        if-no-files-found: error
-      if: ${{ !inputs.run_tests }}
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: manual-development-libraries
-        path: |
-          build/manual-development/assets/*.jar
-          build/manual-development/assets/*.pom
-          build/manual-development/assets/olo-labs-toolgate-contracts-*.tgz
-          build/manual-development/assets/development-release.json
-        if-no-files-found: error
-      if: ${{ !inputs.run_tests }}
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: manual-development-images
-        path: build/manual-development/images.tar
-        compression-level: 1
-        if-no-files-found: error
-      if: ${{ !inputs.run_tests }}
+      TOOLGATE_ARTIFACT_ONLY: '1'
   verify:
-    needs: [quickstart, control, gateway, device, secured-device, langchain, langgraph-runtime, build]
+    needs:
+    - build
+    - package
+    - quickstart
+    - control
+    - gateway
+    - device
+    - secured-device
+    - langchain
+    - langgraph-runtime
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -568,12 +819,7 @@ jobs:
     - name: Require every image stage of the selected mode
       env:
         RESULTS: ${{ toJSON(needs) }}
-        RUN_TESTS: ${{ inputs.run_tests }}
       run: |
-        if [ "$RUN_TESTS" = true ]; then
-          required='["quickstart","control","gateway","device","secured-device","langchain","langgraph-runtime"]'
-        else
-          required='["build"]'
-        fi
+        required='["build","package","quickstart","control","gateway","device","secured-device","langchain","langgraph-runtime"]'
         echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
         echo "$RESULTS" | jq -e --argjson required "$required" '[$required[] as $job | .[$job].result == "success"] | all' > /dev/null

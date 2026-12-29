@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -24,9 +25,15 @@ def prepare(compose, state, environment):
     """Keep every build on the selected Quickstart CLI; no host JDK or Cargo is needed."""
     state.mkdir(parents=True, exist_ok=True)
     image = environment.get('TOOLGATE_QUICKSTART_IMAGE', 'ololab/olo-toolgate-quickstart:dev')
-    subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', str(HERE/'package.Dockerfile'),
-        '--build-arg', 'QUICKSTART_IMAGE='+image, '--output', 'type=local,dest='+str(state/'package'),
-        str(ROOT)], check=True)
+    prepared = environment.get('TOOLGATE_LANGCHAIN_PACKAGES')
+    if prepared:
+        shutil.copytree(Path(prepared).resolve(strict=True), state/'package', dirs_exist_ok=True)
+    else:
+        if environment.get('TOOLGATE_ARTIFACT_ONLY') == '1':
+            raise RuntimeError('Verification requires retained LangChain packages')
+        subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', str(HERE/'package.Dockerfile'),
+            '--build-arg', 'QUICKSTART_IMAGE='+image, '--output', 'type=local,dest='+str(state/'package'),
+            str(ROOT)], check=True)
     core_lock(state/'package', 'hotfolder-watch.olotool', TRIGGER_PACKAGE_ID, 'examples/java-tools/hotfolder-watch')
     registry(compose,state,environment)
 

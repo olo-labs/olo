@@ -13,19 +13,34 @@ See [execution scope](../../docs/security/zero-trust-boundaries.md) and
 
 The Tool Host runs server tools (platform-requirements.md §11, §13.1). It admits a dispatch only with a permit Control signed for this host, claims the permit with Control, and runs the tool from the exact package, service profile and globals the permit pins. The tool reaches the network only through the host's broker, which builds every upstream request from the approved service profile and adds credentials itself.
 
-```text
-Gateway ── POST /v1/dispatch {permit, arguments} ──▶ Tool Host
-                                                      │ verify permit (signature, aud, window, jti, arguments digest)
-                                                      │ find package, profile, globals by digest
-                                                      │ Control: permits/consume ──▶ fencing token
-          ◀── ADMITTED {invocationId, fencingToken} ──┤
-                                                      │ start the runtime: ToolInput on stdin
-                                                      │   BROKER_REQUEST (stdout) ──▶ broker ──▶ upstream
-                                                      │   BROKER_RESPONSE (stdin) ◀── broker
-                                                      │ RESULT frame on stdout
-                                                      │ Control: effects/report
-          ◀── RESULT {invocationId, outcome, result} ─┘
+```mermaid
+sequenceDiagram
+    participant Gateway
+    participant Host as Tool Host
+    participant Control
+    participant Runtime
+    participant Broker
+    participant Resource as Approved resource
+    Gateway->>Host: POST /v1/dispatch (permit, arguments)
+    Host->>Host: Verify permit and pinned package, profile and globals
+    Host->>Control: Consume permit
+    Control-->>Host: Fencing token
+    Host-->>Gateway: ADMITTED (invocationId, fencingToken)
+    Host->>Runtime: ToolInput on stdin
+    Runtime->>Broker: BROKER_REQUEST on stdout
+    Broker->>Resource: Approved upstream request
+    Resource-->>Broker: Response
+    Broker-->>Runtime: BROKER_RESPONSE on stdin
+    Runtime-->>Host: RESULT on stdout
+    Host->>Control: Report effect
+    Host-->>Gateway: RESULT (invocationId, outcome, result)
 ```
+
+Compact permits are limited to 32 KiB. The same limit applies before decoding
+unverified refusal-correlation metadata, including relayed dispatches. Oversized
+permits therefore have no claimed ID or nonce in their refusal metadata; they
+never become authority. In-budget labels preserve correlation, while admission
+still requires a verified signature and current Control authorization.
 
 ## Run and verify
 

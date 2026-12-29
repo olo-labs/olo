@@ -25,9 +25,9 @@ Installer downloads use stable names, such as
 download API resolves that name to the current validated installer and sends
 `Cache-Control: no-store`. Versioned prerelease files also use `no-store`, because
 development builds can reuse the same filenames. Versioned final-release files
-use `public, max-age=31536000, immutable`. Manifest endpoints use `no-store`;
-every artifact is verified against its manifest checksum. GitHub releases also
-include these stable installer names.
+use `public, max-age=31536000, immutable` on successful downloads. Manifests and
+failed download responses use `no-store`. Every artifact is verified against its
+manifest checksum. GitHub releases also include these stable installer names.
 In Connect, **Install Chrome extension and client** downloads the same Windows setup EXE, which
 contains the client, native bridge and unpacked Chrome extension. There is no
 separate ZIP download. Open chrome://extensions, enable Developer mode and choose
@@ -78,9 +78,7 @@ or enroll a device. Complete enrollment using the [endpoint guide](../../apps/en
 The service continues after locking the screen or logging out, and protected calls
 block if Gateway authorization is unavailable.
 
-Diagnostics: inspect Windows Services/Event Viewer, `journalctl -u
-olo-toolgate-client` on Linux, or `sudo launchctl print
-system/io.ololabs.toolgate.client` on macOS. Run the installed client `health`.
+Diagnostics: inspect Windows Services/Event Viewer. Run the installed client `health`.
 See [production/debugging](../operations/debugging.md) for TLS and enrollment errors.
 
 Build with the existing tested native archive in `build/client/release`:
@@ -89,6 +87,43 @@ Setup 6.7.1 (`CLIENT_ISCC_PATH` can select its compiler); macOS uses osacompile 
 hdiutil; Linux uses Python standard libraries. Native CI builds all six target
 installers after service tests. The public bundle includes `installers.json` and
 per-installer checksums, and development releases reuse those exact artifacts.
+
+## Linux diagnostics
+
+On a systemd host with the client installed, use these read-only checks.
+
+```sh
+systemctl status --no-pager olo-toolgate-client.service
+journalctl -u olo-toolgate-client.service -n 50 --no-pager
+/usr/local/lib/olo-toolgate/olo-toolgate-client health
+```
+
+- `systemctl status` shows whether systemd has loaded the unit and whether the
+  service is active or failed.
+- `journalctl` shows up to 50 recent entries for the unit. If your account cannot
+  read the system journal, use an account with journal access or run the same
+  journal command with `sudo` if approved by your administrator.
+- `health` queries the local service and reports the client state and `ready`
+  flag. Runtime permission for a tool call is checked separately when it runs.
+
+Redact credentials and private device or user details before sharing output.
+
+## macOS diagnostics
+
+The installed client runs as a system LaunchDaemon independently of interactive
+login. Use these read-only checks on the Mac where it is installed.
+
+```sh
+sudo launchctl print system/io.ololabs.toolgate.client
+"/Library/Application Support/OLO/ToolGate/bin/olo-toolgate-client" health
+```
+
+- `launchctl print` shows the job and process state reported by launchd.
+- `health` queries the local service for the client's state and `ready` flag.
+  Check this separately from daemon status to assess enrollment and readiness.
+  Runtime authorization is evaluated separately for each tool call.
+
+For enrollment or TLS errors, see [troubleshooting by symptom](../operations/debugging.md#diagnose-by-symptom).
 
 ## Windows status, activity and licensing
 

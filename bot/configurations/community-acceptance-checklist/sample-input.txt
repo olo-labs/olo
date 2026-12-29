@@ -1,0 +1,1 @@
+Requirements: reject negative values; keep output order; document maximum input size.

@@ -256,6 +256,11 @@ fn claimed_nonce(jws: &str) -> Option<String> {
 
 fn claimed_field(jws: &str, field: &str) -> Option<String> {
     use base64::Engine;
+    // Refusal correlation is unverified input too, including relay responses.
+    // Apply the same budget as verification before allocating decoded JSON.
+    if jws.len() > crate::permit::MAX_JWS {
+        return None;
+    }
     jws.split('.')
         .nth(1)
         .and_then(|p| {
@@ -1072,5 +1077,75 @@ async fn answer(host: Arc<Host>, dispatch: Dispatch) {
                 tracing::warn!(invocation_id = %id, error = %e, "Control did not take the result");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod refusal_metadata_tests {
+    use super::{claimed_id, claimed_nonce};
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use serde_json::json;
+
+    const LIMIT: usize = 32 * 1024;
+
+    fn token(payload: &serde_json::Value) -> String {
+        format!(
+            "e30.{}.unverified",
+            URL_SAFE_NO_PAD.encode(payload.to_string())
+        )
+    }
+
+    #[test]
+    fn bounded_refusal_metadata_preserves_correlation() {
+        let jws = token(&json!({"invocationId":"invocation-1","nonce":"nonce-1","other":[1,2,3]}));
+        assert_eq!(claimed_id(&jws), "invocation-1");
+        assert_eq!(claimed_nonce(&jws).as_deref(), Some("nonce-1"));
+    }
+
+    #[test]
+    fn oversized_payload_has_no_refusal_metadata() {
+        let jws = token(
+            &json!({"invocationId":"invocation-1","nonce":"nonce-1","padding":"x".repeat(LIMIT)}),
+        );
+        assert!(jws.len() > LIMIT);
+        assert_eq!(claimed_id(&jws), "");
+        assert_eq!(claimed_nonce(&jws), None);
+    }
+
+    #[test]
+    fn oversized_header_is_refused_even_with_a_small_payload() {
+        let valid = token(&json!({"invocationId":"invocation-1","nonce":"nonce-1"}));
+        let suffix = &valid[valid.find('.').unwrap()..];
+        let jws = format!("{}{}", "h".repeat(LIMIT + 1 - suffix.len()), suffix);
+        assert_eq!(jws.len(), LIMIT + 1);
+        assert_eq!(claimed_id(&jws), "");
+        assert_eq!(claimed_nonce(&jws), None);
+    }
+
+    #[test]
+    fn exact_existing_permit_budget_still_preserves_correlation() {
+        let valid = token(&json!({"invocationId":"invocation-1","nonce":"nonce-1"}));
+        let suffix = &valid[valid.find('.').unwrap()..];
+        let jws = format!("{}{}", "h".repeat(LIMIT - suffix.len()), suffix);
+        assert_eq!(jws.len(), LIMIT);
+        assert_eq!(claimed_id(&jws), "invocation-1");
+        assert_eq!(claimed_nonce(&jws).as_deref(), Some("nonce-1"));
+    }
+
+    #[test]
+    fn malformed_base64_json_and_field_types_have_no_metadata() {
+        for jws in [
+            "missing".into(),
+            "h.!.s".into(),
+            format!("h.{}.s", URL_SAFE_NO_PAD.encode(b"not json")),
+            token(&json!({"invocationId":{},"nonce":[]})),
+        ] {
+            assert_eq!(claimed_id(&jws), "");
+            assert_eq!(claimed_nonce(&jws), None);
+        }
+        assert_eq!(
+            claimed_nonce(&token(&json!({"nonce":"../not-an-identifier"}))),
+            None
+        );
     }
 }

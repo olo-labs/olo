@@ -24,7 +24,7 @@ SCENES = [
     ("Two agents. One trace.", "Local models and optional cloud observability", ["Triage agent", "Handover agent", "Run / cloud trace"],
      "Agents run in sequence. Follow structural spans in Langfuse, LangSmith and Phoenix; model output needs human review."),
     ("Your first PR can be small.", "Start with a glossary, example or short guide", ["Pick an issue", "Make one change", "Open a PR"],
-     "Visit github.com/olo-labs/olo-toolgate. Choose a good first issue and help improve the docs."),
+     "Visit github.com/olo-labs/olo. Choose a good first issue and help improve the docs."),
 ]
 
 

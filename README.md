@@ -1,5 +1,9 @@
 # OLO
 
+[![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
+[![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
+[![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
+
 Open-source, self-hosted orchestration and governed tool execution for AI agents.
 
 **OLO Orchestration** runs bots with configured agents, models and triggers.
@@ -10,7 +14,17 @@ and resources. The console provides authoring, access review and execution histo
 [Documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) ·
 [Tool SDK](TOOL-SDK-GUIDE.md) · [Security](SECURITY.md)
 
+**Kubernetes:** browse the charts above and follow the
+[Helm installation and catalog guide](docs/deployment/helm-catalogs.md).
+The badges link to the catalog; they do not certify a deployment or grant runtime access.
+
+**Want to contribute?** [Start with one small change](docs/contributors/good-first-contributions.md):
+choose documentation, a Python tool, a Java tool or a text-only bot. The guide
+includes ten starter tasks, focused checks and a walkthrough from fork to PR.
+
 ## Quickstart
+
+**One-click deployment:** [Deploy OLO ToolGate on RepoCloud](https://repocloud.io/details/OLO%20Toolgate/).
 
 **New to Docker or Git?** Use the [beginner bot walkthroughs](bot/README.md#first-time-users-choose-a-bot)
 for download links, installation, first login and instructions for each bot.
@@ -24,8 +38,8 @@ Python 3.11 or newer. Host Java, Node and Rust are not needed to run these image
 On Windows:
 
 ```powershell
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate\deploy\docker\quickstart\dev
+git clone https://github.com/olo-labs/olo.git
+cd olo\deploy\docker\quickstart\dev
 .\start.bat
 ```
 
@@ -99,11 +113,15 @@ Production requires [external identity, database, TLS and key custody](docs/depl
 
 ## How it works
 
-```text
-Bot / MCP client -> Gateway -> registered Tool Host or Device -> approved resource
-                      |                    |
-                      +---- Control <------+
-                            current authorization, permits and durable evidence
+```mermaid
+flowchart LR
+    accTitle: Governed tool execution
+    accDescr: The caller reaches an approved resource through Gateway and a registered executor. Both Gateway and executor communicate with Control for current authorization, permits and durable evidence.
+    caller["Bot / MCP client"] --> gateway["Gateway"]
+    gateway --> executor["Registered Tool Host or Device"]
+    executor --> resource["Approved resource"]
+    gateway <--> control["Control: current authorization,<br/>permits and durable evidence"]
+    executor <--> control
 ```
 
 Control owns authorization and tenant state. Gateway authenticates and routes
@@ -159,8 +177,9 @@ monitoring views and videos are in the [media guide](docs/media/README.md).
 ## Contribute
 
 Contribute a bug fix, tool package, bot example, documentation improvement or
-integration. Start with one component; you do not need to learn the entire
-repository first.
+integration. [Choose your first contribution](docs/contributors/good-first-contributions.md)
+and follow its fork-to-PR walkthrough. Documentation tasks can start with Git,
+an editor and Python; they do not require a running OLO installation.
 
 | Work on | Start here |
 |---|---|
@@ -172,7 +191,7 @@ repository first.
 | A tool or bot | [Tool author guide](TOOL-SDK-GUIDE.md), [bot authoring](docs/help/author-bots.md) |
 | Deployment and verification | [Deployment](docs/deployment/README.md), [testing](docs/testing/README.md) |
 
-Source development needs Java 21, Node 22, Python 3.12+, Docker and the Rust
+Application source development needs Java 21, Node 22, Python 3.12+, Docker and the Rust
 toolchain pinned in `rust-toolchain.toml`. Use the Gradle wrapper.
 The [development guide](docs/development/README.md) lists setup and check-specific dependencies.
 
@@ -189,14 +208,16 @@ Contract changes start in `packages/contracts/`; regenerate bindings instead
 of editing generated models.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), find an
-[open contributor issue](https://github.com/olo-labs/olo-toolgate/issues), or
+[open contributor issue](https://github.com/olo-labs/olo/issues), or
 discuss a larger design before implementation. Unfinished work belongs in
 [docs/plans](docs/plans/README.md); current behavior belongs in its owning guide.
 
 ## Production and security status
 
-OLO is beta software. Use this branch's [version configuration](version.json)
-and matching [release artifacts](https://github.com/olo-labs/olo-toolgate/releases).
+OLO is released for production use. Deploy a stable
+[release](https://github.com/olo-labs/olo/releases) with matching component
+versions. This branch's [version configuration](version.json) identifies its
+development line; development and prerelease builds are labeled separately.
 Local examples, imported bundles and image builds do not certify production
 availability, containment or exactly-once effects.
 

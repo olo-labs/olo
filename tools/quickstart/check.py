@@ -30,6 +30,10 @@ from check import request, database
 
 def run(args, **kwargs):
     cwd=kwargs.pop('cwd',ROOT)
+    if os.environ.get('TOOLGATE_ARTIFACT_ONLY') == '1':
+        exe=Path(args[0]).name
+        if exe in ('cargo','gradle','gradlew','gradlew.bat') or (exe=='docker' and len(args)>1 and args[1]=='build'):
+            raise RuntimeError('Verification cannot build source artifacts: '+exe)
     if WINDOWS:
         if args[0]=='npm':args=['npm.cmd',*args[1:]]
         elif args[0]=='./gradlew':args=[str(Path(cwd)/'gradlew.bat'),*args[1:]]
@@ -87,6 +91,8 @@ REMOTE_TOOL_HOST='tool-host-remote'
 def toolgate_cli():
     if os.environ.get('TOOLGATE_CLI'):
         return Path(os.environ['TOOLGATE_CLI']).resolve(strict=True)
+    if os.environ.get('TOOLGATE_ARTIFACT_ONLY') == '1':
+        raise RuntimeError('Verification requires the retained ToolGate CLI')
     if shutil.which('cargo'):
         run(['cargo','build','-q','--locked','-p','toolgate-cli','--bin','toolgate'])
         target=Path(os.environ.get('CARGO_TARGET_DIR',ROOT/'target'))
@@ -107,14 +113,21 @@ def toolgate_cli():
 
 def starter_package(revocation=False):
     """The Java starter as a tool author builds it: `toolgate init`, then `toolgate pack`."""
-    run(['./gradlew','-q','--configure-on-demand',':publishJavaSdkLocally'])
+    prepared = os.environ.get('TOOLGATE_REVOCATION_STARTER_PACKAGE' if revocation else 'TOOLGATE_STARTER_PACKAGE')
+    if prepared:
+        return Path(prepared).resolve(strict=True).read_bytes()
+    if os.environ.get('TOOLGATE_ARTIFACT_ONLY') == '1':
+        raise RuntimeError('Verification requires the retained starter package')
+    sdk_repo = Path(os.environ.get('TOOLGATE_PREPARED_SDK_REPO', ROOT/'build/sdk-repo'))
+    if not os.environ.get('TOOLGATE_PREPARED_SDK_REPO'):
+        run(['./gradlew','-q','--configure-on-demand',':publishJavaSdkLocally'])
     toolgate=toolgate_cli()
     build=(ROOT/'build').resolve();build.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='quickstart-starter-',dir=build) as temporary:
         out=Path(temporary).resolve()
         if out.parent!=build or not out.name.startswith('quickstart-starter-'):
             raise ValueError('Starter test directory must be owned by this workspace')
-        run([str(toolgate),'init','orders','--dir',str(out),'--id','acme.orders','--publisher','Acme','--sdk-repo',str(ROOT/'build/sdk-repo')])
+        run([str(toolgate),'init','orders','--dir',str(out),'--id','acme.orders','--publisher','Acme','--sdk-repo',str(sdk_repo)])
         if revocation:
             sources=list((out/'src/main/java').rglob('*.java'))
             changed=0

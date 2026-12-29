@@ -335,7 +335,7 @@ async fn production_executor_refuses_missing_conflicting_and_consent_reviews_bef
     let directory =
         std::env::temp_dir().join(format!("toolgate-native-review-{}", crate::random_hex(16)));
     std::fs::create_dir(&directory).unwrap();
-    let key = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
+    let key = rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap();
     let public = directory.join("public.pem");
     std::fs::write(
         &public,

@@ -1,5 +1,13 @@
 # Release
 
+Native macOS artifacts may originate in an authenticated child workflow pinned
+to the parent controller, source, platform and run attempt. The Linux controller
+imports successful child bytes into the parent run with a `macos-child-*`
+receipt. A capacity-only cancellation is warning-green CI, not successful macOS
+qualification: complete bundles and promotion remain blocked, and release gate
+verification rejects the capacity-warning step. See the [shared policy and
+trust boundary](../../docs/development/ci-check-ownership.md#macos-child-execution-and-capacity).
+
 Business starters are mandatory `.olo` profiles. The builder also emits
 `olo-starters-<version>.zip`, pinned by `starterKit` in the profile inventory,
 with editable sources, guides, samples and authored expected reports. The

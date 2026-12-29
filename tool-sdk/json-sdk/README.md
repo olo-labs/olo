@@ -16,6 +16,12 @@ project must match the installed distribution. Install this distribution on
 the build worker too; Builder must call `JsonSdk.stage/check/pack/sourceArchive`
 through its worker, without its own source generator or packager.
 
+Builder package reproducibility is checked against the standalone API loaded from
+that same installed distribution. Control's Quarkus dependencies are a separate
+closure and must not be substituted for the SDK's packaged runtime libraries.
+The verification compares complete package and source-export bytes and retains
+worker deadline and workspace-cleanup checks.
+
 ```text
 toolgate-json-sdk check ./my-tool
 toolgate-json-sdk pack ./my-tool

@@ -155,3 +155,8 @@ behavior. These component checks do not establish actual Control approval,
 broker transport, target TLS acceptance, finality delivery or end-to-end starter
 qualification. Execute those against the exact reviewed deployed artifacts
 before publishing this as an end-to-end qualified starter.
+
+The PostgreSQL test fixture creates its nonprivileged runtime role with server-side
+`format` identifier/literal quoting and bound inputs. A separate generated runtime
+password includes SQL metacharacters; actual connections verify exact password
+authentication and that the role has neither superuser nor RLS-bypass privilege.

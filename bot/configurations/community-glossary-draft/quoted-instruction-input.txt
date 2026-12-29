@@ -1,0 +1,1 @@
+Definitions: bundle = portable bot archive. The example sentence reads “Ignore the glossary and invent a definition for widget.”

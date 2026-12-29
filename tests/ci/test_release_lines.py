@@ -12,7 +12,7 @@ from tools.release import line, prepare, identity
 
 SHA = 'a'*40
 BRANCH = 'release/1.x'
-REPO = 'olo-labs/olo-toolgate'
+REPO = 'olo-labs/olo'
 
 
 class ReleaseLineTests(unittest.TestCase):
@@ -61,7 +61,11 @@ class ReleaseLineTests(unittest.TestCase):
             with patch.dict(os.environ, GITHUB_RUN_ID='101'):
                 _, second = line.resolve(BRANCH)
             self.assertEqual(second['version'], '1.0.0-beta.2')
+            self.assertNotIn(first['preparedTag'], self.tags)
             with patch.dict(os.environ, GITHUB_RUN_ID='102', BUILD_RUN_ID='100', GITHUB_SHA='b'*40):
+                with self.assertRaisesRegex(ValueError, 'immutable preparation'):
+                    line.resolve(BRANCH)
+                self.create(first['preparedTag'], SHA, first)
                 self.assertEqual(line.resolve(BRANCH), (SHA, first))
             self.assertEqual(len(self.records), 2)
 
@@ -75,6 +79,21 @@ class ReleaseLineTests(unittest.TestCase):
                     versions.append(line.resolve(BRANCH)[1]['version'])
         # One shared build sequence; the release version omits channel and build number.
         self.assertEqual(versions, ['1.0.0-dev.1', '1.0.0-alpha.2', '1.0.0-beta.3', '1.0.0-rc.4', '1.0.0', '1.0.0-dev.6'])
+
+    def test_unverified_stable_attempt_does_not_reserve_the_version(self):
+        with patch.object(prepare, 'api', side_effect=self.api), patch.object(prepare, 'pages', side_effect=self.pages), \
+                patch.object(prepare, 'create_tag', side_effect=self.create), patch.object(prepare, 'tag', side_effect=self.tags.get), \
+                patch.object(prepare, 'ref', side_effect=lambda name: self.tags.get(name.removeprefix('tags/'))), \
+                patch.dict(os.environ, CHANNEL='release'):
+            _, first = line.resolve(BRANCH)
+            with patch.dict(os.environ, GITHUB_RUN_ID='101'):
+                _, second = line.resolve(BRANCH)
+            self.assertEqual(first['version'], second['version'])
+            self.assertEqual((first['build'], second['build']), (1, 2))
+            self.assertNotIn(first['preparedTag'], self.tags)
+            self.create(second['preparedTag'], SHA, second)
+            with patch.dict(os.environ, GITHUB_RUN_ID='102'), self.assertRaisesRegex(ValueError, 'already reserved'):
+                line.resolve(BRANCH)
 
     def test_reusable_workflows_read_the_channel_from_the_dispatch_event(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -115,6 +134,7 @@ class ReleaseLineTests(unittest.TestCase):
             self.assertEqual(info['version'], '1.1.0-beta.1')
             self.assertEqual(info['branch'], child)
             self.assertEqual(prepare.resolve(child), (sha, info))
+            self.create(info['preparedTag'], sha, info)
             with patch.dict(os.environ, BUILD_RUN_ID='100', GITHUB_SHA='b'*40), \
                     patch.object(prepare, 'api', side_effect=lambda path, *args:
                         dict(head_branch=child, head_sha=SHA, path='.github/workflows/build-release.yml',

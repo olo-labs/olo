@@ -3,8 +3,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Questions and ideas
-    url: https://github.com/olo-labs/olo-toolgate/discussions
+    url: https://github.com/olo-labs/olo/discussions
     about: Use Discussions for architecture questions, ideas and use cases.
   - name: Security vulnerability
-    url: https://github.com/olo-labs/olo-toolgate/security
+    url: https://github.com/olo-labs/olo/security
     about: Do not disclose vulnerabilities in public issues.

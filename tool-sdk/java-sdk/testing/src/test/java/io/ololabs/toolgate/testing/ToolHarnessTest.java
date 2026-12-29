@@ -10,12 +10,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Conformance: dev-server/tool-harness, and test mode as runtime-modes.md §4 describes it. */
 class ToolHarnessTest {
+    @Test
+    void workingDirectoryIsPrivateAtCreation() throws Exception {
+        var directory = ToolHarness.createWorkingDirectory();
+        try {
+            if (Files.getFileAttributeView(directory, AclFileAttributeView.class) != null) {
+                var acl = Files.getFileAttributeView(directory, AclFileAttributeView.class).getAcl();
+                assertEquals(1, acl.size());
+                assertEquals(AclEntryType.ALLOW, acl.get(0).type());
+                assertEquals(Files.getOwner(directory), acl.get(0).principal());
+            } else {
+                assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(directory));
+            }
+        } finally {
+            Files.delete(directory);
+        }
+    }
+
     private static ToolHarness.Builder harness() {
         return ToolHarness.builder().secret("ApiKey", "test-key").claim("sub", "user-1");
     }

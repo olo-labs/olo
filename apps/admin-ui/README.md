@@ -55,10 +55,16 @@ clear or unavailable. Its menu opens the relevant queues and refreshes every
 
 All tables support ascending/descending header sorting and page-local checkbox
 selection. Entity lists provide bulk enable, disable and confirmed delete;
-read-only lists export selected rows. Enablement uses red/green switches, and
+read-only lists export selected rows in the displayed order.
+Enablement uses red/green switches, and
 action icons have accessible names and tooltips. Sorting and selection affect
 only the displayed server page. Failed and pending bulk changes are reported
 per record; configuration drafts never appear as already applied changes.
+
+Sorting, exporting selected rows, and clearing selection work without submitting
+an enclosing form. Callers set the button types for their own bulk actions.
+
+When a scope search finds no matches, change or clear the search to see options.
 
 The main panel fills the available workspace width on every screen, with standard
 padding around panels and forms. Record names are plain text: use the **Edit**
@@ -100,7 +106,9 @@ integration to use this queue.
 Requires Node 22.12+ (Node 22 CI), Java 21, Python tooling and Docker for isolated
 PostgreSQL.
 
-The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.3.7.
+The workspace lockfile includes patched parse5 8.1.1 for jsdom and Vite 8.4.4.
+Keep parse5's required entities 9 dependency aligned in the lockfile when
+refreshing the jsdom dependency tree.
 Run `python tools/security/npm_audit.py` after dependency updates to verify the
 high/critical dependency gate and retain its findings under `build/source-scan/`.
 
@@ -125,6 +133,10 @@ This developer harness is not Quickstart.
 `npm --workspace @olo-labs/toolgate-admin-ui run dev` serves the development
 console at `/console/` and proxies only the versioned API to loopback port 8082.
 It requires an independently running Control; it supplies no fake API.
+
+Use the committed lockfile with `npm ci --ignore-scripts` to install Vite 8.4.4
+and its patched Rolldown dependency for CVE-2026-140097. Keep the development
+server bound to loopback; use the embedded production assets for deployed consoles.
 
 ## Contracts and packaging
 

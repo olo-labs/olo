@@ -209,7 +209,6 @@ def resolve(branch):
                     return sha, info
         raise ValueError('Original release build reservation was not found')
     info = prepare.allocate(branch, sha, config['version'], requested_channel(), release_branch=branch)
-    prepare.create_tag(info['preparedTag'], info['sourceCommit'], info)
     return info['sourceCommit'], info
 
 

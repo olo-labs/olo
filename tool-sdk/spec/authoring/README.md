@@ -33,6 +33,7 @@ Defines every declaration and runtime accessor a tool author can use, independen
 | `description` | string, 1–2048 characters | required | Shown to the model |
 | `useWhen` | string, at most 512 characters | none | Appended to the description as guidance |
 | `effect` | `READ_ONLY` \| `IDEMPOTENT` \| `NON_IDEMPOTENT` \| `UNKNOWN` | `UNKNOWN` | Effect safety ([execution.md](execution.md)) |
+| `reconciliation` | `DOWNSTREAM_IDEMPOTENCY` \| `STATUS_LOOKUP` \| `MANUAL` | none | Required for `IDEMPOTENT` and `NON_IDEMPOTENT`; forbidden for `READ_ONLY`. Status lookup requires a reconcile handler; downstream idempotency requires an idempotency declaration or `IDEMPOTENT` effect. This declaration describes recovery and grants no effect authority. |
 | `destructive` | boolean | false | Policy default becomes ASK |
 | `openWorld` | boolean | true for server tools with routes, false otherwise | MCP `openWorldHint` |
 | `async` | boolean | false | Runs as a task |
@@ -90,6 +91,8 @@ Globals **must not** hold network destinations; a global whose value is used to 
 | `HttpAuth`, `Destination`, `HttpRoute`, `TcpDestination` | Network access | [http.md](http.md) |
 | `Idempotency(header, scope)` | Forwarding the business key upstream | [execution.md](execution.md) §4 |
 | `Reconcile` | Marks a handler that answers `APPLIED` / `NOT_APPLIED` / `UNKNOWN` | [execution.md](execution.md) §5 |
+| `Authorization(action, resources)` | Declares one lower-case dotted permission without wildcards and one to eight locator templates. Templates start `<scheme>://{tenant}/`; other placeholders name required arguments. Control checks runtime authority. | [Enterprise authorization](../../../docs/enterprise-access-control/README.md) |
+| `DeviceFileAccess(write = false)` | Client tools only; derives `DEVICE_FILES_READ` and optionally `DEVICE_FILES_WRITE` permission declarations, without granting authority | [Device files](../../../docs/client/hotfolder.md) |
 | `Example(arguments, expectedOutput?, expectedError?)` | Up to 8 per tool; become self-tests (the existing fleet self-test fields) | [execution.md](execution.md) §6 |
 
 ## 7. Value types

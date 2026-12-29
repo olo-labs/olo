@@ -32,7 +32,7 @@ class PreparationTests(unittest.TestCase):
         self.fragments = [dict(path='1-person.yaml', mode='100644', type='blob', sha='0'*40)]
         self.fragment = b'schemaVersion: 1\ncontributor: {name: Contributor}\nchanges: [{type: added, summary: Initial work}]\n'
         for mock in (
-                patch.dict(os.environ, GITHUB_RUN_ID='100', GITHUB_REPOSITORY='olo-labs/olo-toolgate'),
+                patch.dict(os.environ, GITHUB_RUN_ID='100', GITHUB_REPOSITORY='olo-labs/olo'),
                 patch.object(prepare, 'api', side_effect=self.api),
                 patch.object(prepare, 'ref', side_effect=lambda name: dict(object=dict(sha=self.heads[name[6:]]))
                              if name[6:] in self.heads else None),
@@ -65,7 +65,7 @@ class PreparationTests(unittest.TestCase):
                     raise subprocess.CalledProcessError(1, 'gh', stderr='GH006: protected branch update failed')
                 self.heads[unquote(path.removeprefix('git/refs/heads/'))] = data['sha']
             elif path == 'pulls':
-                self.pulls.append(dict(state='open', html_url='https://github.com/olo-labs/olo-toolgate/pull/999'))
+                self.pulls.append(dict(state='open', html_url='https://github.com/olo-labs/olo/pull/999'))
                 return self.pulls[-1]
             else:
                 raise AssertionError(path)

@@ -28,6 +28,8 @@ All members are always present unless marked optional. Optional members are **om
 | `businessKey` | `{required, namespace, argument?, idempotencyHeader?, idempotencyScope?}` |
 | `execution` | `{async, maxDurationMs, stateless, maxConcurrency?, cancelIfAbandoned}` with defaults resolved |
 | `reconcileTool` | Optional tool local name of the `Reconcile` handler |
+| `reconciliation` | Optional unknown-outcome recovery declaration: `DOWNSTREAM_IDEMPOTENCY`, `STATUS_LOOKUP` or `MANUAL`; required for declared side effects as specified in [authoring/README.md](../authoring/README.md) §3 |
+| `authorization` | Optional `{action, resources}` permission and per-call locator templates from `Authorization`; resource order is declaration order and duplicates are rejected |
 | `tiers` | `CLIENT` only, sorted |
 | `routes` | The tool's routes, full declaration minus host values, sorted by `id`; list members inside a route keep declaration order except `query`, `headers`, `requestContentTypes`, which are sorted |
 | `destinations`, `httpAuth`, `tcp` | Only those reachable from the tool's routes and `tcp` list, sorted by `id`; destinations without `defaultHost` |
@@ -74,12 +76,14 @@ Anything else that differs is a **change**, including descriptions, enum order a
 - `$ref` and `$defs` are emitted only for recursive types, keyed by the type's simple name.
 - Value types map as in [authoring/README.md](../authoring/README.md) §7.
 
-**TypeScript (Zod) constructs allowed in generation 1.** Anything not listed fails packaging.
+**TypeScript (pinned Zod 4.6.7) constructs allowed in generation 1.** Anything not listed fails packaging.
 
 | Zod | JSON Schema |
 |---|---|
 | `z.string()` with `.min`, `.max`, `.length`, `.regex`, `.email()`, `.url()`, `.uuid()`, `.date()`, `.datetime({ offset: true })`, `.duration()` | `string` with `minLength`, `maxLength`, `pattern`, `format` |
-| `z.number()` with `.int()`, `.min`, `.max`, `.safe()` | `number`, or `integer` with `.int()` (`INT` bounds) or `.int().safe()` (`LONG` bounds) |
+| `z.number()` with `.min`, `.max` | `number` with declared bounds |
+| `z.int32()` | `integer` with `INT` bounds (optionally narrowed with `.min` / `.max`) |
+| `z.int()` or `z.number().int()` | `integer` with safe 53-bit `LONG` bounds (optionally narrowed with `.min` / `.max`) |
 | `z.boolean()` | `boolean` |
 | `z.enum([...])` | `string` with `enum` |
 | `z.object({...})` | closed object |

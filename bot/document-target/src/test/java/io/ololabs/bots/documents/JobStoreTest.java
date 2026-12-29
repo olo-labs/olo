@@ -10,13 +10,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual PostgreSQL/RLS and atomic claim/job receipts. Live Control qualifies separately. */
 class JobStoreTest {
-    static String prefix,password,user;String database;JobStore store;
+    static String prefix,password,user,runtimePassword;String database;JobStore store;
     static Connection admin(String db)throws Exception{return DriverManager.getConnection(prefix+db,"postgres",password);}
     @BeforeAll static void prerequisites()throws Exception {
         String jdbc=System.getenv("SANDBOX_TEST_JDBC");password=System.getenv("SANDBOX_TEST_PASSWORD");
         if(jdbc==null||password==null)throw new IllegalStateException("Run python bot/document-target/test.py");
         prefix=jdbc.substring(0,jdbc.lastIndexOf('/')+1);user="docs_"+UUID.randomUUID().toString().replace("-","");
-        try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("CREATE ROLE "+user+" LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '"+password+"'");}
+        // Exercise SQL metacharacters in every real runtime connection, independently of the admin credential.
+        runtimePassword="fixture'\\; --"+UUID.randomUUID();
+        try(var c=admin("postgres");var format=c.prepareStatement(
+                "SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L',CAST(? AS text),CAST(? AS text))")) {
+            // PostgreSQL quotes identifiers and literals using the connection's actual string settings.
+            format.setString(1,user);format.setString(2,runtimePassword);
+            try(var rows=format.executeQuery();var q=c.createStatement()) {
+                assertTrue(rows.next());q.executeUpdate(rows.getString(1));
+            }
+        }
+    }
+    @Test void runtime_role_uses_exact_quoted_password_without_elevated_privileges()throws Exception {
+        try(var c=DriverManager.getConnection(prefix+database,user,runtimePassword);
+                var q=c.createStatement();var rows=q.executeQuery("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")) {
+            assertTrue(rows.next());assertFalse(rows.getBoolean(1));assertFalse(rows.getBoolean(2));
+        }
+        assertThrows(SQLException.class,()->DriverManager.getConnection(prefix+database,user,runtimePassword+"wrong"));
     }
     @AfterAll static void role()throws Exception {
         if(prefix!=null&&user!=null)try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("DROP ROLE "+user);}
@@ -29,7 +45,7 @@ class JobStoreTest {
             q.executeUpdate("GRANT USAGE ON SCHEMA public TO "+user);
             q.executeUpdate("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO "+user);
         }
-        store=new JobStore(prefix+database,user,password,"tenant-a");store.validate();
+        store=new JobStore(prefix+database,user,runtimePassword,"tenant-a");store.validate();
     }
     @AfterEach void drop()throws Exception {
         if(database!=null)try(var c=admin("postgres");var q=c.createStatement()){q.executeUpdate("DROP DATABASE "+database+" WITH (FORCE)");}
@@ -47,7 +63,7 @@ class JobStoreTest {
         assertEquals("QUEUED",act("submit-2","submit",hash).state());
         assertEquals("QUEUED",act("poll-1","result",hash).state());
         assertEquals(1,count("document_jobs"));assertEquals(3,count("document_job_receipts"));
-        new JobStore(prefix+database,user,password,"tenant-a").validate();
+        new JobStore(prefix+database,user,runtimePassword,"tenant-a").validate();
     }
     @Test void source_version_change_missing_job_or_foreign_tenant_does_not_release_prior_result()throws Exception {
         assertThrows(SecurityException.class,()->act("poll-missing","result",hash));
@@ -57,7 +73,7 @@ class JobStoreTest {
             assertThrows(SecurityException.class,()->store.act(c,new JobStore.Request("tenant-b","ocr","sample"),"foreign","submit",hash));
         }
         assertEquals(1,count("document_jobs"));assertEquals(1,count("document_job_receipts"));
-        var foreign=new JobStore(prefix+database,user,password,"tenant-b");
+        var foreign=new JobStore(prefix+database,user,runtimePassword,"tenant-b");
         try(var c=foreign.connection();var q=c.createStatement();var rows=q.executeQuery("SELECT count(*) FROM document_jobs")){rows.next();assertEquals(0,rows.getInt(1));}
     }
     @Test void concurrent_submissions_create_one_computation_and_two_confirmed_accesses()throws Exception {

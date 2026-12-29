@@ -197,7 +197,7 @@ def stamp_versions(root, info):
     lock = root/'package-lock.json'
     document = json.loads(lock.read_text())
     document['version'] = info['version']
-    for name in ('', 'apps/admin-ui', 'packages/contracts/typescript'):
+    for name in ('', 'apps/admin-ui', 'packages/contracts/typescript', 'tool-sdk/typescript-sdk/sdk'):
         package = document['packages'][name]
         package['version'] = info['version']
         if name == 'apps/admin-ui':
@@ -282,6 +282,12 @@ def resolve(branch):
     return sha, info
 
 
+def verify_attempt(sha, info, run_id):
+    name = f"release-builds/{info['baseVersion']}/{info['build']}"
+    if info.get('prepareRun') != run_id or tag(name) != (sha, info):
+        raise ValueError('Build differs from its immutable attempt reservation')
+
+
 def claim(sha, info, reuse):
     name = 'release-runs/'+info['displayVersion']
     existing = tag(name)
@@ -324,7 +330,10 @@ def main():
             raise ValueError('Release workflow must run on the exact prepared release branch commit')
         if reuse and not re.fullmatch(r'[1-9][0-9]*', reuse):
             raise ValueError('Build run ID must be empty or a numeric Actions run ID')
-        build_run = claim(sha, info, reuse)
+        if identity.LINE.fullmatch(info['branch']) and not reuse:
+            build_run = os.environ['GITHUB_RUN_ID']
+        else:
+            build_run = claim(sha, info, reuse)
         write_json(ROOT/'build-release-selection.json', dict(commit=sha, buildRun=build_run, **info))
         emit(info, commit=sha, buildRun=build_run, reuse='true' if reuse else 'false')
 

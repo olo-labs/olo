@@ -59,6 +59,23 @@ class DbQueryTest {
     }
 
     @Test
+    void rowInputsCannotChangeSqlStructure() {
+        try (ToolHarness tools = harness("orders")) {
+            for (String name : List.of("orders\" WHERE 1=1 --", "orders; DROP TABLE orders", "orders.orders")) {
+                assertEquals("INVALID_ARGUMENT", tools.call("row", Map.of(
+                        "table", name, "column", "status", "value", "PENDING")).errorCode());
+                assertEquals("INVALID_ARGUMENT", tools.call("row", Map.of(
+                        "table", "orders", "column", name, "value", "PENDING")).errorCode());
+            }
+            JsonNode empty = tools.call("row", Map.of("table", "orders", "column", "status",
+                    "value", "PENDING' OR '1'='1")).output();
+            assertEquals(0, empty.path("rows").size(), empty.toString());
+            JsonNode rows = tools.call("row", Map.of("table", "orders", "column", "status", "value", "PENDING")).output();
+            assertEquals(2, rows.path("rows").size(), rows.toString());
+        }
+    }
+
+    @Test
     void runsAReadOnlyQueryWithParameters() {
         try (ToolHarness tools = harness("*")) {
             ToolResult result = tools.call("query", Map.of(

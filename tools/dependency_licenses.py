@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Audit resolved dependency license metadata across foundation ecosystems."""
 import importlib.metadata
+import hashlib
 import json
+import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -80,12 +83,51 @@ def python_license(distribution):
     raise ValueError(f'License metadata requires review: {distribution.metadata["Name"]}')
 
 
+def maven_pom(group, artifact, version):
+    """Reuse immutable release POMs; persist each valid download before continuing."""
+    for part in (group, artifact, version):
+        if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.+-]*', part) or '..' in part:
+            raise ValueError('Invalid Maven metadata coordinate')
+    filename = f'{artifact}-{version}.pom'
+    url = f'https://repo.maven.apache.org/maven2/{group.replace(".","/")}/{artifact}/{version}/{filename}'
+    directory = ROOT/'.dev/dependency-metadata/maven'
+    cached = directory/(hashlib.sha256(url.encode()).hexdigest()+'.pom')
+    # SNAPSHOT metadata is mutable and must not become permanent evidence.
+    if version.endswith('-SNAPSHOT'):
+        return ET.fromstring(metadata_bytes(url))
+    gradle = Path(os.environ.get('GRADLE_USER_HOME', Path.home()/'.gradle'))
+    candidates = [cached, *sorted((gradle/'caches/modules-2/files-2.1'/group/artifact/version).glob('*/'+filename))]
+    for path in candidates:
+        if path.is_file():
+            with path.open('rb') as stream:
+                value = stream.read(2*1024*1024+1)
+            if len(value)>2*1024*1024:
+                raise ValueError('Dependency metadata exceeds its size limit')
+            return ET.fromstring(value)
+    value = metadata_bytes(url)
+    pom = ET.fromstring(value)  # Never cache an HTTP error body or malformed XML.
+    directory.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='.pom-', suffix='.tmp', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(value)
+        temporary.replace(cached)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return pom
+
+
 def maven_license(group, artifact, version, cache):
     coordinate = f'{group}:{artifact}:{version}'
     if coordinate in cache: return cache[coordinate]
-    url = f'https://repo.maven.apache.org/maven2/{group.replace(".","/")}/{artifact}/{version}/{artifact}-{version}.pom'
-    pom = ET.fromstring(metadata_bytes(url))
-    ns = {'m':'http://maven.apache.org/POM/4.0.0' if pom.tag.startswith('{') else ''}
+    pom = maven_pom(group, artifact, version)
+    namespace = pom.tag[1:].split('}', 1)[0] if pom.tag.startswith('{') else ''
+    root_name = f'{{{namespace}}}project' if namespace else 'project'
+    if namespace not in ('', 'http://maven.apache.org/POM/4.0.0', 'https://maven.apache.org/POM/4.0.0') or pom.tag != root_name:
+        raise ValueError('Unsupported Maven POM root or namespace: '+coordinate)
+    ns = {'m':namespace}
     names = [node.text or '' for node in pom.findall('m:licenses/m:license/m:name', ns)]
     result = []
     for name in names:

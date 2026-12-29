@@ -1,0 +1,1 @@
+Definitions: bundle = portable bot archive; revision = immutable version of bot configuration.

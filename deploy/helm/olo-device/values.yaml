@@ -1,0 +1,45 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+enabled: true
+replicaCount: 2
+image:
+  repository: olo-toolgate-device
+  tag: ''
+  digest: ''
+  pullPolicy: IfNotPresent
+gatewayUrls:
+- https://control.example.invalid
+caSecret: olo-device-ca
+executionSecret: olo-device-execution
+storage:
+  size: 20Gi
+  storageClassName: ''
+engine:
+  image: docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: '2'
+      memory: 2Gi
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: '1'
+    memory: 512Mi
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations: []
+affinity: {}
+global:
+  imageRegistry: ghcr.io/olo-labs
+  imagePullSecrets: []
+networkPolicy:
+  enabled: true
+  controlTo: []
+  gatewayTo: []
+  registryTo: []
+  artifactTo: []
+  dnsTo: []

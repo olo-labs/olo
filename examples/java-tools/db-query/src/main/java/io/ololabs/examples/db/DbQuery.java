@@ -233,6 +233,8 @@ public class DbQuery {
             negatives = {
                 "Why would a table need two indexes?"
             })
+    // Only catalog-resolved identifiers are interpolated and are quoted; the value is bound below.
+    @SuppressWarnings("java:S2077")
     public Rows row(
             @Param(description = "Table name, as db.tables lists it", maxLength = 128) String table,
             @Param(description = "Column to match", maxLength = 128) String column,
@@ -249,7 +251,7 @@ public class DbQuery {
         try (Connection c = connect(context)) {
             // Identifiers cannot be bound as parameters, so take their exact spelling from the catalog instead.
             String[] names = catalogNames(c, table, column);
-            String sql = "SELECT * FROM \"" + names[0] + "\" WHERE \"" + names[1] + "\" = ?";
+            String sql = "SELECT * FROM " + quoteIdentifier(names[0]) + " WHERE " + quoteIdentifier(names[1]) + " = ?";
             try (PreparedStatement s = c.prepareStatement(sql)) {
                 s.setString(1, value);
                 return read(s, Math.min(limit, context.global().getIntValue("MaxRows")), context);
@@ -392,6 +394,10 @@ public class DbQuery {
             }
             return new Rows(columns, rows, truncated);
         }
+    }
+
+    static String quoteIdentifier(String identifier) {
+        return "\"" + identifier.replace("\"", "\"\"") + "\"";
     }
 
     static String[] catalogNames(Connection c, String table, String column) throws SQLException {

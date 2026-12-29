@@ -17,6 +17,11 @@ gateway:
     pullPolicy: IfNotPresent
   credentialsSecret: ''
   credentialsKey: credentials.json
+  # Installation allowlist/trust only. Model IDs, priority and vault references live in Admin.
+  models:
+    allowedOrigins: []
+    caSecret: '' # Optional PEM bundle key ca.pem; include every required provider CA.
+    ports: [443]
   config:
     listen: 0.0.0.0:8081
     managementListen: 0.0.0.0:9091
@@ -54,7 +59,7 @@ gateway:
       drop:
       - ALL
   terminationGracePeriodSeconds: 45
-  nodeSelector: {}
+  nodeSelector: {kubernetes.io/os: linux}
   tolerations: []
   affinity: {}
   topologySpreadConstraints: []
@@ -71,8 +76,10 @@ gateway:
     runtimeFrom: []
     managementFrom: []
     controlTo: []
+    modelTo: []
     dnsTo: []
   ingress:
+    exposeReadiness: false
     enabled: false
     className: ''
     annotations: {}
@@ -135,6 +142,11 @@ control:
     enabled: false
     # Retain and back up this claim with Control's database. Multiple replicas require shared read/write storage.
     existingClaim: ''
+  # Private mTLS graph compiler; distinct from the prohibited embedded SDK builder.
+  runtimeBuilder:
+    enabled: false
+    origin: ''
+    credentialsSecret: ''
   approval:
     enabled: false
     pendingTtlMs: 300000
@@ -175,7 +187,7 @@ control:
       drop:
       - ALL
   terminationGracePeriodSeconds: 30
-  nodeSelector: {}
+  nodeSelector: {kubernetes.io/os: linux}
   tolerations: []
   affinity: {}
   topologySpreadConstraints: []
@@ -214,7 +226,7 @@ control:
   developmentMode: false
   clientDownloads:
     enabled: false
-  # Env-owned client check-in (platform-requirements.md §17.2), shown read-only in the console. The check-in is
+  # Env-owned client check-in (platform-requirements.md Ã‚Â§17.2), shown read-only in the console. The check-in is
   # the job pickup latency for an idle device. offlineAfterMs 0 means max(120000, 6 x checkInMs).
   clientCheckIn:
     checkInMs: 2000
@@ -255,7 +267,7 @@ control:
     httpConcurrency: 64
     databaseConcurrency: 8
     maxConfigBytes: 1048576
-  # OLO Orgs Marketplace (marketplace docs/api.md §4). Environment-owned: a configuration import can't change these.
+  # OLO Orgs Marketplace (marketplace docs/api.md Ã‚Â§4). Environment-owned: a configuration import can't change these.
   # keys lists keyId:base64RawEd25519PublicKey pairs; Control logs and shows their fingerprints. caSecret optionally
   # names a Secret whose ca.pem Control trusts for the Marketplace origin instead of the default trust store.
   marketplace:

@@ -1,14 +1,17 @@
 # Contributing to OLO ToolGate
 
-Start with the [development guide](docs/development/README.md), the
-[component map](docs/architecture/component-map.md), and your component's README.
-You do not need to understand the entire platform to fix one issue.
+New here? Start with [one small contribution](docs/contributors/good-first-contributions.md).
+Choose documentation, a Python tool, a Java tool or a text-only bot and follow
+the fork-to-PR walkthrough. You do not need to understand the entire platform
+to fix one issue. For component work, continue with the
+[development guide](docs/development/README.md),
+[component map](docs/architecture/component-map.md), and component README.
 
 ## Set up and choose work
 
 ```sh
-git clone https://github.com/olo-labs/olo-toolgate.git
-cd olo-toolgate
+git clone https://github.com/olo-labs/olo.git
+cd olo
 ```
 
 Choose the [dev container or native setup](docs/development/README.md) and follow

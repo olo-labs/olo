@@ -4,7 +4,7 @@
 java = "21"
 jackson = "2.21.7"
 junit = "5.14.2"
-quarkus = "3.40.1"
+quarkus = "4.0.1"
 json-schema = "1.5.9"
 cel = "0.13.1"
 bouncycastle = "1.86"

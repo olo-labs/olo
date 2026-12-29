@@ -1,0 +1,21 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+schemaVersion: 1
+contributor:
+  name: dayday-1
+  github: dayday-1
+  roles: [documentation]
+changes:
+  - type: docs
+    component: Architecture overview
+    summary: Update the deployment overview to describe qualified Tool Host isolation and recorded result evidence, with a link to the rootless Tool Host guide for runtime-specific limits.
+    impact: Readers can find the documented deployment boundaries and distinguish native execution limits from qualified isolation.
+    audience: [operators, developers]
+    pullRequests:
+      - number: 513
+        title: 'docs: fix obsolete deployment limits in architecture overview'
+        url: https://github.com/olo-labs/olo/pull/513
+    tickets:
+      - system: github
+        id: '#457'
+        url: https://github.com/olo-labs/olo/issues/457

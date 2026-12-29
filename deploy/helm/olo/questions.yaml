@@ -1,0 +1,204 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+questions:
+- variable: runtime.tenantId
+  label: Tenant id
+  type: string
+  group: runtime
+  description: Actual configured tenant UUID; it must match the installation and current
+    service credentials.
+  valid_chars: ^(?:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$
+  default: ''
+- variable: runtime.controlOrigin
+  label: Control origin
+  type: string
+  group: runtime
+  description: Set runtime.controlOrigin; see the complete values schema and README.md.
+  valid_chars: ^https://[^/@?# ]+(?::[0-9]+)?$
+  default: https://control.example.invalid
+- variable: runtime.gatewayOrigin
+  label: Gateway origin
+  type: string
+  group: runtime
+  description: Set runtime.gatewayOrigin; see the complete values schema and README.md.
+  valid_chars: ^https://[^/@?# ]+(?::[0-9]+)?$
+  default: https://gateway.example.invalid
+- variable: runtime.replicaCount
+  label: Replica count
+  type: int
+  group: runtime
+  description: Desired replicas. Every device ordinal retains its own volume, key
+    and enrollment; scaling never clones a registered device identity.
+  min: 1
+  max: 128
+  default: '2'
+- variable: runtime.credentialsSecret
+  label: Credentials secret
+  type: string
+  group: runtime
+  description: Existing Kubernetes Secret name in this release namespace. Enter a
+    reference, never credential bytes; required keys are documented in README.md.
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-runtime
+- variable: runtime.tlsSecret
+  label: Tls secret
+  type: string
+  group: runtime
+  description: Existing TLS identity Secret in this namespace. Its certificate must
+    cover the configured HTTPS service origin.
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-runtime-tls
+- variable: core.gateway.publicOrigin
+  label: Public origin
+  type: string
+  group: core / gateway
+  description: Set core.gateway.publicOrigin; see the complete values schema and README.md.
+  max_length: 2048
+  valid_chars: ^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$
+  default: https://gateway.example.invalid
+- variable: core.gateway.ingress.className
+  label: Class name
+  type: string
+  group: core / gateway / ingress
+  description: Existing ingress class provided by your cluster. The chart does not
+    install an ingress controller.
+  max_length: 2048
+  default: ''
+- variable: core.gateway.ingress.host
+  label: Host
+  type: string
+  group: core / gateway / ingress
+  description: Set core.gateway.ingress.host; see the complete values schema and README.md.
+  max_length: 2048
+  default: gateway.example.invalid
+- variable: core.gateway.ingress.tlsSecret
+  label: Tls secret
+  type: string
+  group: core / gateway / ingress
+  description: Existing TLS identity Secret in this namespace. Its certificate must
+    cover the configured HTTPS service origin.
+  max_length: 2048
+  default: olo-gateway-tls
+- variable: core.gateway.control.tenantId
+  label: Tenant id
+  type: string
+  group: core / gateway / control
+  description: Actual configured tenant UUID; it must match the installation and current
+    service credentials.
+  valid_chars: ^$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$
+  default: ''
+- variable: core.gateway.control.url
+  label: Url
+  type: string
+  group: core / gateway / control
+  description: Set core.gateway.control.url; see the complete values schema and README.md.
+  valid_chars: ^$|^https://[A-Za-z0-9.-]+(?::[0-9]+)?$
+  default: https://control.example.invalid
+- variable: core.gateway.control.tokenSecret
+  label: Token secret
+  type: string
+  group: core / gateway / control
+  description: Set core.gateway.control.tokenSecret; see the complete values schema
+    and README.md.
+  max_length: 253
+  valid_chars: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-gateway-service
+- variable: core.control.database.host
+  label: Host
+  type: string
+  group: core / control / database
+  description: Set core.control.database.host; see the complete values schema and
+    README.md.
+  max_length: 253
+  valid_chars: ^[a-zA-Z0-9.-]+$
+  default: postgres.example.invalid
+- variable: core.control.database.name
+  label: Name
+  type: string
+  group: core / control / database
+  description: Set core.control.database.name; see the complete values schema and
+    README.md.
+  max_length: 63
+  valid_chars: ^[a-zA-Z0-9_-]+$
+  default: toolgate
+- variable: core.control.database.credentialsSecret
+  label: Credentials secret
+  type: string
+  group: core / control / database
+  description: Existing Kubernetes Secret name in this release namespace. Enter a
+    reference, never credential bytes; required keys are documented in README.md.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: olo-database
+- variable: core.control.database.caSecret
+  label: Ca secret
+  type: string
+  group: core / control / database
+  description: Existing CA certificate Secret reference. Use the documented key names
+    and verified trust; never disable TLS to bypass a missing CA.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: olo-database-ca
+- variable: core.control.publicKeySecret
+  label: Public key secret
+  type: string
+  group: core / control
+  description: Set core.control.publicKeySecret; see the complete values schema and
+    README.md.
+  max_length: 253
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$|^$
+  default: olo-idp
+- variable: core.control.vaultKeyRingSecret
+  label: Vault key ring secret
+  type: string
+  group: core / control
+  description: Set core.control.vaultKeyRingSecret; see the complete values schema
+    and README.md.
+  max_length: 253
+  default: olo-vault
+- variable: core.control.endpoint.serverId
+  label: Server id
+  type: string
+  group: core / control / endpoint
+  description: Set core.control.endpoint.serverId; see the complete values schema
+    and README.md.
+  max_length: 128
+  default: ''
+- variable: core.control.endpoint.organization
+  label: Organization
+  type: string
+  group: core / control / endpoint
+  description: Set core.control.endpoint.organization; see the complete values schema
+    and README.md.
+  max_length: 128
+  default: ''
+- variable: core.control.endpoint.controlUrl
+  label: Control url
+  type: string
+  group: core / control / endpoint
+  description: Set core.control.endpoint.controlUrl; see the complete values schema
+    and README.md.
+  max_length: 2048
+  default: https://control.example.invalid
+- variable: core.control.endpoint.gatewayUrl
+  label: Gateway url
+  type: string
+  group: core / control / endpoint
+  description: Set core.control.endpoint.gatewayUrl; see the complete values schema
+    and README.md.
+  max_length: 2048
+  default: https://gateway.example.invalid
+- variable: listener.credentialsSecret
+  label: Credentials secret
+  type: string
+  group: listener
+  description: Existing Kubernetes Secret name in this release namespace. Enter a
+    reference, never credential bytes; required keys are documented in README.md.
+  valid_chars: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  default: olo-trigger-listener
+- variable: devices.enabled
+  label: Enabled
+  type: boolean
+  group: devices
+  description: Enable this component or feature. Installation and readiness do not
+    grant runtime or effect authority.
+  default: 'false'

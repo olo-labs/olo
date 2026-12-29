@@ -6,7 +6,7 @@ ARG VERSION
 ARG REVISION
 LABEL org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.source="https://github.com/olo-labs/olo-toolgate"
+      org.opencontainers.image.source="https://github.com/olo-labs/olo"
 ENV container=docker DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
