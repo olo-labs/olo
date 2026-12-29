@@ -1,5 +1,26 @@
 # Install and Enrollment
 
+## Enrollment checklist
+
+1. **Download and install.** Choose the installer for the device's OS and CPU
+   architecture. Check its SHA-256 and follow the [installer guide](installers.md).
+2. **Review the request.** In **Devices → Enroll device**, use **Review** under
+   **Devices waiting for approval** if the request is visible. If your account can
+   review by code, enter the current **Enrollment code** and select **Review device**.
+   Compare the code and key fingerprint with the client before confirming.
+3. **Approve the connection.** If the console directs you to **Clients**, open
+   **Approve** for the device. In either form, choose **Until a date and time**
+   (in your local time) or **Unlimited time**. Select **Device groups** only if
+   the **Clients** dialog offers it. Membership changes require separate
+   approval. For own-device approval, ToolGate assigns the group automatically.
+   Confirm the review, then select **Enroll device** in the enrollment form or
+   **Approve device** in **Clients**.
+4. **Check the enrolled device.** In **Devices → Clients**, check **Connected**,
+   **Enabled**, and **Approved** separately. Check **Allowed until** for the
+   approval deadline or **Unlimited**. Device approval and a green
+   connection status do not grant tool access. Every tool call needs a current
+   runtime grant. See [Device registry and tool-call controls](../control-plane/device-registry.md).
+
 For the complete current registry, execution filters, server-device identities and administrative API, use the linked reference below.
 
 See [Device registry and tool-call controls](../control-plane/device-registry.md).
