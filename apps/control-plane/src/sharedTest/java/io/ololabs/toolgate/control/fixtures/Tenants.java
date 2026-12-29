@@ -20,11 +20,14 @@ public final class Tenants {
         catch (SQLException failure) { throw new IllegalStateException("Explicit tenant fixture provisioning failed", failure); }
     }
     public static void provision(Connection probe) throws SQLException {
+        provision(probe, new String[]{"tenant","enterprise","endpoint","quickstart","upgrade","fresh","initial","rollback","sdk-builder","tenant-a","tenant-b","a","b","rls-a","rls-b","other","benchmark","bundle-tenant","fleet","invariant","permissions"});
+    }
+    public static void provision(Connection probe, String... labels) throws SQLException {
         boolean local = probe.getMetaData().getDatabaseProductName().equals("SQLite");
         try (var c = local ? DriverManager.getConnection(probe.getMetaData().getURL()) : DriverManager.getConnection(
                 probe.getMetaData().getURL(), "control_provisioner", System.getenv("CONTROL_TEST_PASSWORD"))) {
             c.setAutoCommit(false);
-            for (String label : new String[]{"tenant","enterprise","endpoint","quickstart","upgrade","fresh","initial","rollback","sdk-builder","tenant-a","tenant-b","a","b","rls-a","rls-b","other","benchmark","bundle-tenant","fleet","invariant","permissions"}) {
+            for (String label : labels) {
                 var tenant = id(label);
                 if (!local) try (var s = c.prepareStatement("SELECT set_config('app.tenant_id',?,true)")) { s.setString(1,tenant.value()); s.execute(); }
                 try (var s = c.prepareStatement("INSERT INTO control_tenants(tenant_id,alias,display_name,status,created_at,updated_at) VALUES(?,?,?,'PROVISIONING',1,1) ON CONFLICT DO NOTHING")) {

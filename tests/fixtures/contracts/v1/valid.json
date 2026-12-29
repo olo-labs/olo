@@ -1178,12 +1178,20 @@
     "requestDigest": "0000000000000000000000000000000000000000000000000000000000000000",
     "authorizationEpoch": 0,
     "directoryRevision": 0,
-    "obligationIds": [],
+    "obligationIds": [
+      "policy-example"
+    ],
     "reviews": [],
     "state": "PENDING",
     "revision": 1,
     "expiresAtUnixMs": 0,
-    "requirements": []
+    "requirements": [
+      {
+        "obligationId": "policy-example",
+        "source": "POLICY",
+        "quorum": 1
+      }
+    ]
   },
   "EnterpriseApprovalChallenge": {
     "id": "challenge-example",

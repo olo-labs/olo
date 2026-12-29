@@ -25,7 +25,10 @@ final class ReviewAuthenticationTest {
         var generator=KeyPairGenerator.getInstance("RSA");generator.initialize(2048);keys=generator.generateKeyPair();
         var context=new JWTAuthContextInfo(keys.getPublic(),ISSUER);context.setExpectedAudience(Set.of("toolgate-control"));context.setClockSkew(0);
         parser=new DefaultJWTParser(context);now=System.currentTimeMillis()/1000;tenant=io.ololabs.toolgate.control.fixtures.Tenants.id("review-auth");
-        codec=new ContractCodec();store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(SqliteState.open(temp.resolve("reviews.sqlite"))),codec);
+        codec=new ContractCodec();
+        var source=SqliteState.open(temp.resolve("reviews.sqlite"));
+        try(var probe=source.getConnection()){io.ololabs.toolgate.control.fixtures.Tenants.provision(probe,"review-auth");}
+        store=new PostgresStore(source,codec);
         var entries=new HashMap<Ids.RecordId,Directory.Entry>();GroupGraph.defaults(entries,codec);
         entries.put(Kind.USER.id("reviewer"),codec.entry(Kind.USER,codec.json(new ControlUser("reviewer","Reviewer",true,1L,null,null,null))));
         var identity=new ControlIdentityBinding("reviewer-identity","Reviewer identity",true,1L,"reviewer",ISSUER,"reviewer-subject",1L,0L,now*1000,1L,"REVIEWED",0L);

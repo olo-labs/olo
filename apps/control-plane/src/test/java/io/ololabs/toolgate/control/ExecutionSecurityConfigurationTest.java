@@ -81,4 +81,32 @@ final class ExecutionSecurityConfigurationTest {
         profile.put("targetOrigin","https://billing.example.invalid").put("method","CUSTOM");
         assertThrows(Failure.class,()->CODEC.entry(Kind.BINDING,binding.toString()));
     }
+
+    @Test void advancedReviewsRequireAskAndBoundedDistinctAuthenticationRequirements() throws Exception {
+        var policy=fixture("ControlPolicy").put("decision","ASK");
+        var requirements=policy.putObject("approvalRequirements").put("quorum",2);
+        var profile=requirements.putObject("stepUp").put("id","payment-mfa").put("issuer","https://identity.example.test")
+            .put("audience","toolgate-control").put("maxAgeSeconds",300).put("challengeTtlSeconds",120);
+        profile.putArray("acrValues").add("urn:example:mfa");
+        profile.putArray("amrValues").add("mfa");
+        CODEC.entry(Kind.POLICY,policy.toString());
+        for(var value:List.of(0,9)){
+            requirements.put("quorum",value);
+            assertThrows(Failure.class,()->CODEC.entry(Kind.POLICY,policy.toString()));
+        }
+        requirements.put("quorum",2);
+        for(var field:List.of("maxAgeSeconds","challengeTtlSeconds")){
+            int original=profile.path(field).asInt();
+            for(var value:List.of(0,field.equals("maxAgeSeconds")?901:301)){
+                profile.put(field,value);
+                assertThrows(Failure.class,()->CODEC.entry(Kind.POLICY,policy.toString()));
+            }
+            profile.put(field,original);
+        }
+        profile.withArray("amrValues").add("mfa");
+        assertThrows(Failure.class,()->CODEC.entry(Kind.POLICY,policy.toString()));
+        profile.putArray("amrValues").add("mfa");
+        policy.put("decision","ALLOW");
+        assertThrows(Failure.class,()->CODEC.entry(Kind.POLICY,policy.toString()));
+    }
 }

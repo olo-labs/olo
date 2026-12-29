@@ -18,11 +18,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Control API/SQL and signed send-gate fixture with an observed local effect; no broker/native-containment qualification. */
 final class ApprovalQuorumIntegrationTest {
-    private static final String ISSUER="https://review-identity.example.test";
+    static final String ISSUER="https://review-identity.example.test";
     @TempDir Path temp;
-    private EffectConsentLifecycleTest f;private EnterpriseOperationTest rig;private boolean stepUp;
+    EffectConsentLifecycleTest f;EnterpriseOperationTest rig;private boolean stepUp;
     @BeforeAll static void keys() throws Exception {EnterpriseOperationTest.signingKey();}
     private void setup(boolean postgres,boolean protectedReview) throws Exception {
+        setup(postgres,protectedReview,false);
+    }
+    void setup(boolean postgres,boolean protectedReview,boolean singleTenant) throws Exception {
         f=new EffectConsentLifecycleTest();f.temp=temp;stepUp=protectedReview;
         if(postgres){
             String base=System.getenv("CONTROL_TEST_URL"),password=System.getenv("CONTROL_TEST_PASSWORD");assertNotNull(base,"PostgreSQL qualification requires CONTROL_TEST_URL");
@@ -30,7 +33,12 @@ final class ApprovalQuorumIntegrationTest {
             try(var c=java.sql.DriverManager.getConnection(base,"control_migrator",password);var s=c.createStatement()){s.execute("CREATE DATABASE "+name);}
             String url=base.replace("/control?","/"+name+"?");
             org.flywaydb.core.Flyway.configure().dataSource(url,"control_migrator",password).load().migrate();
-            var source=new org.postgresql.ds.PGSimpleDataSource();source.setURL(url);source.setUser("control_app");source.setPassword(password);f.fixtureDatabase=source;
+            var source=new org.postgresql.ds.PGSimpleDataSource();source.setURL(url);source.setUser("control_app");source.setPassword(password);
+            try(var probe=source.getConnection()){
+                if(singleTenant)io.ololabs.toolgate.control.fixtures.Tenants.provision(probe,"enterprise");
+                else io.ololabs.toolgate.control.fixtures.Tenants.provision(probe);
+            }
+            f.fixtureDatabase=source;
         }
         f.setup();rig=f.rig;f.ask();
         rig.graph.add(Kind.USER,new ControlUser("charlie","Charlie",true,1L,null,null,null));
@@ -56,26 +64,35 @@ final class ApprovalQuorumIntegrationTest {
             1L,rig.clock.millis()+300000,challenge==null?null:rig.clock.millis()/1000*1000,
             challenge==null?null:"urn:example:mfa",challenge==null?List.of():List.of("pwd","mfa"),challenge==null?null:challenge.nonce());
     }
-    private EnterpriseApproval approval(String id){return rig.approval(f.invocation(id));}
+    EnterpriseApproval approval(String id){return rig.approval(f.invocation(id));}
     private EnterpriseApprovalChallenge challenge(String id,String user,boolean exact){
+        return challenge(id,user,exact,"ask");
+    }
+    private EnterpriseApprovalChallenge challenge(String id,String user,boolean exact,String obligation){
         String target;long revision;
         if(exact){target=id;revision=f.view(id).revision();}else{var a=approval(id);target=a.id();revision=a.revision();}
         return rig.graph.codec.model(rig.operations.reviewChallenge(actor(user),evidence(user,null),target,
-            rig.graph.codec.json(new EnterpriseApprovalChallengeRequest(revision,"ask")),exact).body(),EnterpriseApprovalChallenge.class);
+            rig.graph.codec.json(new EnterpriseApprovalChallengeRequest(revision,obligation)),exact).body(),EnterpriseApprovalChallenge.class);
     }
     private EnterpriseApproval operationVote(String id,String user){
-        var a=approval(id);var challenge=stepUp?challenge(id,user,false):null;
+        return operationVote(id,user,"ask");
+    }
+    private EnterpriseApproval operationVote(String id,String user,String obligation){
+        var a=approval(id);var challenge=stepUp?challenge(id,user,false,obligation):null;
         return rig.graph.codec.model(rig.operations.decideAuthenticated(actor(user),challenge==null?null:evidence(user,challenge),a.id(),
-            rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,challenge==null?null:challenge.id())),
-            "op-"+id+"-"+user+"-"+a.revision()).body(),EnterpriseApproval.class);
+            rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),obligation,EnterpriseReviewDecision.APPROVE,challenge==null?null:challenge.id())),
+            "op-"+id+"-"+user+"-"+obligation+"-"+a.revision()).body(),EnterpriseApproval.class);
     }
     private EffectConsentView consentVote(String id,String user){
-        var view=f.view(id);var challenge=stepUp?challenge(id,user,true):null;
+        return consentVote(id,user,"ask");
+    }
+    private EffectConsentView consentVote(String id,String user,String obligation){
+        var view=f.view(id);var challenge=stepUp?challenge(id,user,true,obligation):null;
         return rig.graph.codec.model(rig.operations.decideEffectConsentAuthenticated(actor(user),challenge==null?null:evidence(user,challenge),id,
-            rig.graph.codec.json(new EffectConsentApprovalRequest(view.previewDigest(),view.revision(),"ask",challenge==null?null:challenge.id())),false).body(),EffectConsentView.class);
+            rig.graph.codec.json(new EffectConsentApprovalRequest(view.previewDigest(),view.revision(),obligation,challenge==null?null:challenge.id())),false).body(),EffectConsentView.class);
     }
     private void restart(){
-        rig.store=new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(rig.keyPolicySource),rig.graph.codec);
+        rig.store=new PostgresStore(rig.keyPolicySource,rig.graph.codec);
         rig.operations=new EnterpriseOperations(rig.store,rig.graph.codec,rig.signer,rig.clock,"control","toolgate-client",60000,100);
         f.fixture.grants=new EffectGrants(rig.store,rig.graph.codec,rig.operations);
     }
@@ -163,6 +180,7 @@ final class ApprovalQuorumIntegrationTest {
         assertEquals(1,winners.size());assertEquals(1,f.view(i.id()).reviews().size());
         String loser=users.stream().filter(user->!winners.contains(user)).findFirst().orElseThrow();consentVote(i.id(),loser);
         assertEquals(EffectConsentState.APPROVED,f.view(i.id()).state());
+        if(postgres) verifyTenantFences();
         var other=io.ololabs.toolgate.control.fixtures.Tenants.id("other");
         rig.store.transaction(other,false,tx->{assertNull(tx.enterprise().reviewChallenge(first.id()));assertNull(tx.enterprise().reviewProof("CONSENT",view.preview().consentId(),"ask","admin"));return null;});
         for(var sql:List.of("UPDATE control_review_proofs SET expires_at=expires_at+1 WHERE tenant_id=?",
@@ -177,5 +195,274 @@ final class ApprovalQuorumIntegrationTest {
         var user=(ObjectNode)rig.graph.codec.value(rig.graph.entries.get(Kind.USER.id("charlie")).document());user.put("enabled",false);
         rig.graph.add(Kind.USER,rig.graph.codec.model(user.toString(),ControlUser.class));rig.saveGraph();
         assertThrows(Failure.class,()->f.fixture.send(grant,"handler"));
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void protectedVotesCannotCrossObligationsEvenWithIdenticalProfiles(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var policy=(ObjectNode)rig.graph.codec.value(rig.graph.entries.get(Kind.POLICY.id("ask")).document());
+        policy.put("id","second").put("name","Second review");
+        rig.graph.add(Kind.POLICY,rig.graph.codec.model(policy.toString(),ControlPolicy.class));
+        rig.saveGraph();
+        var pending=f.submit("two-obligations");
+        var approval=approval(pending.id());
+        assertEquals(List.of("ask","second"),approval.obligationIds());
+        var first=challenge(pending.id(),"admin",false);
+        var cross=rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(approval.revision(),"second",
+            EnterpriseReviewDecision.APPROVE,first.id()));
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),
+            evidence("admin",first),approval.id(),cross,"wrong-obligation")).status());
+        operationVote(pending.id(),"admin");
+        assertEquals(EnterpriseApprovalState.PENDING,operationVote(pending.id(),"charlie").state());
+        consentVote(pending.id(),"admin");
+        assertEquals(EffectConsentState.PENDING,consentVote(pending.id(),"charlie").state());
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(pending.id())));
+        assertEquals(EnterpriseApprovalState.PENDING,operationVote(pending.id(),"admin","second").state());
+        assertEquals(EnterpriseApprovalState.APPROVED,operationVote(pending.id(),"charlie","second").state());
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(pending.id())));
+        assertEquals(EffectConsentState.PENDING,consentVote(pending.id(),"admin","second").state());
+        assertEquals(EffectConsentState.APPROVED,consentVote(pending.id(),"charlie","second").state());
+        restart();
+        assertEquals(4,f.view(pending.id()).reviews().size());
+        assertEquals(EnterpriseInvocationState.QUEUED,f.invocation(pending.id()).state());
+    }
+
+    private void verifyTenantFences() throws Exception {
+        var other=io.ololabs.toolgate.control.fixtures.Tenants.id("other");
+        for(var tenant:List.of(other.value(),rig.gateway.tenant().value())){
+            try(var connection=rig.keyPolicySource.getConnection()){
+                connection.setAutoCommit(false);
+                try(var context=connection.prepareStatement("SELECT set_config('app.tenant_id',?,true)")){
+                    context.setString(1,tenant);
+                    context.execute();
+                }
+                for(var table:List.of("control_review_challenges","control_review_proofs")){
+                    try(var sql=connection.createStatement();var rows=sql.executeQuery("SELECT count(*) FROM "+table)){
+                        assertTrue(rows.next());
+                        assertEquals(tenant.equals(other.value())?0:table.endsWith("proofs")?4:5,rows.getInt(1));
+                    }
+                }
+                connection.rollback();
+            }
+        }
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void staleAndForgedChallengesCannotLeavePartialProofs(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var i=f.submit("stale");
+        var a=approval(i.id());
+        var stale=challenge(i.id(),"charlie",false);
+        var decision=rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,stale.id()));
+        var other=f.submit("other-target");
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("charlie"),evidence("charlie",stale),
+            approval(other.id()).id(),decision,"cross-target")).status());
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),evidence("admin",stale),
+            a.id(),decision,"cross-reviewer")).status());
+        operationVote(i.id(),"admin");
+        assertEquals(409,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("charlie"),evidence("charlie",stale),
+            a.id(),decision,"stale-revision")).status());
+        var current=challenge(i.id(),"charlie",false);
+        var tenant=rig.gateway.tenant();
+        assertThrows(Failure.class,()->rig.store.transaction(tenant,true,tx->{
+            var store=tx.enterprise();
+            var row=store.reviewChallenge(current.id());
+            store.consumeReviewChallenge(current.id(),rig.clock.millis());
+            store.saveReviewProof(new EnterpriseStore.ReviewProof(row.kind(),row.targetId(),row.operationId(),row.targetDigest(),
+                row.obligationId(),row.reviewer(),row.profileDigest(),row.id(),rig.clock.millis(),row.expiresAt()));
+            throw Failure.conflict();
+        }));
+        restart();
+        rig.store.transaction(tenant,false,tx->{
+            assertNull(tx.enterprise().reviewChallenge(stale.id()).consumedAt());
+            assertNull(tx.enterprise().reviewChallenge(current.id()).consumedAt());
+            assertNull(tx.enterprise().reviewProof("OPERATION",a.id(),"ask","charlie"));
+            return null;
+        });
+        for(var sql:List.of(
+            "INSERT INTO control_review_proofs SELECT tenant_id,target_kind,target_id,operation_id,target_digest,obligation_id,reviewer,profile_digest,challenge_id,issued_at,expires_at FROM control_review_challenges WHERE challenge_id=?",
+            "INSERT INTO control_review_challenges SELECT tenant_id,'forged',operation_id,target_kind,target_id,target_digest,target_revision,'other-obligation',profile_digest,reviewer,principal_digest,issuer,audience,session_digest,session_epoch,authorization_epoch,issued_at,expires_at,nonce_digest,NULL FROM control_review_challenges WHERE challenge_id=?",
+            "UPDATE control_review_challenges SET consumed_at=issued_at WHERE challenge_id=?")){
+            try(var connection=rig.keyPolicySource.getConnection()){
+                connection.setAutoCommit(false);
+                if(postgres)try(var context=connection.prepareStatement("SELECT set_config('app.tenant_id',?,true)")){
+                    context.setString(1,tenant.value());context.execute();
+                }
+                try(var statement=connection.prepareStatement(sql)){
+                    statement.setString(1,sql.startsWith("UPDATE")?rig.store.transaction(tenant,false,tx->
+                        tx.enterprise().reviewProof("OPERATION",a.id(),"ask","admin").challengeId()):current.id());
+                    assertThrows(java.sql.SQLException.class,statement::executeUpdate);
+                }
+                connection.rollback();
+            }
+        }
+        assertEquals(1,approval(i.id()).reviews().size());
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(i.id())));
+        assertEquals(EnterpriseApprovalState.APPROVED,operationVote(i.id(),"charlie").state());
+        assertEquals(EffectConsentState.PENDING,f.view(i.id()).state());
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void separateReplicasAndRestartCannotSpendOneSlotTwice(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var i=f.submit("one-slot");
+        complete(i.id());
+        var queued=f.invocation(i.id());
+        var replica=new PostgresStore(rig.keyPolicySource,rig.graph.codec);
+        var operations=new EnterpriseOperations(replica,rig.graph.codec,rig.signer,rig.clock,"control","toolgate-client",60000,100);
+        var contenders=List.of(rig.operations,operations);
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var reservations=new ArrayList<Callable<EnterpriseReservation>>();
+            for(var service:contenders)reservations.add(()->{
+                try{
+                    var request=rig.graph.codec.json(new EnterpriseReservationRequest(i.id(),queued.revision()));
+                    return rig.graph.codec.model(service.reserve(rig.gateway,request).body(),EnterpriseReservation.class);
+                }catch(Failure rejected){assertEquals(409,rejected.status());return null;}
+            });
+            var winners=new ArrayList<EnterpriseReservation>();
+            for(var result:pool.invokeAll(reservations))if(result.get()!=null)winners.add(result.get());
+            assertEquals(1,winners.size());
+            restart();
+            var running=rig.consume(winners.getFirst());
+            assertThrows(Failure.class,()->operations.consume(rig.gateway.tenant(),"device",rig.consumption(winners.getFirst())));
+            var original=f.request(running);
+            var jobs=new ArrayList<Callable<EffectGrant>>();
+            for(var service:contenders){
+                var grants=new EffectGrants(service==operations?replica:rig.store,rig.graph.codec,service);
+                var body=(ObjectNode)rig.graph.codec.value(rig.graph.codec.json(original));
+                body.put("effectKey","charge-"+jobs.size());
+                jobs.add(()->{
+                    try{return rig.graph.codec.model(grants.issue(rig.gateway.tenant(),tx->"device","a".repeat(64),body.toString()).body(),EffectGrant.class);}
+                    catch(Failure denied){assertEquals(ControlErrorDetailCode.EFFECT_CONSENT_EXHAUSTED,denied.detail());return null;}
+                });
+            }
+            var issued=new ArrayList<EffectGrant>();
+            for(var result:pool.invokeAll(jobs))if(result.get()!=null)issued.add(result.get());
+            assertEquals(1,issued.size());
+            restart();
+            assertEquals(200,f.fixture.send(issued.getFirst(),"handler").status());
+            assertThrows(Failure.class,()->f.fixture.send(issued.getFirst(),"handler"));
+            assertThrows(Failure.class,()->f.grant(running));
+        }finally{pool.shutdownNow();}
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void superAdminCannotSkipStepUpQuorumConsentOrRequesterGrant(boolean postgres) throws Exception {
+        setup(postgres,true);
+        rig.graph.add(Kind.ROLE,new ControlRole("super-role","Super Admin",true,1L,UserRole.SUPER_ADMIN,EnterpriseRoleType.MANAGEMENT,List.of()));
+        rig.graph.add(Kind.TEAM,new ControlTeam("super-team","Owners",true,1L,List.of("admin"),List.of("super-role"),null));
+        rig.saveGraph();
+        var i=f.submit("super-review");
+        var a=approval(i.id());
+        var body=rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,null));
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decide(actor("admin"),a.id(),body,"super-no-proof")).status());
+        assertEquals(EnterpriseApprovalState.PENDING,operationVote(i.id(),"admin").state());
+        assertEquals(409,assertThrows(Failure.class,()->challenge(i.id(),"admin",false)).status());
+        operationVote(i.id(),"charlie");
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(i.id())));
+        consentVote(i.id(),"admin");
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(i.id())));
+        consentVote(i.id(),"charlie");
+        var queued=f.invocation(i.id());
+        rig.graph.remove(Kind.GRANT,"human");
+        rig.saveGraph();
+        assertThrows(Failure.class,()->rig.reserve(queued));
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void changesInvalidateApprovalAndConsentBeforeEffects(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var i=f.submit("changed-authority");
+        complete(i.id());
+        var queued=f.invocation(i.id());
+        var profile=f.fixture.profile.deepCopy();
+        ((ObjectNode)profile.at("/destinations/0")).put("host","changed.example.test");
+        var digest=Canonical.digest(profile);
+        rig.store.transaction(rig.gateway.tenant(),true,tx->{
+            tx.packages().saveDocument(digest,profile.toString());
+            tx.packages().saveDeployment("acme.test",EffectGrantTest.JSON.createObjectNode()
+                .put("packageDigest",f.fixture.packageDigest).put("serviceProfileDigest",digest).toString());
+            return null;
+        });
+        assertEquals(EffectConsentState.INVALIDATED,f.view(i.id()).state());
+        assertThrows(Failure.class,()->rig.reserve(queued));
+        rig.store.transaction(rig.gateway.tenant(),true,tx->{
+            tx.packages().saveDeployment("acme.test",EffectGrantTest.JSON.createObjectNode()
+                .put("packageDigest",f.fixture.packageDigest).put("serviceProfileDigest",Canonical.digest(f.fixture.profile)).toString());
+            return null;
+        });
+        var running=rig.consume(rig.reserve(queued));
+        var grant=f.grant(running);
+        assertTrue(new IdentityIntake(rig.store,rig.graph.codec).revokeSessions(rig.gateway.tenant(),ISSUER,"charlie-subject",
+            rig.clock.millis(),"test-admin"));
+        restart();
+        assertThrows(Failure.class,()->f.fixture.send(grant,"handler"));
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void revocationRacingConsumptionKeepsTheOriginalInvocation(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var i=f.submit("revoke-race");
+        complete(i.id());
+        var reserved=rig.reserve(f.invocation(i.id()));
+        var view=f.view(i.id());
+        var revoke=rig.graph.codec.json(new EffectConsentApprovalRequest(view.previewDigest(),view.revision(),"ask",null));
+        var replica=new EnterpriseOperations(new PostgresStore(rig.keyPolicySource,rig.graph.codec),rig.graph.codec,rig.signer,
+            rig.clock,"control","toolgate-client",60000,100);
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var consume=pool.submit(()->{
+                try{return rig.consume(reserved);}
+                catch(Failure denied){return null;}
+            });
+            var cancelled=pool.submit(()->replica.decideEffectConsent(actor("admin"),i.id(),revoke,true));
+            assertEquals(200,cancelled.get().status());
+            var running=consume.get();
+            restart();
+            var original=rig.store.transaction(rig.gateway.tenant(),false,tx->tx.enterprise().invocation(i.id()));
+            assertEquals(running==null?EnterpriseInvocationState.CANCELLED:EnterpriseInvocationState.OUTCOME_UNKNOWN,original.state());
+            assertEquals(i.id(),original.id());
+            assertEquals(original.state(),f.submit(i.id()).state());
+            assertThrows(Failure.class,()->rig.consume(reserved));
+            if(running!=null)assertThrows(Failure.class,()->f.grant(running));
+        }finally{pool.shutdownNow();}
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void expiredChallengesAndMissingProofsFailClosed(boolean postgres) throws Exception {
+        setup(postgres,true);
+        var i=f.submit("lost-proof");
+        var a=approval(i.id());
+        var issued=challenge(i.id(),"admin",false);
+        var body=rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,issued.id()));
+        var valid=evidence("admin",issued);
+        var expired=new ReviewAuthentication(valid.issuer(),valid.audiences(),valid.sessionDigest(),valid.sessionEpoch(),
+            rig.clock.millis(),valid.authenticatedAt(),valid.acr(),valid.amr(),valid.nonce());
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),expired,a.id(),body,"expired")).status());
+        var wrong=new ReviewAuthentication(valid.issuer(),valid.audiences(),valid.sessionDigest(),valid.sessionEpoch(),
+            valid.expiresAt(),valid.authenticatedAt()+1000,valid.acr(),valid.amr(),valid.nonce());
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),wrong,a.id(),body,"future")).status());
+        rig.store.transaction(rig.gateway.tenant(),true,tx->{
+            tx.enterprise().consumeReviewChallenge(issued.id(),rig.clock.millis());
+            return null;
+        });
+        restart();
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),valid,a.id(),body,"missing")).status());
+        assertTrue(approval(i.id()).reviews().isEmpty());
+        assertThrows(Failure.class,()->rig.reserve(f.invocation(i.id())));
+        var shortToken=new ReviewAuthentication(valid.issuer(),valid.audiences(),valid.sessionDigest(),1,
+            rig.clock.millis()+1000,null,null,List.of(),null);
+        var next=rig.graph.codec.model(rig.operations.reviewChallenge(actor("admin"),shortToken,a.id(),
+            rig.graph.codec.json(new EnterpriseApprovalChallengeRequest(a.revision(),"ask")),false).body(),EnterpriseApprovalChallenge.class);
+        assertEquals(shortToken.expiresAt(),next.expiresAtUnixMs());
+        rig.advanceKeyClock(1000);
+        var stale=rig.graph.codec.json(new EnterpriseApprovalDecisionRequest(a.revision(),"ask",EnterpriseReviewDecision.APPROVE,next.id()));
+        assertEquals(403,assertThrows(Failure.class,()->rig.operations.decideAuthenticated(actor("admin"),evidence("admin",next),a.id(),stale,"expired-challenge")).status());
+        rig.store.transaction(rig.gateway.tenant(),false,tx->{
+            assertNull(tx.enterprise().reviewChallenge(next.id()).consumedAt());
+            assertNull(tx.enterprise().reviewProof("OPERATION",a.id(),"ask","admin"));
+            return null;
+        });
     }
 }

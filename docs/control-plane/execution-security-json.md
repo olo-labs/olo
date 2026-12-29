@@ -53,6 +53,18 @@ context and an `Idempotency-Key`:
   "teams": {"ids": [], "all": true},
   "agentGroups": {"ids": [], "all": true},
   "approverTeams": {"ids": ["finance-reviewers"], "all": false},
+  "approvalRequirements": {
+    "quorum": 2,
+    "stepUp": {
+      "id": "payment-mfa",
+      "issuer": "https://identity.example.test",
+      "audience": "toolgate-control",
+      "acrValues": ["urn:example:mfa"],
+      "amrValues": ["pwd", "mfa"],
+      "maxAgeSeconds": 300,
+      "challengeTtlSeconds": 120
+    }
+  },
   "parameterRules": {
     "requirements": [
       {"pointer": "/currency", "type": "STRING", "allowedValues": ["INR"]},
@@ -66,8 +78,8 @@ context and an `Idempotency-Key`:
 }
 ```
 
-This stores a threshold in integer minor units; it does not grant permission,
-implement quorum/step-up or waive financial exact consent. Every tool within
+This stores a threshold in integer minor units. Grants, configured review
+requirements and mandatory financial exact consent still apply. Every tool within
 the selected group/action/resource scope must use the reviewed argument shape.
 Argument fields cannot replace authenticated tenant/actor facts.
 
@@ -106,6 +118,21 @@ JSON cannot supply these private facts, and simulation without original argument
 evidence remains conservative. Tool discovery can show a tool for which valid
 grants exist without evaluating unknown invocation arguments; listing it creates
 no execution permit. Actual invocation always enforces parameter rules.
+
+## ASK approval requirements
+
+The example policy requires two distinct reviewers and step-up on each vote.
+The quorum is 1–8 distinct users per obligation. Omit `stepUp` for quorum
+alone. An ASK policy without `approvalRequirements` requires one reviewer.
+Control rejects these settings on ALLOW and BLOCK. Use an HTTPS issuer and an
+audience accepted by the Control JWT verifier. List at least one accepted
+authentication context and every required method, without duplicates.
+Authentication age is 1–900 seconds and challenge lifetime is 1–300 seconds.
+These settings apply independently to each required approval vote.
+
+Check the frozen requirements and follow the [authenticated review workflow](approvals.md#authenticated-json-review).
+Advanced approvals use the JSON endpoints. Verify the deployed provider can
+return the signed claims for the same session before enabling step-up.
 
 ## Credential profiles
 

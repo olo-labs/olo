@@ -2,6 +2,11 @@
 
 ## 1.0.0-dev.1
 
+- Add distinct reviewer quorums and signed IdP step-up challenges to ASK
+  policies. Require separate exact-effect consent for protected mapped requests.
+  Recheck current authority and proof deadlines before execution and preserve
+  uncertain outcomes on revocation. Use the authenticated JSON review APIs.
+
 - Enforce typed JSON parameter policies against original invocation arguments,
   accumulating conditional ASK obligations and refusing malformed security fields.
   Bind private predicate results to exact arguments and rules across approval,

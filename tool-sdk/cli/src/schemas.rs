@@ -3,13 +3,19 @@
 //! Offline validation against the contract set v2 schemas embedded in the contracts crate.
 
 use crate::Error;
-use jsonschema::Validator;
+use jsonschema::{Registry, Validator};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 struct Schemas {
-    validators: BTreeMap<String, Validator>,
+    registry: Registry<'static>,
+    definitions: BTreeMap<String, Definition>,
+}
+
+struct Definition {
+    uri: &'static str,
+    validator: OnceLock<Result<Validator, String>>,
 }
 
 fn schemas() -> Result<&'static Schemas, Error> {
@@ -22,7 +28,7 @@ fn schemas() -> Result<&'static Schemas, Error> {
 
 fn build() -> Result<Schemas, String> {
     let mut registry = jsonschema::Registry::new();
-    let mut definitions = Vec::new();
+    let mut definitions = BTreeMap::new();
     // Register both bundled versions so v2 can reuse closed endpoint health records.
     // Only v2 names are exposed by this validator; no network resolution is enabled.
     for (uri, content) in olo_toolgate_contracts::CANONICAL_SCHEMAS {
@@ -34,7 +40,13 @@ fn build() -> Result<Schemas, String> {
                 .flatten()
                 .map(|(n, _)| n)
             {
-                definitions.push((name.clone(), uri.to_string()));
+                definitions.insert(
+                    name.clone(),
+                    Definition {
+                        uri,
+                        validator: OnceLock::new(),
+                    },
+                );
             }
         }
         registry = registry
@@ -44,24 +56,35 @@ fn build() -> Result<Schemas, String> {
     let registry = registry
         .prepare()
         .map_err(|_| "invalid embedded schema references")?;
-    let mut validators = BTreeMap::new();
-    for (name, uri) in definitions {
-        let wrapper = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "$ref": format!("{uri}#/$defs/{name}")});
-        let validator = jsonschema::options()
-            .with_registry(&registry)
-            .build(&wrapper)
-            .map_err(|_| format!("cannot compile {name}"))?;
-        validators.insert(name, validator);
-    }
-    Ok(Schemas { validators })
+    Ok(Schemas {
+        registry,
+        definitions,
+    })
 }
 
 /// The first validation errors of `value` against the v2 definition `name`; empty when valid.
 pub fn errors(name: &str, value: &Value) -> Result<Vec<String>, Error> {
-    let validator = schemas()?
-        .validators
+    let schemas = schemas()?;
+    let definition = schemas
+        .definitions
         .get(name)
         .ok_or_else(|| Error::Invalid(format!("no v2 definition named {name}")))?;
+    // The first worker frame must fit inside the invocation deadline. Compile only
+    // the requested definition against the same offline registry and share it across calls.
+    let validator = definition
+        .validator
+        .get_or_init(|| {
+            let wrapper = json!({
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$ref": format!("{}#/$defs/{name}", definition.uri)
+            });
+            jsonschema::options()
+                .with_registry(&schemas.registry)
+                .build(&wrapper)
+                .map_err(|_| format!("cannot compile {name}"))
+        })
+        .as_ref()
+        .map_err(|e| Error::Invalid(e.clone()))?;
     Ok(validator
         .iter_errors(value)
         .take(5)

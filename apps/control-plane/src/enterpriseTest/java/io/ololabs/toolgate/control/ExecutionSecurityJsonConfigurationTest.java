@@ -125,7 +125,11 @@ final class ExecutionSecurityJsonConfigurationTest {
         apply(propose(ControlEntityKind.BINDING,"binding-a",cleared.toString(),persisted.revision(),"clear-auth"));
         graph.policy("parameter-review",Decision.ASK);
         var policy=(ObjectNode)codec().value(graph.entries.get(Kind.POLICY.id("parameter-review")).document());
-        policy.putObject("approvalRequirements").put("quorum",2);
+        policy.set("approvalRequirements",(ObjectNode)codec().value("""
+            {"quorum":2,"stepUp":{"id":"payment-mfa","issuer":"https://review-identity.example.test",
+             "audience":"toolgate-control","acrValues":["urn:example:mfa"],"amrValues":["mfa"],
+             "maxAgeSeconds":300,"challengeTtlSeconds":120}}
+            """));
         policy.set("parameterRules",(ObjectNode)codec().value("""
             {"requirements":[{"pointer":"/amountMinorUnits","type":"INTEGER","minimum":0}],
              "predicate":{"operator":"GT","pointer":"/amountMinorUnits","type":"INTEGER","value":1000000}}
@@ -153,7 +157,16 @@ final class ExecutionSecurityJsonConfigurationTest {
             ((ObjectNode)call.path("request").path("arguments")).put("amountMinorUnits",amount);
             var admitted=codec().model(rig.operations.submit(rig.gateway,call.toString()).body(),EnterpriseInvocation.class);
             assertEquals(amount==1000000L?EnterpriseInvocationState.QUEUED:EnterpriseInvocationState.PENDING_APPROVAL,admitted.state());
-            if(amount>1000000L){assertEquals(List.of("parameter-review"),rig.approval(admitted).obligationIds());assertEquals(2L,rig.approval(admitted).requirements().getFirst().quorum());}
+            if(amount>1000000L){
+                var approval=rig.approval(admitted);
+                assertEquals(List.of("parameter-review"),approval.obligationIds());
+                var frozen=approval.requirements().getFirst();
+                assertEquals(2L,frozen.quorum());
+                assertEquals("payment-mfa",frozen.stepUp().id());
+                assertEquals(List.of("mfa"),frozen.stepUp().amrValues());
+                ((ObjectNode)call.path("request").path("arguments")).put("amountMinorUnits",1000002L);
+                assertEquals(409,assertThrows(Failure.class,()->rig.operations.submit(rig.gateway,call.toString())).status());
+            }
         }
         // Revocation also uses reviewed activation and persists the disabled policy.
         var saved=(ObjectNode)codec().value(f.fixture.directory.get(f.requester,Kind.POLICY,"parameter-review").body());

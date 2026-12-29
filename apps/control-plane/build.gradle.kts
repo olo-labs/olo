@@ -121,6 +121,8 @@ configurations[enterpriseTests.implementationConfigurationName].extendsFrom(conf
 configurations[enterpriseTests.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
 tasks.register<Test>("enterpriseTest") {
     description = "Runs enterprise group graph and authorization conformance tests"
+    dependsOn("quarkusBuild")
+    systemProperty("toolgate.control.runner", layout.buildDirectory.file("quarkus-app/quarkus-run.jar").get().asFile.absolutePath)
     systemProperty("toolgate.fixtures", rootProject.file("tests/fixtures/contracts/v1/valid.json").absolutePath)
     testClassesDirs = enterpriseTests.output.classesDirs
     classpath = enterpriseTests.runtimeClasspath

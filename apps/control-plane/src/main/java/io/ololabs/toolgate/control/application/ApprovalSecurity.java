@@ -72,7 +72,7 @@ final class ApprovalSecurity {
     /** Only APPROVE consumes a challenge. Denial/revocation must remain available without a new MFA ceremony. */
     static Long approve(Store.Session tx,Codec codec,DirectoryService.Actor actor,ReviewAuthentication auth,
             String operation,String kind,String target,String digest,long revision,long epoch,
-            EnterpriseApprovalRequirement requirement,String challengeId,long now) {
+            EnterpriseApprovalRequirement requirement,String challengeId,long now,boolean replay) {
         var profile=requirement.stepUp();
         if(profile==null){if(challengeId!=null)throw Failure.validation();return null;}
         authenticated(tx,codec,actor,auth,profile,now);
@@ -90,22 +90,24 @@ final class ApprovalSecurity {
             ||!auth.amr().containsAll(profile.amrValues()))throw ManagementAccess.denied();
         long expiry=Math.min(challenge.expiresAt(),Math.min(auth.expiresAt(),Math.addExact(auth.authenticatedAt(),profile.maxAgeSeconds()*1000)));
         if(expiry<=now)throw ManagementAccess.denied();
-        if(challenge.consumedAt()!=null) {
+        if(replay) {
+            if(challenge.consumedAt()==null)throw ManagementAccess.denied();
             var old=tx.enterprise().reviewProof(kind,target,requirement.obligationId(),actor.userId());
             if(old==null||!old.challengeId().equals(challenge.id()))throw ManagementAccess.denied();
-            return requireCurrent(tx,codec,operation,kind,target,digest,requirement,actor.userId(),now);
+            return requireCurrent(tx,codec,operation,kind,target,digest,requirement,actor.userId(),challenge.consumedAt(),now);
         }
+        if(challenge.consumedAt()!=null)throw ManagementAccess.denied();
         tx.enterprise().consumeReviewChallenge(challenge.id(),now);
         tx.enterprise().saveReviewProof(new EnterpriseStore.ReviewProof(kind,target,operation,digest,requirement.obligationId(),
             actor.userId(),profileDigest(codec,requirement),challenge.id(),now,expiry));
         return expiry;
     }
     static Long requireCurrent(Store.Session tx,Codec codec,String operation,String kind,String target,String digest,
-            EnterpriseApprovalRequirement requirement,String reviewer,long now) {
+            EnterpriseApprovalRequirement requirement,String reviewer,long reviewedAt,long now) {
         if(requirement.stepUp()==null)return null;
         var proof=tx.enterprise().reviewProof(kind,target,requirement.obligationId(),reviewer);
         if(proof==null||!proof.operationId().equals(operation)||!proof.targetDigest().equals(digest)
-                ||!proof.profileDigest().equals(profileDigest(codec,requirement))||proof.recordedAt()>now||proof.expiresAt()<=now)throw ManagementAccess.denied();
+                ||!proof.profileDigest().equals(profileDigest(codec,requirement))||proof.recordedAt()!=reviewedAt||proof.recordedAt()>now||proof.expiresAt()<=now)throw ManagementAccess.denied();
         var challenge=tx.enterprise().reviewChallenge(proof.challengeId());
         if(challenge==null||challenge.consumedAt()==null||challenge.consumedAt()!=proof.recordedAt()||!challenge.operationId().equals(operation)
                 ||!challenge.reviewer().equals(reviewer)||!challenge.kind().equals(kind)||!challenge.targetId().equals(target)

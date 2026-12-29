@@ -93,7 +93,7 @@ production qualification.
 
 Use matching current artifacts and fresh schemas. Unsupported stores are
 rejected intact; there is no migration/backfill or legacy permission fallback.
-Further identity, posture and step-up work belongs in the
+Further identity, posture and deployment qualification belong in the
 [remaining execution-security plan](../plans/zero-trust-tool-execution.md).
 
 ## Execution contract requirements
@@ -144,6 +144,23 @@ tenant-fenced, capacity-accounted table; obsolete stores are refused intact.
   must map to the reviewed actual target; it cannot select a credential profile.
 
 Approval requirements:
+
+The [authenticated review workflow](../control-plane/approvals.md#authenticated-json-review)
+describes the Control API and deadlines. The stable v1 request fingerprint
+binds the actor/delegation, operation, resources and tool/package to the
+invocation. The v2 argument digest hashes canonical original JSON without
+Unicode normalization. The preview digest covers the entire sealed preview,
+including resolved effects and frozen requirements. The service profile digest
+uses descriptor canonicalization. Control separately hashes the reviewed step-up
+profile for private evidence. These digests serve different purposes.
+
+Control checks the present deployment and immutable preview at review and
+execution. PostgreSQL applies forced tenant isolation to challenges and proofs.
+SQLite uses a local trusted store with tenant-qualified access. Both dialects
+guard single-use consumption and immutable proof records. Only verified ingress
+supplies authentication facts. Database constraints protect record consistency
+within the trusted Control writer boundary.
+
 
 - Require a positive, bounded quorum of distinct currently eligible reviewers.
   Freeze the preview/digest and policy obligation set; an approval decision binds

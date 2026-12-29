@@ -57,13 +57,8 @@ public class VerifiedActors {
     /** Values reach approval code only after the ingress verifies JWT signature, issuer, audience and lifetime. */
     public ReviewAuthentication reviewAuthentication() {
         var actor=human();if(actor.sessionExpiresAt()==null)throw unauthorized();String sid=stringClaim(jwt.getClaim("sid")),nonce=stringClaim(jwt.getClaim("nonce"));
-        String acr=stringClaim(jwt.getClaim("acr"));Object time=integerClaim(jwt.getClaim("auth_time"));
-        Long authenticatedAt=null;
-        if(time!=null) {
-            if(!(time instanceof Number n)||!Double.isFinite(n.doubleValue())||n.doubleValue()!=n.longValue()
-                    ||n.longValue()<0||n.longValue()>9007199254740L)throw unauthorized();
-            authenticatedAt=((Number)time).longValue()*1000;
-        }
+        String acr=stringClaim(jwt.getClaim("acr"));
+        Long authenticatedAt=authenticationTime();
         var amr=new java.util.ArrayList<String>();Object methods=jwt.getClaim("amr");
         if(methods!=null) {
             if(!(methods instanceof java.util.Collection<?> values)||values.size()>16)throw unauthorized();
@@ -74,6 +69,21 @@ public class VerifiedActors {
         String session=sid==null?null:DirectoryService.digest(jwt.getIssuer()+"\n"+jwt.getSubject()+"\n"+sid);
         var audiences=jwt.getAudience();if(audiences==null||audiences.isEmpty())throw unauthorized();
         return new ReviewAuthentication(jwt.getIssuer(),audiences,session,humanEpoch(),actor.sessionExpiresAt(),authenticatedAt,acr,amr,nonce);
+    }
+    /** SmallRye coerces numeric dates to long and defaults missing dates to zero.
+     * Inspect the exact JSON type only after human() has authenticated this signed token. */
+    private Long authenticationTime() {
+        var token=jwt.getRawToken();
+        int first=token.indexOf('.'),last=token.lastIndexOf('.');
+        if(first<1||last<=first+1||last==token.length()-1)throw unauthorized();
+        try {
+            var bytes=java.util.Base64.getUrlDecoder().decode(token.substring(first+1,last));
+            var claims=(com.fasterxml.jackson.databind.JsonNode)codec.value(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+            var time=claims.get("auth_time");
+            if(time==null)return null;
+            if(!time.isIntegralNumber()||!time.canConvertToLong()||time.longValue()<0||time.longValue()>9007199254740L)throw unauthorized();
+            return time.longValue()*1000;
+        }catch(IllegalArgumentException|Failure invalid){throw unauthorized();}
     }
     private static String stringClaim(Object value) {
         if(value==null)return null;

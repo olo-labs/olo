@@ -65,7 +65,12 @@ public final class EffectConsents {
         int slash=i.evaluation().toolId().indexOf('/');
         var raw=slash<0?null:tx.packages().deployment(i.evaluation().toolId().substring(0,slash));
         var approval=tx.enterprise().approval(EnterpriseOperations.approvalId(i.id()));
-        if(raw==null||!((JsonNode)codec.value(raw)).path("serviceProfileDigest").asText().equals(preview.profileDigest())
+        var deployment=raw==null?null:(JsonNode)codec.value(raw);
+        if(deployment==null||!deployment.path("packageDigest").asText().equals(preview.packageDigest())
+            ||!deployment.path("serviceProfileDigest").asText().equals(preview.profileDigest())
+            ||!pending.consentId().equals(preview.consentId())||!pending.operationId().equals(i.id())
+            ||pending.notBefore()!=preview.notBeforeUnixMs()||pending.expiresAt()!=preview.expiresAtUnixMs()
+            ||!pending.digest().equals(Canonical.arguments((JsonNode)codec.value(pending.document())))
             ||!preview.tenantId().equals(i.evaluation().context().tenantId())||!preview.operationId().equals(i.id())||!preview.runId().equals(i.id())
             ||!preview.invocationDigest().equals("sha256:"+i.requestDigest())||!preview.toolDigest().equals("sha256:"+i.evaluation().toolDigest())
             ||!preview.packageDigest().equals("sha256:"+i.evaluation().packageDigest())||!Objects.equals(preview.authorizationEpoch(),i.authorizationEpoch())
@@ -81,7 +86,7 @@ public final class EffectConsents {
             if(review.authorizationEpoch()!=i.authorizationEpoch()||review.approvedAt()>now)throw required();
             var requirement=ApprovalSecurity.requirement(preview.requirements(),review.obligationId());
             ApprovalReviewers.require(tx,codec,review.reviewer(),i,requirement,now);
-            ApprovalSecurity.requireCurrent(tx,codec,i.id(),"CONSENT",pending.consentId(),pending.digest(),requirement,review.reviewer(),now);
+            ApprovalSecurity.requireCurrent(tx,codec,i.id(),"CONSENT",pending.consentId(),pending.digest(),requirement,review.reviewer(),review.approvedAt(),now);
         }
     }
     private static boolean quorum(EffectConsentPreview preview,List<EffectConsentStore.Approval> reviews){
