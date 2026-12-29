@@ -1,0 +1,1 @@
+Report: open the sample editor on the demo desktop; select Preview; observe a blank panel. The expected preview output was not supplied.
