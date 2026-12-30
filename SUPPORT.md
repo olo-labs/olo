@@ -2,7 +2,7 @@
 
 ## Questions and Ideas
 
-Use GitHub Discussions for:
+Use [GitHub Discussions](https://github.com/olo-labs/olo/discussions) for:
 
 - architecture questions
 - integration ideas
