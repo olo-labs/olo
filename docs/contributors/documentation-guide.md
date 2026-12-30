@@ -19,7 +19,16 @@ Keep one maintained guide per topic and link it from the [documentation home](..
   rendered notes at each destination, not just the tracked release snapshots.
 - Record actual checks in PRs/CI artifacts; keep generated evidence under ignored
   build output. A local demo or structural check is not production qualification.
-- Run `make docs` or its documented Python checks after changing documentation.
+- Run `make docs` after changing documentation. If Make is unavailable, for
+  example on Windows, run the link checker tests and the link check from the
+  repository root.
+
+  ```sh
+  python -m unittest discover -s tests/ci -p test_docs_link_checker.py -v
+  python tools/docs/check_links.py
+  ```
+
+  These commands omit the separate check for required files in `make docs`.
 
 For a first one-file edit, follow the [fork-to-PR walkthrough](good-first-contributions.md#your-first-documentation-pr-step-by-step).
 Use Mermaid fenced blocks for flow diagrams in maintained Markdown; keep commands,
