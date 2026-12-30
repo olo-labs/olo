@@ -57,7 +57,10 @@ bare tokens; restrict the account and grants accordingly.
 All three routes have a 10-second timeout, 32 KiB request cap, 256 KiB
 response cap and a 30-second invocation deadline. Metric queries ask
 Prometheus for a timeout of 8 seconds. The inclusive range cannot exceed
-24 hours. Steps must be 1–86400 seconds. Before any request, the tool checks
+24 hours. Both endpoints are truncated to milliseconds after validating the
+original order and window; the effective range is used for the request, sample
+bounds, point budget and cursor scope. Steps must be 1–86400 seconds. Before
+any request, the tool checks
 that `(floor(windowSeconds / stepSeconds) + 1) * MaxSeries <= 10000`.
 A provider response above the configured series ceiling, above the requested
 point count for a series, or above 10000 total samples fails explicitly with
@@ -72,9 +75,11 @@ and an opaque cursor. Pass it to the same tool with the same query, time
 (if previously provided), range and step. The page size may change.
 Prometheus does not provide remote pagination for these routes. Each page
 re-reads the bounded response, repeats access checks and verifies its
-curated item snapshot. If items change (including reordering) between calls,
-the continuation is refused with `INVALID_ARGUMENT`; restart from the first
-page. A cursor identifies an offset, never grants access.
+curated item snapshot. Alerts are sorted deterministically by their curated
+fields before pagination, so provider reordering alone does not invalidate an
+alert cursor. If curated items change (or metric series are reordered) between
+calls, the continuation is refused with `INVALID_ARGUMENT`; restart from the
+first page. A cursor identifies an offset, never grants access.
 
 The tool accepts only approved names and filters alerts by their
 `labels.alertname` before exposing them. Unapproved resources produce

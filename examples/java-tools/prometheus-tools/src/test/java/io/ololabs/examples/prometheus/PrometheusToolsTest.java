@@ -95,6 +95,45 @@ class PrometheusToolsTest {
     }
 
     @Test
+    void fractionalRangeTimesUseProviderPrecisionForQueriesSamplesAndCursor() {
+        String start = "2026-10-13T10:00:00.1234567Z";
+        String end = "2026-10-13T10:01:00.1239999Z";
+        String normalizedStart = "2026-10-13T10:00:00.123Z";
+        String normalizedEnd = "2026-10-13T10:01:00.123Z";
+        var firstTimestamp = new BigDecimal("1791885600.123");
+        var lastTimestamp = new BigDecimal("1791885660.123");
+        var samples = List.of(List.of(firstTimestamp, "1"), List.of(lastTimestamp, "2"));
+        var body = response("matrix", List.of(matrix("a", samples), matrix("b", samples)));
+        try (var tools = configured().exchange(RecordedExchange.on("query.range").replyJson(200, body)).build()) {
+            var first = tools.call("metrics.range", Map.of("queryName", NAME, "start", start, "end", end, "limit", 1))
+                    .output(PrometheusTools.RangeResult.class);
+            assertEquals(List.of(new PrometheusTools.Sample(firstTimestamp, "1"),
+                    new PrometheusTools.Sample(lastTimestamp, "2")), first.items().get(0).samples());
+            assertTrue(first.truncated());
+            var next = tools.call("metrics.range", Map.of("queryName", NAME, "start", normalizedStart,
+                    "end", normalizedEnd, "cursor", first.cursor())).output(PrometheusTools.RangeResult.class);
+            assertEquals("b", next.items().get(0).labels().get("job"));
+            assertFalse(next.truncated());
+            assertEquals(Map.of("query", List.of(EXPR), "start", List.of(normalizedStart), "end", List.of(normalizedEnd),
+                    "step", List.of("60"), "timeout", List.of("8s")), tools.routeCalls().get(0).query());
+            assertEquals(tools.routeCalls().get(0).query(), tools.routeCalls().get(1).query());
+        }
+    }
+
+    @Test
+    void fractionalRangeTimesStillEnforceOrderWindowAndInclusiveBudgetBeforeHttp() {
+        try (var tools = configured().build()) {
+            assertEquals("INVALID_ARGUMENT", tools.call("metrics.range", Map.of("queryName", NAME,
+                    "start", "2026-10-13T10:00:00.000999Z", "end", "2026-10-13T11:40:00Z")).errorCode());
+            assertEquals("INVALID_ARGUMENT", tools.call("metrics.range", Map.of("queryName", NAME,
+                    "start", "2026-10-13T10:00:00.123999Z", "end", "2026-10-13T10:00:00.123001Z")).errorCode());
+            assertEquals("INVALID_ARGUMENT", tools.call("metrics.range", Map.of("queryName", NAME,
+                    "start", AT, "end", "2026-10-14T10:00:00.000001Z")).errorCode());
+            assertTrue(tools.routeCalls().isEmpty());
+        }
+    }
+
+    @Test
     void rejectsUnknownRawQueriesAndEmptyAllowlistsBeforeHttp() {
         try (var tools = configured().build()) {
             assertEquals("RESOURCE_NOT_ALLOWED", tools.call("metrics.instant", Map.of("queryName", "unapproved")).errorCode());
@@ -254,6 +293,37 @@ class PrometheusToolsTest {
     }
 
     @Test
+    void alertContinuationIgnoresProviderOrderButRejectsChangedAlertFields() {
+        var labels = Map.of("alertname", "OrdersHighErrorRate", "job", "a");
+        var a = Map.of("labels", labels, "state", "firing", "annotations", Map.of("summary", "A"));
+        var b = Map.of("labels", labels, "state", "firing", "annotations", Map.of("summary", "B"));
+        var c = Map.of("labels", Map.of("alertname", "OrdersHighErrorRate", "job", "b"), "state", "pending");
+        var original = Map.of("status", "success", "data", Map.of("alerts", List.of(a, b, c)));
+        var reordered = Map.of("status", "success", "data", Map.of("alerts", List.of(c, b, a)));
+        String cursor;
+        List<PrometheusTools.Alert> expected;
+        try (var tools = configured().exchange(RecordedExchange.on("alerts.list").replyJson(200, original)).build()) {
+            expected = tools.call("alerts.list", Map.of()).output(PrometheusTools.AlertsResult.class).items();
+            var first = tools.call("alerts.list", Map.of("limit", 1)).output(PrometheusTools.AlertsResult.class);
+            assertEquals(List.of(expected.get(0)), first.items());
+            assertTrue(first.truncated());
+            cursor = first.cursor();
+        }
+        try (var tools = configured().exchange(RecordedExchange.on("alerts.list").replyJson(200, reordered)).build()) {
+            var next = tools.call("alerts.list", Map.of("cursor", cursor)).output(PrometheusTools.AlertsResult.class);
+            assertEquals(expected.subList(1, 3), next.items());
+            assertFalse(next.truncated());
+            assertEquals(1, tools.routeCalls().size());
+        }
+        var changedB = Map.of("labels", labels, "state", "firing", "annotations", Map.of("summary", "changed"));
+        var changed = Map.of("status", "success", "data", Map.of("alerts", List.of(c, changedB, a)));
+        try (var tools = configured().exchange(RecordedExchange.on("alerts.list").replyJson(200, changed)).build()) {
+            assertEquals("INVALID_ARGUMENT", tools.call("alerts.list", Map.of("cursor", cursor)).errorCode());
+            assertEquals(1, tools.routeCalls().size());
+        }
+    }
+
+    @Test
     void rejectsMalformedWrongTypeAndMismatchedRangeResponses() {
         for (var exchange : List.of(
                 instantRequest().replyText(200, "{broken"),
@@ -333,6 +403,7 @@ class PrometheusToolsTest {
             try (var tools = configured().exchange(instantRequest().fail(failure)).build()) {
                 assertEquals(failure == RecordedExchange.Failure.TIMEOUT_AFTER_SEND ? "UPSTREAM_TIMEOUT" : "UPSTREAM_CONNECTION",
                         tools.call("metrics.instant", INSTANT).errorCode());
+                assertEquals(1, tools.routeCalls().size());
             }
         }
     }

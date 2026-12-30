@@ -37,9 +37,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -164,9 +166,14 @@ public class PrometheusTools {
         String expression = expression(context, queryName);
         int ceiling = ceiling(context);
         Instant from = time(start), to = time(end);
-        Duration window = Duration.between(from, to);
-        if (window.isNegative() || window.compareTo(MAX_WINDOW) > 0)
+        // Preserve the caller's ordering and maximum-window constraints before rounding.
+        if (to.isBefore(from) || to.isAfter(from.plus(MAX_WINDOW)))
             throw new ToolInputError("Expected an ordered range of at most 24 hours.");
+        // Prometheus evaluates ranges at millisecond precision. Use the effective timestamps
+        // consistently for the point budget, request, cursor scope and response bounds.
+        from = from.truncatedTo(ChronoUnit.MILLIS);
+        to = to.truncatedTo(ChronoUnit.MILLIS);
+        Duration window = Duration.between(from, to);
         long points = window.getSeconds() / stepSeconds + 1;
         if (points > MAX_SAMPLES / ceiling)
             throw new ToolInputError("Range and step exceed the configured sample budget.");
@@ -249,6 +256,9 @@ public class PrometheusTools {
             }
             items.add(new Alert(name, state, activeAt, labels(alert.labels()), summary));
         }
+        // Provider alert iteration order is unspecified. Curated labels are sorted maps;
+        // the JSON key covers every returned field (including optional ones).
+        items.sort(Comparator.comparing(alert -> JSON.valueToTree(alert).toString()));
         Page<Alert> page = page(items, limit, previous, scope, Instant.EPOCH);
         return new AlertsResult(page.items(), page.truncated(), page.cursor());
     }
