@@ -90,6 +90,14 @@ runs workspace/published Java builds and signed-token HTTP tests. The
 scan hooks require Docker and network access to vulnerability databases.
 Missing tooling, offline dependency failures and scan failures return nonzero.
 
+The full check and `python tools/check.py --ci-common --ci-part python` probe
+PHP 8.2+, Helm and the Docker daemon before running suites. Native Helm still
+needs Docker for the endpoint chart's kubeconform check. In container mode the
+probes run PHP and Helm in their configured images, which may require a pull.
+With `--contracts-only`, only PHP is probed, plus Docker in container mode.
+A prerequisite failure stops the gate. Fix the reported tool or start Docker
+and rerun the same command. Passing the probes does not validate the fixtures.
+
 The dependency license audit reads Cargo metadata, npm lock licenses, recursive
 Python tool metadata and Maven dependency/parent POMs from Maven Central. It
 fails for unknown or unapproved license metadata and writes
