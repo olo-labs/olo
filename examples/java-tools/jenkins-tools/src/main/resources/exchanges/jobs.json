@@ -1,0 +1,12 @@
+[
+  {
+    "request": {
+      "route": "jobs.list", "method": "GET",
+      "query": { "tree": ["jobs[name,color,lastBuild[number]]"] }
+    },
+    "response": { "status": 200, "body": { "jobs": [
+      { "name": "orders-demo", "color": "blue_anime", "lastBuild": { "number": 42 } },
+      { "name": "other-demo", "color": "grey", "lastBuild": null }
+    ] } }
+  }
+]
