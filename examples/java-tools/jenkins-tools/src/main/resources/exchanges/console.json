@@ -1,0 +1,9 @@
+[
+  {
+    "request": {
+      "route": "build.logs", "method": "GET",
+      "variables": { "jobName": "orders-demo", "buildNumber": "42" }
+    },
+    "response": { "status": 200, "bodyText": "Compiling orders-demo\n" }
+  }
+]
