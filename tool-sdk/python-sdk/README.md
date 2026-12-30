@@ -6,7 +6,29 @@ harness and deterministic packaging. The Java SDK is the behavioral reference.
 
 From the checkout, install `python -m pip install -e tool-sdk/python-sdk`.
 Install `toolgate-sdk[identity]` for standalone JWT verification or SPKI pins.
-The shared Rust CLI must be on PATH (`cargo build -p toolgate-cli --locked`).
+
+Build the shared Rust CLI from the repository root:
+
+```bash
+cargo build -p toolgate-cli --locked
+```
+
+The executable is written to `target/debug/toolgate` (or `target/debug/toolgate.exe` on Windows). Add its directory to `PATH` for the current terminal session before running the commands below.
+
+**POSIX (Linux/macOS):**
+
+```bash
+export PATH="$(pwd)/target/debug:$PATH"
+```
+
+**PowerShell (Windows):**
+
+```powershell
+$cliDir = (Resolve-Path .\target\debug).Path
+$env:PATH = "$cliDir;$env:PATH"
+```
+
+These examples preserve the existing `PATH` and remain effective after changing into the generated project directory. If you build with a custom `CARGO_TARGET_DIR`, use its `debug` subdirectory instead of `target/debug`.
 
 ```text
 toolgate init orders --lang python
