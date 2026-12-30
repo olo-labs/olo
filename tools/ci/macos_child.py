@@ -295,9 +295,11 @@ def completeness(directory):
         raise ValueError('Both macOS controller receipts are required')
     complete = all(value == 'success' for value in found.values())
     output('complete', str(complete).lower())
+    output('unavailable_targets', ','.join(sorted(target for target, state in found.items() if state == 'unavailable')))
     if not complete:
-        print('::warning::macOS capacity unavailable: public client bundle, dependent image '
-              'qualification and release publication are skipped; this is not a complete release build.')
+        print('::warning::macOS capacity unavailable: only unavailable macOS targets are omitted; '
+              'other client packaging and image qualification continue. Full release publication '
+              'still requires macOS qualification.')
     return complete
 
 

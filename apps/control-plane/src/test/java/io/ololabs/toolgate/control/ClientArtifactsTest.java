@@ -17,8 +17,11 @@ final class ClientArtifactsTest {
         bundle("0.7.0-dev");
     }
     private void bundle(String version)throws Exception {
+        bundle(version,List.of("x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc","x86_64-apple-darwin"));
+    }
+    private void bundle(String version,List<String> targets)throws Exception {
         var artifacts=new ArrayList<Map<String,Object>>();
-        for(var target:List.of("x86_64-unknown-linux-gnu","x86_64-pc-windows-msvc","x86_64-apple-darwin")){
+        for(var target:targets){
             var platform=target.contains("windows")?"WINDOWS":target.contains("apple")?"MACOS":"LINUX";
             var filename="olo-toolgate-client-"+version+"-"+target+(platform.equals("WINDOWS")?".zip":".tar.gz");
             var bytes=("integrity-test-only:"+target).getBytes(java.nio.charset.StandardCharsets.UTF_8);Files.write(directory.resolve(filename),bytes);
@@ -28,6 +31,27 @@ final class ClientArtifactsTest {
         Files.writeString(directory.resolve("manifest.json"),codec.json(Map.of("version",version,"artifacts",artifacts)));
     }
     @Test void missingReleaseIsUnavailable(){var assets=new ClientArtifacts(Optional.empty(),codec);assertThrows(Failure.class,assets::manifest);}
+    @Test void availableLinuxAndWindowsArtifactsRemainUsableWithoutMac()throws Exception{
+        var targets=List.of("x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-pc-windows-msvc","aarch64-pc-windows-msvc");
+        bundle("0.7.0-dev",targets);installerBundle();
+        var assets=new ClientArtifacts(Optional.of(directory.toString()),codec);
+        assertEquals(4,assets.manifest().artifacts().size());
+        assertEquals(4,assets.installers().artifacts().size());
+        for(var artifact:assets.installers().artifacts()){
+            var response=assets.download(artifact.filename());
+            ((jakarta.ws.rs.core.StreamingOutput)response.getEntity()).write(java.io.OutputStream.nullOutputStream());
+        }
+        assertThrows(Failure.class,()->assets.download("olo-toolgate-client-x86_64-apple-darwin.dmg"));
+        Files.writeString(directory.resolve(assets.installers().artifacts().getFirst().filename()),"tampered");
+        assertThrows(IllegalStateException.class,()->new ClientArtifacts(Optional.of(directory.toString()),codec));
+    }
+    @Test void missingLinuxOrWindowsIsRejected()throws Exception{
+        for(var missing:List.of("windows","linux")){
+            var targets=List.of("x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-pc-windows-msvc","aarch64-pc-windows-msvc","x86_64-apple-darwin","aarch64-apple-darwin").stream().filter(target->!target.contains(missing)).toList();
+            bundle("0.7.0-dev",targets);
+            assertThrows(IllegalStateException.class,()->new ClientArtifacts(Optional.of(directory.toString()),codec));
+        }
+    }
     @Test void chromePackageIsVersionedAllowlistedAndVerified()throws Exception{
         bundle();var filename="olo-toolgate-chrome-0.7.0-dev-23.zip";
         var bytes="extension-test-only".getBytes(java.nio.charset.StandardCharsets.UTF_8);Files.write(directory.resolve(filename),bytes);

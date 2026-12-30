@@ -35,7 +35,7 @@ jobs:
       shared_checks: true
       run_tests: true
   images:
-    if: needs.clients.outputs.complete == 'true'
+    if: needs.clients.outputs.ready == 'true'
     needs:
     - foundation
     - clients

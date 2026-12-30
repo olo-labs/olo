@@ -209,7 +209,7 @@ class ChildControllerTests(unittest.TestCase):
                     self.assertRaises(ValueError):
                 child.validate_child()
 
-    def test_public_bundle_requires_both_current_receipts_and_blocks_missing_mac(self):
+    def test_public_bundle_requires_both_current_receipts_and_reports_exact_missing_mac(self):
         folder = self.root/'receipts'
         for target, runner in child.RUNNERS.items():
             destination = folder/target; destination.mkdir(parents=True)
@@ -221,6 +221,7 @@ class ChildControllerTests(unittest.TestCase):
         receipt = json.loads(path.read_text()); receipt['state'] = 'unavailable'
         path.write_text(json.dumps(receipt))
         self.assertFalse(child.completeness(folder))
+        self.assertIn('unavailable_targets='+receipt['request']['target'],Path(os.environ['GITHUB_OUTPUT']).read_text())
         receipt['request']['parent_attempt'] = '1'; path.write_text(json.dumps(receipt))
         with self.assertRaises(ValueError): child.completeness(folder)
         path.unlink()
@@ -334,15 +335,24 @@ class MacosWorkflowTests(unittest.TestCase):
         for name in ('native', 'sdk'):
             self.assertTrue(worker['jobs'][name]['if'].startswith("github.event_name == 'workflow_dispatch' && "))
 
-    def test_every_caller_suppresses_material_dependent_work_when_mac_is_missing(self):
+    def test_available_platforms_continue_while_full_release_stays_gated(self):
         for name in ('ci', 'ci-manual', 'build-release'):
-            self.assertIn("needs.clients.outputs.complete == 'true'", self.workflow(name)['jobs']['images']['if'])
+            self.assertIn("needs.clients.outputs.ready == 'true'", self.workflow(name)['jobs']['images']['if'])
         for name, job in (('control', 'container-and-replicas'), ('quickstart', 'image')):
-            self.assertIn("needs.clients.outputs.complete == 'true'", self.workflow(name)['jobs'][job]['if'])
+            self.assertIn("needs.clients.outputs.ready == 'true'", self.workflow(name)['jobs'][job]['if'])
         self.assertIn('needs.native.outputs.complete', self.workflow('tenant-qualification')['jobs']['evidence']['if'])
-        self.assertIn('needs.native.outputs.complete', self.workflow('manual-development-release')['jobs']['build']['if'])
+        self.assertIn('needs.native.outputs.ready', self.workflow('manual-development-release')['jobs']['build']['if'])
         self.assertIn('needs.foundation.outputs.macos_complete', self.workflow('manual-development-release')['jobs']['publish']['if'])
         self.assertIn('needs.foundation.outputs.macos_complete', self.workflow('build-release')['jobs']['collect']['if'])
+        bundle=self.workflow('client')['jobs']['public-bundle']
+        for step in bundle['steps']:
+            if step.get('name') in ('Assemble anonymous client download manifest','Package Chrome Connect extension') or step.get('id')=='bundle':
+                self.assertNotIn('if',step)
+            if step.get('name')=='Assemble anonymous client download manifest':
+                self.assertEqual(step['env']['UNAVAILABLE_TARGETS'],'${{ steps.completeness.outputs.unavailable_targets }}')
+                self.assertEqual(step['run'],'python tools/client/manifest.py --unavailable-targets "$UNAVAILABLE_TARGETS"')
+        self.assertEqual(bundle['outputs']['complete'],'${{ steps.completeness.outputs.complete }}')
+        self.assertEqual(bundle['outputs']['ready'],"${{ steps.bundle.outcome == 'success' }}")
 
 
 if __name__ == '__main__':

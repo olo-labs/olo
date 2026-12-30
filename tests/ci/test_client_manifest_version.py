@@ -64,3 +64,23 @@ class ClientManifestVersionTests(unittest.TestCase):
             for version in ('','../3.0.0','3.0.0/../../x','3.0.0\n','03.0.0'):
                 with self.subTest(version=version),self.assertRaisesRegex(ValueError,'Invalid client release version'):
                     client_manifest.manifest(root,root/'out',version)
+
+    def test_capacity_omissions_are_exact_and_never_hide_non_mac_failures(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);source=root/'packages';source.mkdir()
+            version='3.0.0-dev.96';self.packages(source,version)
+            macs={target for target in client_manifest.TARGETS if 'apple' in target}
+            for missing in (set(),{next(iter(macs))},macs):
+                document=client_manifest.manifest(source,root/'out',version,missing)
+                self.assertEqual({a['target'] for a in document['artifacts']},client_manifest.TARGETS-missing)
+            for path in source.glob('*apple*'):path.unlink()
+            with self.assertRaisesRegex(ValueError,'real Windows'):
+                client_manifest.manifest(source,root/'strict',version)
+            document=client_manifest.manifest(source,root/'linux-windows',version,macs)
+            self.assertEqual(len(document['artifacts']),4)
+            for target in ('unknown-target','x86_64-unknown-linux-gnu','x86_64-pc-windows-msvc'):
+                with self.subTest(target=target),self.assertRaisesRegex(ValueError,'Only macOS'):
+                    client_manifest.manifest(source,root/'invalid',version,{target})
+            next(source.glob('*aarch64-unknown-linux-gnu.tar.gz')).unlink()
+            with self.assertRaisesRegex(ValueError,'Every available native target'):
+                client_manifest.manifest(source,root/'missing-linux',version,macs)

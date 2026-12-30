@@ -29,7 +29,7 @@ from control import container
 
 
 @contextmanager
-def https_fixture():
+def https_fixture(include_mac=True):
     with tempfile.TemporaryDirectory(prefix='downloads-tls-') as temporary:
         folder = Path(temporary)
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -62,7 +62,11 @@ def https_fixture():
         payload = b'inert download regression fixture'
         manifest = {'version':'0.10.0-dev', 'artifacts':[
             {'platform':platform, 'filename':platform+'.archive', 'bytes':len(payload),
+             'target':{'WINDOWS':'x86_64-pc-windows-msvc','MACOS':'x86_64-apple-darwin','LINUX':'x86_64-unknown-linux-gnu'}[platform],
              'sha256':hashlib.sha256(payload).hexdigest()} for platform in ('WINDOWS','MACOS','LINUX')]}
+        if not include_mac:manifest['artifacts']=[artifact for artifact in manifest['artifacts'] if artifact['platform']!='MACOS']
+        assets=folder/'deploy/client-assets/release';assets.mkdir(parents=True)
+        (assets/'manifest.json').write_text(json.dumps(manifest))
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args): pass
             def do_GET(self):
@@ -142,11 +146,36 @@ class DownloadTlsTests(unittest.TestCase):
         with https_fixture() as installed:
             installed['sslContext'] = ssl.create_default_context()
             with patch.object(downloads, 'fixture', return_value=nullcontext(installed)), \
+                 patch.object(downloads, 'ROOT', installed['folder']), \
                  patch.object(sys, 'argv', ['downloads.py']), \
                  patch.object(downloads.subprocess, 'run') as launched:
                 with self.assertRaises(urllib.error.URLError) as error:
                     downloads.main()
                 self.assertIsInstance(error.exception.reason, ssl.SSLCertVerificationError)
+                launched.assert_not_called()
+
+    def test_missing_mac_keeps_linux_windows_downloads_and_reports_actual_coverage(self):
+        with https_fixture(include_mac=False) as installed:
+            def browser(*args,**kwargs):
+                self.assertEqual(kwargs['env']['UI_TEST_DOWNLOAD_TARGETS'],'x86_64-pc-windows-msvc,x86_64-unknown-linux-gnu')
+            with patch.object(downloads,'fixture',return_value=nullcontext(installed)), \
+                 patch.object(downloads,'ROOT',installed['folder']), \
+                 patch.object(sys,'argv',['downloads.py']), \
+                 patch.object(downloads.subprocess,'run',side_effect=browser) as launched:
+                downloads.main();launched.assert_called_once()
+                proof=json.loads((installed['folder']/'build/client/public-downloads-proof.json').read_text())
+                self.assertEqual(proof['manifestPlatforms'],2)
+                self.assertEqual(proof['downloadedPlatforms'],['LINUX'])
+
+    def test_served_bundle_must_match_staged_targets_before_browser_launch(self):
+        with https_fixture() as installed:
+            path=installed['folder']/'deploy/client-assets/release/manifest.json'
+            expected=json.loads(path.read_text());expected['artifacts'].pop();path.write_text(json.dumps(expected))
+            with patch.object(downloads,'fixture',return_value=nullcontext(installed)), \
+                 patch.object(downloads,'ROOT',installed['folder']), \
+                 patch.object(sys,'argv',['downloads.py']), \
+                 patch.object(downloads.subprocess,'run') as launched:
+                with self.assertRaisesRegex(AssertionError,'Served manifest differs'):downloads.main()
                 launched.assert_not_called()
 
 

@@ -1,6 +1,6 @@
 # Copyright 2026 OLO Labs
 # SPDX-License-Identifier: Apache-2.0
-"""Validate immutable client release packages, then assemble a public three-platform manifest."""
+"""Validate immutable client packages, omitting only explicitly unavailable macOS targets."""
 import argparse
 import hashlib
 import json
@@ -15,11 +15,14 @@ sys.path.insert(0,str(ROOT))
 from tools.contracts.version import SEMVER
 
 
-def manifest(source,output,version=None):
+def manifest(source,output,version=None,unavailable_targets=()):
     version=(ROOT/'VERSION').read_text().strip() if version is None else version
     if not isinstance(version,str) or not SEMVER.fullmatch(version):raise ValueError('Invalid client release version')
+    unavailable_targets=set(unavailable_targets)
+    if not unavailable_targets <= {target for target in TARGETS if 'apple' in target}:raise ValueError('Only macOS targets may be unavailable')
     artifacts=[];names=set()
     for target in sorted(TARGETS | CROSS_TARGETS):
+        if target in unavailable_targets:continue
         if target=='x86_64-pc-windows-gnu' and (source/f'olo-toolgate-client-{version}-x86_64-pc-windows-msvc.zip').exists():continue
         platform='WINDOWS' if 'windows' in target else 'MACOS' if 'apple' in target else 'LINUX'
         extension='zip' if platform=='WINDOWS' else 'tar.gz'
@@ -39,7 +42,9 @@ def manifest(source,output,version=None):
         digest=hashlib.sha256(path.read_bytes()).hexdigest()
         if (source/(name+'.sha256')).read_text().strip()!=digest+'  '+name:raise ValueError('Checksum mismatch')
         artifacts.append(dict(platform=platform,target=target,filename=name,sha256=digest,bytes=path.stat().st_size));names.add(platform)
-    if names!={'WINDOWS','MACOS','LINUX'}:raise ValueError('A real Windows, macOS and Linux package is required')
+    if unavailable_targets:
+        if {artifact['target'] for artifact in artifacts} != TARGETS-unavailable_targets:raise ValueError('Every available native target is required')
+    elif names!={'WINDOWS','MACOS','LINUX'}:raise ValueError('A real Windows, macOS and Linux package is required')
     if len(artifacts)>6:raise ValueError('Choose at most six targets; do not mix two Windows toolchains for one release')
     output.mkdir(parents=True,exist_ok=True)
     extension_document=source/'extension.json'
@@ -85,4 +90,5 @@ def manifest(source,output,version=None):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--source',type=Path,default=ROOT/'build/client/release');parser.add_argument('--output',type=Path,default=ROOT/'deploy/client-assets/release')
     parser.add_argument('--version',help='Exact pinned release version; defaults to the checkout VERSION')
-    arguments=parser.parse_args();manifest(arguments.source,arguments.output,arguments.version)
+    parser.add_argument('--unavailable-targets',default='',help='Comma-separated macOS targets with verified capacity-unavailable receipts')
+    arguments=parser.parse_args();manifest(arguments.source,arguments.output,arguments.version,filter(None,arguments.unavailable_targets.split(',')))

@@ -98,7 +98,7 @@ jobs:
       run_tests: true
   images:
     needs: [select, foundation, clients]
-    if: needs.select.outputs.reuse != 'true' && needs.clients.outputs.complete == 'true'
+    if: needs.select.outputs.reuse != 'true' && needs.clients.outputs.ready == 'true'
     uses: ./.github/workflows/images.yml
     with:
       source_sha: ${{ needs.select.outputs.commit }}

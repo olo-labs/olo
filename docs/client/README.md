@@ -2,6 +2,12 @@
 
 The Endpoint Client is a native managed service for Windows, Linux and macOS.
 
+CI bundles list only validated, available native targets. If GitHub cannot acquire
+a macOS runner before execution, Linux and Windows downloads and image checks
+continue, while unavailable macOS downloads are absent. Included packages retain
+their checksum, architecture and installer validation. Full release promotion
+still requires macOS qualification; see the [CI capacity policy](../development/ci-check-ownership.md#macos-child-execution-and-capacity).
+
 Use the current [device registry flow](../control-plane/device-registry.md) for
 pending requests, owner binding, timed/unlimited approval and independent
 enablement. All client tool calls pass these gates and Gateway filters before

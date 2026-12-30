@@ -67,12 +67,22 @@ alongside a `macos-child-*` receipt. This is an authenticated, source-bound chil
 import, not a claim that the original macOS execution occurred in the parent run.
 
 Both current native receipts are required before constructing a public client
-bundle. An unavailable target suppresses that bundle and dependent image,
-tenant qualification and publication stages, with a warning. An unavailable
-macOS SDK stage also suppresses release promotion. Release verification rejects
-the successful capacity-warning step; warning-green CI is incomplete macOS
-qualification and is not a publishable release. No previous run's macOS package
-is substituted, and the normal manifest still requires real platform packages.
+bundle. Only targets with a validated capacity-unavailable receipt are omitted;
+every other Linux, Windows and available macOS target remains required. The
+bundle, Chrome extension, dependent images, Control and Quickstart checks continue.
+The client workflow's `ready` output means this validated bundle was uploaded;
+`complete` separately records whether both macOS native targets passed. Download
+checks verify the served manifest against the staged bundle and exercise each
+available target; only the absent macOS browser check is skipped.
+
+Full six-target tenant certification and release publication still require all
+macOS native artifacts, and an unavailable macOS SDK stage also suppresses release
+promotion. Release verification rejects the successful capacity-warning step;
+warning-green CI is incomplete macOS qualification and is not a publishable release.
+No previous run's macOS package is substituted. The manifest CLI requires all
+three platforms by default; only the receipt-derived `--unavailable-targets` list
+permits exact macOS omissions. Checksums, binary architecture checks, installer
+matching and public filename restrictions apply to every included artifact.
 
 GitHub must register the child workflow before accepting dispatch. A path-filtered
 push of `macos-worker.yml` runs a read-only, Linux-only registration job; validation,

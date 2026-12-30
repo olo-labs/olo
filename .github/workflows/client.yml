@@ -243,6 +243,7 @@ jobs:
     needs: [native, native-macos]
     outputs:
       complete: ${{ steps.completeness.outputs.complete }}
+      ready: ${{ steps.bundle.outcome == 'success' }}
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -280,22 +281,22 @@ jobs:
         ref: ${{ github.workflow_sha }}
         path: build/ci/controller
         persist-credentials: false
-    - name: Require real macOS artifacts before packaging
+    - name: Verify macOS receipts and report unavailable targets
       id: completeness
       env:
         MACOS_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
       run: python build/ci/controller/tools/ci/macos_child.py completeness --directory build/ci/macos-receipts
     - name: Assemble anonymous client download manifest
-      if: steps.completeness.outputs.complete == 'true'
-      run: python tools/client/manifest.py
+      env:
+        UNAVAILABLE_TARGETS: ${{ steps.completeness.outputs.unavailable_targets }}
+      run: python tools/client/manifest.py --unavailable-targets "$UNAVAILABLE_TARGETS"
     - name: Package Chrome Connect extension
-      if: steps.completeness.outputs.complete == 'true'
       env:
         TOOLGATE_CHROME_STORE_URL: ${{ vars.TOOLGATE_CHROME_STORE_URL }}
       run: |
         python tools/client/extension.py
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      if: steps.completeness.outputs.complete == 'true'
+      id: bundle
       with:
         name: public-client-bundle
         path: deploy/client-assets/release/
@@ -305,6 +306,9 @@ jobs:
     outputs:
       complete:
         value: ${{ jobs.public-bundle.outputs.complete }}
+      ready:
+        description: Validated bundle uploaded for every available native target
+        value: ${{ jobs.public-bundle.outputs.ready }}
     inputs:
       development_source:
         type: boolean
