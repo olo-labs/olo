@@ -160,10 +160,14 @@ def inline_link_targets(text):
                 yield re.sub(r"\\([()\\])", r"\1", destination), match.start()
 
 
+def normalize_reference_label(label):
+    return " ".join(label.split()).lower()
+
+
 def reference_link_targets(text):
     """Yield destinations only for rendered uses of defined reference links."""
     definitions = {
-        match.group(1).strip().lower(): (match.group(2) or match.group(3))
+        normalize_reference_label(match.group(1)): (match.group(2) or match.group(3))
         for match in REFERENCE.finditer(text)
     }
     definition_lines = []
@@ -175,7 +179,7 @@ def reference_link_targets(text):
             continue
         if match.end() < len(text) and text[match.end()] == "(":
             continue
-        label = (match.group(2) or match.group(1)).strip().lower()
+        label = normalize_reference_label(match.group(2) or match.group(1))
         if label in definitions:
             yield definitions[label], match.start()
 
