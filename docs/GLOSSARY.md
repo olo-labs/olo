@@ -11,6 +11,7 @@ A complete grant, execution binding and current authorization are required.
 | Agent / Agent Group | Automation identity and its group capability/service scope |
 | Device / Device Group | Registered executor and its execution scope groups |
 | Tool | AI-callable capability backed by MCP, API, local code, or another controlled runtime |
+| [Tool Group](security/enterprise-access-control.md) | A collection of tools that a grant can cover. Adding a tool to the group does not grant permission to run it. |
 | Package | Versioned portable definition of tools, artifacts, permissions, AI metadata, credentials requirements and compatibility |
 | Gateway | Fast runtime/data-plane authorization and routing component |
 | Control Plane | Organization administration, policy, deployment, vault binding and fleet management |
