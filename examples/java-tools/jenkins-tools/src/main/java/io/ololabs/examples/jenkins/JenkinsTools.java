@@ -51,6 +51,7 @@ import java.util.regex.Pattern;
         maxRequestBytes = 32768, maxResponseBytes = 65536, timeoutMs = 10000)
 public class JenkinsTools {
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._-]{1,128}");
+    private static final Pattern BASIC = Pattern.compile("(?i)\\bBasic[ \\t]+([A-Za-z0-9+/]{4,}={0,2})");
     private static final String JOB_TREE = "jobs[name,color,lastBuild[number]]";
     private static final String BUILD_TREE = "number,building,result,timestamp,duration,displayName";
 
@@ -153,6 +154,8 @@ public class JenkinsTools {
         } catch (CharacterCodingException e) {
             throw malformed();
         }
+        // Mask before slicing so a page boundary cannot split a credential.
+        text = BASIC.matcher(text).replaceAll(match -> isBasicCredential(match.group(1)) ? "[REDACTED]" : match.group());
         if (start > text.length() || (start < text.length() && Character.isLowSurrogate(text.charAt(start)))) {
             throw badCursor();
         }
@@ -160,6 +163,18 @@ public class JenkinsTools {
         int end = text.offsetByCodePoints(start, count);
         boolean more = end < text.length();
         return new Logs(text.substring(start, end), more, more ? token(scope, end) : null);
+    }
+
+    // Distinguish Base64 user:password pairs from ordinary prose such as "Basic checks".
+    private static boolean isBasicCredential(String token) {
+        try {
+            for (byte b : Base64.getDecoder().decode(token)) {
+                if (b == ':') return true;
+            }
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static boolean validName(String name) {

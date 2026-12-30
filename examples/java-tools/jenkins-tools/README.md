@@ -30,9 +30,10 @@ Provision these settings outside the model and tool arguments.
 
 Use an administrator-managed token. Before expiry or on rotation, provision the
 new value, verify access, then revoke the previous token in Jenkins. Never check
-a live credential into a development file. Logs can contain sensitive data
-even after SDK redaction. Restrict access to the logs tool and treat log text
-as untrusted data.
+a live credential into a development file. The logs tool masks complete Basic credentials
+(Base64 user and password pairs) before paging. Other sensitive data, including
+bare tokens, can still appear in logs. Restrict access to the logs tool and
+treat log text as untrusted data.
 
 The implementation targets the unversioned [Remote Access API](https://www.jenkins.io/doc/book/using/remote-access-api/)
 with JSON tree selection and `consoleText`. It assumes a root-mounted controller

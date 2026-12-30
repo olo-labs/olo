@@ -144,6 +144,21 @@ class JenkinsToolsTest {
     }
 
     @Test
+    void masksBasicCredentialsBeforePagingConsoleText() {
+        String log = "Basic checks\nAuthorization: Basic ZGVtbzpkZW1v\nDone";
+        try (var tools = configured(JOB).secret("JenkinsAuthorization", "Basic ZGVtbzpkZW1v")
+                .exchange(logRequest().replyText(200, log), logRequest().replyText(200, log)).build()) {
+            var first = tools.call("builds.logs", Map.of("jobName", JOB, "buildNumber", 42, "maxChars", 34))
+                    .output(JenkinsTools.Logs.class);
+            assertTrue(first.truncated());
+            var next = tools.call("builds.logs", Map.of("jobName", JOB, "buildNumber", 42, "cursor", first.cursor()))
+                    .output(JenkinsTools.Logs.class);
+            assertEquals("Basic checks\nAuthorization: [REDACTED]\nDone", first.text() + next.text());
+            assertFalse(next.truncated());
+        }
+    }
+
+    @Test
     void distinguishesEmptyTruncatedAndOversizedResponses() {
         try (var tools = configured(JOB).exchange(logRequest().replyText(200, "")).build()) {
             assertEquals(new JenkinsTools.Logs("", false, null), tools.call("builds.logs", ARGS).output(JenkinsTools.Logs.class));
