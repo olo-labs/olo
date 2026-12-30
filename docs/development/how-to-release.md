@@ -2,8 +2,10 @@
 
 macOS build and SDK checks execute in source-bound child workflows. If GitHub
 cannot acquire a macOS runner before any execution, the parent remains green
-with a warning, but qualification is incomplete: no complete release bundle is
-collected or promoted. Actual child execution errors still fail. Register the worker
+with a warning. Linux, Windows, available macOS targets, client bundle packaging,
+the Chrome extension and image qualification continue. Qualification is incomplete:
+no complete release bundle is collected or promoted. Actual child execution errors
+still fail. Register the worker
 with its Linux-only push job, or install it on the default branch before release; see the [capacity
 policy and child artifact trust boundary](ci-check-ownership.md#macos-child-execution-and-capacity).
 

@@ -117,7 +117,7 @@ jobs:
   build:
     name: Build and qualify publication images
     needs: [select, foundation, native]
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && needs.native.outputs.complete == 'true'
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && needs.native.outputs.ready == 'true'
     uses: ./.github/workflows/images.yml
     with:
       source_sha: ${{ needs.select.outputs.source_sha }}

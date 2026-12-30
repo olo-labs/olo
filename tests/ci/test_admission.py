@@ -104,7 +104,7 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(set(jobs),{'preflight','foundation','clients','images','coverage','zero-trust-diagnostics'})
                 for name,job in jobs.items():
                     if name=='images':
-                        self.assertEqual(job['if'],"needs.clients.outputs.complete == 'true'")
+                        self.assertEqual(job['if'],"needs.clients.outputs.ready == 'true'")
                     else:
                         self.assertNotIn('if',job)
                     if name=='coverage':
@@ -133,7 +133,7 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(set(events),{'workflow_dispatch'})
                 for name,job in jobs.items():
                     condition="github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')"
-                    if name=='build': condition+=" && needs.native.outputs.complete == 'true'"
+                    if name=='build': condition+=" && needs.native.outputs.ready == 'true'"
                     if name=='publish': condition+=" && needs.foundation.outputs.macos_complete == 'true' && needs.native.outputs.complete == 'true'"
                     self.assertEqual(job['if'],condition)
                 self.assertNotIn('admission',jobs)
