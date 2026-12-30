@@ -77,6 +77,12 @@ class MarkdownLinkCheckerTests(unittest.TestCase):
         self.write("docs/index.md", "[missing](../missing/)\n")
         self.assertEqual(self.run_checker(), 1)
 
+    def test_reference_labels_collapse_whitespace_in_uses_and_definitions(self):
+        for use, definition in (("my  guide", "my guide"), ("my guide", "my\t guide")):
+            with self.subTest(use=use, definition=definition):
+                self.write("README.md", f"[guide][{use}]\n\n[{definition}]: missing.md\n")
+                self.assertEqual(self.run_checker(), 1)
+
     def test_directory_anchor_uses_readme_or_index_file(self):
         self.write("docs/index.md", "[guide](../guide/#installation)\n")
         self.write("guide/README.md", "Installation\n============\n")

@@ -29,6 +29,8 @@ Keep one maintained guide per topic and link it from the [documentation home](..
   ```
 
   These commands omit the separate check for required files in `make docs`.
+  The link checker treats consecutive spaces and tabs in Markdown reference
+  labels as a single space when matching links to their definitions.
 
 For a first one-file edit, follow the [fork-to-PR walkthrough](good-first-contributions.md#your-first-documentation-pr-step-by-step).
 Use Mermaid fenced blocks for flow diagrams in maintained Markdown; keep commands,
