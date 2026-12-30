@@ -1,7 +1,7 @@
 <!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
 # Example tools for the Java Tool SDK
 
-Fifteen small, working packages for everyday operations and enterprise work, built with the ToolGate Java Tool SDK. Read them to see how a real tool is put together, run them as they are, or copy one as the start of your own.
+Sixteen small, working packages for everyday operations and enterprise work, built with the ToolGate Java Tool SDK. Read them to see how a real tool is put together, run them as they are, or copy one as the start of your own.
 
 Every example is a complete package: one `@ToolPackage`, its tools, unit tests with `ToolHarness`, `@Example` self-tests, and a `.olotool` whose `artifacts/tool.jar` is one self-contained fat jar. Each runs as a plain MCP server (standalone) or under ToolGate (governed) without changes. New to the SDK? Start with the [Tool SDK guide](../../TOOL-SDK-GUIDE.md).
 
@@ -15,6 +15,7 @@ Every example is a complete package: one `@ToolPackage`, its tools, unit tests w
 | [disk-usage](disk-usage/README.md) | `disk.space`, `disk.largest` | Free space per volume; largest files and folders in an allowed directory | Allowlisted roots, visit caps, no link following |
 | [endpoint-check](endpoint-check/README.md) | `endpoints.check` | Is a service up? HTTP status, latency, self-reported status | Treating upstream failures as a result, recorded exchanges in tests |
 | [jenkins-tools](jenkins-tools/README.md) | `jenkins.jobs.list`, `jenkins.builds.get`, `jenkins.builds.logs` | Inspect approved top-level jobs, builds and bounded console output | Read-only routes, broker-managed Basic auth, offline fixtures |
+| [prometheus-tools](prometheus-tools/README.md) | `prometheus.metrics.instant`, `prometheus.metrics.range`, `prometheus.alerts.list` | Read named metric queries and approved active alerts | Bounded query cost, special sample values, scoped continuation |
 | [csv-query](csv-query/README.md) | `csv.query`, `csv.files` | Filter, sort, group and total CSV exports | Structured inputs (lists) and tabular output |
 | [webhook-notify](webhook-notify/README.md) | `notify.send` | Sends an alert to a JSON webhook, at most once per reference | Route auth with a secret, business keys, `Idempotency-Key` |
 | [file-cleanup](file-cleanup/README.md) | `cleanup.old-files` | Lists, and when asked deletes, files older than N days | A destructive tool done carefully: off until configured, dry run by default, caps |
