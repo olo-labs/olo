@@ -1,7 +1,7 @@
 <!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
 # Review the three samples
 
-Expect a JSON result with a `summary` string containing Highlights, Unresolved, Next steps in order. Wording may vary.
+Expect a JSON result with a `summary` string containing Highlights, Unresolved, Next steps in order. Wording may vary. Reject unsupported facts: none of the samples supplies next steps, so that section must be marked unknown instead of inventing an owner or deadline.
 
 | Input | What to check |
 |---|---|
