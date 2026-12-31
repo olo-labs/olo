@@ -1,3 +1,5 @@
+// Copyright 2026 OLO Labs
+// SPDX-License-Identifier: Apache-2.0
 plugins {
     id("io.ololabs.toolgate.sdk") version "1.0.0-dev.1"
 }
