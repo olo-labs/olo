@@ -1,0 +1,1 @@
+Yesterday: added CSV fixture. Today: write README. No blocker was supplied.

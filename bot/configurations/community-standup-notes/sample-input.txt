@@ -1,0 +1,1 @@
+Yesterday: added CSV fixture. Today: write README. Blocked: waiting for sample schema.
