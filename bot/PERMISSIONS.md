@@ -74,6 +74,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-feature-brief](configurations/community-feature-brief/README.md) | `community-feature-brief` / `community-feature-brief` | `community-feature-brief-agent` | Text/models only |
 | [community-feedback-themes](configurations/community-feedback-themes/README.md) | `community-feedback-themes` / `community-feedback-themes` | `community-feedback-themes-agent` | Text/models only |
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
+| [community-handoff-checklist](configurations/community-handoff-checklist/README.md) | `community-handoff-checklist` / `community-handoff-checklist` | `community-handoff-checklist-agent` | Text/models only |
 | [community-incident-timeline](configurations/community-incident-timeline/README.md) | `community-incident-timeline` / `community-incident-timeline` | `community-incident-timeline-agent` | Text/models only |
 | [community-log-brief](configurations/community-log-brief/README.md) | `community-log-brief` / `community-log-brief` | `community-log-brief-agent` | Text/models only |
 | [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
@@ -358,6 +359,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-glossary-draft-general-models`, `model-group:community-glossary-draft-local-ceiling`.
 - Service/capability source grants to cover: `community-glossary-draft-service`.
 - Declared reachable model deployments: `community-glossary-draft-local-lightweight → qwen3:0.6b`, `community-glossary-draft-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-handoff-checklist
+
+[Bot instructions](configurations/community-handoff-checklist/README.md) · [Bot definition](configurations/community-handoff-checklist/bot.json) · [Directory grants/resources](configurations/community-handoff-checklist/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-handoff-checklist`.
+- Workflow service resources: `workflow-group:community-handoff-checklist`.
+- Human agent execution resources: `agent:community-handoff-checklist-agent`.
+- Bound Agent Groups: `community-handoff-checklist-agents`.
+- Model inference resources: `model-group:community-handoff-checklist-general-models`, `model-group:community-handoff-checklist-local-ceiling`.
+- Service/capability source grants to cover: `community-handoff-checklist-service`.
+- Declared reachable model deployments: `community-handoff-checklist-local-lightweight → qwen3:0.6b`, `community-handoff-checklist-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
