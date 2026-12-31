@@ -44,7 +44,8 @@ Report suspected vulnerabilities through [the security reporting process](SECURI
 
 ## Feature Requests
 
-Open a Feature Request or Discussion.
+Open a [Feature Request](https://github.com/olo-labs/olo/issues/new?template=feature.yml) or
+[Discussion](https://github.com/olo-labs/olo/discussions).
 
 Explain the workflow you are trying to accomplish before proposing an implementation.
 
