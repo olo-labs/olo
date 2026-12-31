@@ -31,6 +31,8 @@ jobs:
         run: python3 tools/docs/check_links.py
       - name: Check generated bot permission guide
         run: python3 tools/workflows/bot_permissions.py --check
+      - name: Check Java example discovery configuration and environment isolation
+        run: python3 -m unittest discover -s tests/ci -p test_java_example_discovery.py -v
       - name: Detect Java example and SDK changes
         id: java
         env:
@@ -47,6 +49,9 @@ jobs:
       - name: Select installed Java 21
         if: steps.java.outputs.run == 'true'
         run: python3 tools/ci/select_java.py
+      - name: Validate root Gradle configuration and plugin resolution
+        if: steps.java.outputs.run == 'true'
+        run: python3 tools/ci/gradle_build.py --log-directory build/ci/gradle/contribution-configuration -- ./gradlew --no-daemon --no-configuration-cache help
       - name: Publish Java SDK to the runner's local Maven repository
         if: steps.java.outputs.run == 'true'
         run: ./gradlew --no-daemon publishJavaSdkToMavenLocal

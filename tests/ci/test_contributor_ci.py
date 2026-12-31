@@ -48,6 +48,29 @@ class ContributorCiTests(unittest.TestCase):
         for name in expected:
             self.assertEqual(inventory['fork-ci.'+name]['kind'], 'reusable')
 
+    def test_focused_checks_run_discovery_regressions_for_every_changed_path(self):
+        steps = self.jobs['checks']['steps']
+        command = 'python3 -m unittest discover -s tests/ci -p test_java_example_discovery.py -v'
+        discovery = next(step for step in steps if step.get('run') == command)
+        self.assertNotIn('if', discovery)
+        self.assertNotIn('continue-on-error', discovery)
+        self.assertLess(steps.index(discovery), next(index for index, step in enumerate(steps)
+                                                   if step.get('id') == 'java'))
+
+    def test_java_changes_validate_root_configuration_before_sdk_publication(self):
+        steps = self.jobs['checks']['steps']
+        gate = next(step for step in steps if step.get('name') == 'Validate root Gradle configuration and plugin resolution')
+        self.assertEqual(gate['if'], "steps.java.outputs.run == 'true'")
+        self.assertNotIn('continue-on-error', gate)
+        self.assertNotIn('working-directory', gate)
+        self.assertEqual(gate['run'], 'python3 tools/ci/gradle_build.py --log-directory '
+                         'build/ci/gradle/contribution-configuration -- ./gradlew '
+                         '--no-daemon --no-configuration-cache help')
+        self.assertLess(next(index for index, step in enumerate(steps)
+                             if step.get('run') == 'python3 tools/ci/select_java.py'), steps.index(gate))
+        self.assertLess(steps.index(gate), next(index for index, step in enumerate(steps)
+                                               if 'publishJavaSdkToMavenLocal' in step.get('run', '')))
+
     def test_reused_foundation_preserves_component_and_sdk_suites(self):
         jobs = self.workflows['foundation']['jobs']
         for component in ('python', 'ui', 'rust', 'java', 'examples', 'core-mcp',

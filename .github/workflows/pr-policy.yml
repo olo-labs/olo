@@ -9,7 +9,7 @@ permissions:
 jobs:
   contribution-policy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -23,6 +23,10 @@ jobs:
         run: python tools/quality.py
       - name: Install validation dependencies
         run: python -m pip install -r tools/requirements.txt
+      - name: Select installed Java 21
+        run: python tools/ci/select_java.py
+      - name: Validate root Gradle configuration and plugin resolution
+        run: python tools/ci/gradle_build.py --log-directory build/ci/gradle/contribution-configuration -- ./gradlew --no-daemon --no-configuration-cache help
       - name: Enforce human attribution and release-only notes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
