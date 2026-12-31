@@ -82,6 +82,14 @@ make check PYTHON=python
 make security PYTHON=python
 ```
 
+In PowerShell, set up the same environment from the repository root:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r tools/requirements.txt
+```
+
 Windows can use `gradlew.bat` and `python tools/check.py`. Set
 `TOOLGATE_DOCKER_TOOLS=1` to run Rust, PHP and Helm in development containers when
 native tools are unavailable. Java, Node, Python and Git still run locally. Module 02
