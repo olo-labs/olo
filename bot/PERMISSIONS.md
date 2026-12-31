@@ -87,6 +87,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
 | [community-reading-guide](configurations/community-reading-guide/README.md) | `community-reading-guide` / `community-reading-guide` | `community-reading-guide-agent` | Text/models only |
 | [community-readme-outline](configurations/community-readme-outline/README.md) | `community-readme-outline` / `community-readme-outline` | `community-readme-outline-agent` | Text/models only |
+| [community-release-announcement](configurations/community-release-announcement/README.md) | `community-release-announcement` / `community-release-announcement` | `community-release-announcement-agent` | Text/models only |
 | [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
 | [community-repro-checklist](configurations/community-repro-checklist/README.md) | `community-repro-checklist` / `community-repro-checklist` | `community-repro-checklist-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
@@ -562,6 +563,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-readme-outline-general-models`, `model-group:community-readme-outline-local-ceiling`.
 - Service/capability source grants to cover: `community-readme-outline-service`.
 - Declared reachable model deployments: `community-readme-outline-local-lightweight → qwen3:0.6b`, `community-readme-outline-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-release-announcement
+
+[Bot instructions](configurations/community-release-announcement/README.md) · [Bot definition](configurations/community-release-announcement/bot.json) · [Directory grants/resources](configurations/community-release-announcement/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-release-announcement`.
+- Workflow service resources: `workflow-group:community-release-announcement`.
+- Human agent execution resources: `agent:community-release-announcement-agent`.
+- Bound Agent Groups: `community-release-announcement-agents`.
+- Model inference resources: `model-group:community-release-announcement-general-models`, `model-group:community-release-announcement-local-ceiling`.
+- Service/capability source grants to cover: `community-release-announcement-service`.
+- Declared reachable model deployments: `community-release-announcement-local-lightweight → qwen3:0.6b`, `community-release-announcement-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
