@@ -79,6 +79,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
 | [community-handoff-checklist](configurations/community-handoff-checklist/README.md) | `community-handoff-checklist` / `community-handoff-checklist` | `community-handoff-checklist-agent` | Text/models only |
 | [community-incident-timeline](configurations/community-incident-timeline/README.md) | `community-incident-timeline` / `community-incident-timeline` | `community-incident-timeline-agent` | Text/models only |
+| [community-learning-plan](configurations/community-learning-plan/README.md) | `community-learning-plan` / `community-learning-plan` | `community-learning-plan-agent` | Text/models only |
 | [community-log-brief](configurations/community-log-brief/README.md) | `community-log-brief` / `community-log-brief` | `community-log-brief-agent` | Text/models only |
 | [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
 | [community-plain-language](configurations/community-plain-language/README.md) | `community-plain-language` / `community-plain-language` | `community-plain-language-agent` | Text/models only |
@@ -441,6 +442,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-incident-timeline-general-models`, `model-group:community-incident-timeline-local-ceiling`.
 - Service/capability source grants to cover: `community-incident-timeline-service`.
 - Declared reachable model deployments: `community-incident-timeline-local-lightweight → qwen3:0.6b`, `community-incident-timeline-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-learning-plan
+
+[Bot instructions](configurations/community-learning-plan/README.md) · [Bot definition](configurations/community-learning-plan/bot.json) · [Directory grants/resources](configurations/community-learning-plan/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-learning-plan`.
+- Workflow service resources: `workflow-group:community-learning-plan`.
+- Human agent execution resources: `agent:community-learning-plan-agent`.
+- Bound Agent Groups: `community-learning-plan-agents`.
+- Model inference resources: `model-group:community-learning-plan-general-models`, `model-group:community-learning-plan-local-ceiling`.
+- Service/capability source grants to cover: `community-learning-plan-service`.
+- Declared reachable model deployments: `community-learning-plan-local-lightweight → qwen3:0.6b`, `community-learning-plan-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
