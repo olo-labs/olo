@@ -7,6 +7,12 @@ to fix one issue. For component work, continue with the
 [development guide](docs/development/README.md),
 [component map](docs/architecture/component-map.md), and component README.
 
+Prefer a no-code contribution? [Become an OLO tester](docs/testing/become-an-olo-tester.md).
+Install with one Docker command, choose one available page-testing ticket and
+submit screenshots with the feedback template. Installation and GitHub submission
+do not require a local repository checkout; source-development setup below is a
+separate path.
+
 ## Set up and choose work
 
 ```sh
