@@ -1,0 +1,29 @@
+[
+  {
+    "request": {
+      "route": "query.instant",
+      "method": "GET",
+      "query": {
+        "query": [
+          "sum(rate(http_requests_total{job=\"orders-demo\",status=~\"5..\"}[5m])) by (job)"
+        ],
+        "time": [
+          "2026-10-13T10:00:00Z"
+        ],
+        "timeout": [
+          "8s"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": {
+          "resultType": "vector",
+          "result": []
+        }
+      }
+    }
+  }
+]
