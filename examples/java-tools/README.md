@@ -67,6 +67,14 @@ toolgate pack
 
 Each example's `gradlew` runs the shared build in this directory, so the CLI works there without a Gradle install. To build against another SDK repository, such as `build/sdk-repo` from `./gradlew publishJavaSdkLocally`, pass `-PtoolgateSdkRepo=<path or URL>`. The SDK plugin version comes from the repository's generated `VERSION` file; outside this repository, set `-PtoolgateSdkVersion=<installed SDK version>` explicitly.
 
+From the repository root, `bash examples/run-java-examples.sh` builds and checks
+the Java, mocked and bot tool packages, then checks their extracted jars. MCP
+discovery starts with an empty environment. If startup requires globals or a
+verified caller, discovery uses the package's checked-in
+`toolgate.dev.example.json` in development mode, still without inherited settings.
+This is a discovery smoke test; it does not qualify live Jenkins or Prometheus
+access. Trigger-only packages instead receive their example trigger configuration.
+
 ## Run one
 
 **From an MCP client** (Claude Desktop, an IDE), standalone. Give each package's fat jar its settings as environment variables, upper-cased:

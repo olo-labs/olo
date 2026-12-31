@@ -21,6 +21,13 @@ run for all changed paths, alongside the focused contributor checks. Fork CI
 does not invoke production image qualification, coverage/Sonar or publishers;
 the main ToolGate CI push graph remains excluded from forks.
 
+The focused contributor checks run Java example discovery regressions on every
+push before the conditional Java build. These exercise the shared smoke runner's
+required-global and caller-identity development fixtures, environment isolation
+and startup rejection behavior with stub build tools. The reused foundation
+examples job separately builds the real packages and checks their extracted jars;
+the fast regressions do not qualify those packages or live upstream services.
+
 ## macOS child execution and capacity
 
 All macOS stages use the isolated `macos-worker.yml` child workflow.

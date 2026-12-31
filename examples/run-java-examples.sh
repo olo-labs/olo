@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Builds, tests and packs every Java example tool (java-tools and mocked-tools) against the SDK in this checkout, then
-# proves each package's fat jar lists its tools with `java -jar` and an empty environment, as a device runs it, or, for
+# proves each package's fat jar lists its tools with `java -jar` and an isolated environment, or, for
 # a package of triggers alone, starts and stops its trigger in trigger mode. Needs a JDK and cargo.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -30,9 +30,9 @@ for package in "$here"/java-tools/*/build/toolgate/*.olotool "$here"/mocked-tool
   mkdir -p "$out/$name"
   (cd "$out/$name" && jar xf "$package" artifacts/tool.jar)
   (cd "$out/$name" && echo "$request" | env -i "$java" -jar artifacts/tool.jar >"$out/$name.txt" 2>"$out/$name.log") || true
-  if grep -q 'needs a verified identity' "$out/$name.txt" "$out/$name.log"; then
-    # A tool that acts for the caller refuses to start without an identity verifier; prove it with its dev claims instead.
-    dev="$(dirname "$package")/../../toolgate.dev.example.json"
+  dev="$(dirname "$package")/../../toolgate.dev.example.json"
+  if [ -f "$dev" ] && grep -Eq 'needs a verified identity|CONFIGURATION: global .+ is required;' "$out/$name.txt" "$out/$name.log"; then
+    # Discovery can require globals or a verified caller. Use only the checked-in fictional development fixture.
     (cd "$out/$name" && echo "$request" | env -i TOOLGATE_MODE=development "TOOLGATE_DEV_JSON=$dev" "$java" -jar artifacts/tool.jar \
       >"$out/$name.txt" 2>"$out/$name.log") || true
   fi
