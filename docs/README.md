@@ -11,7 +11,7 @@ devices and runtime access. Start with the guide for the task you are doing.
 | Bot authors | [Community help](help/README.md), [examples](../bot/README.md) |
 | Domain users adapting a bot | [Tune prompts/configuration with monitoring](help/tune-bots.md) |
 | Tool authors | [Tool SDK guide](../TOOL-SDK-GUIDE.md), [SDK specifications](../tool-sdk/README.md) |
-| Contributors | [First contribution walkthrough and starter tasks](contributors/good-first-contributions.md), [contribution rules](../CONTRIBUTING.md), [verification](testing/README.md) |
+| Contributors | [First contribution walkthrough and starter tasks](contributors/good-first-contributions.md), [Development setup](development/README.md), [contribution rules](../CONTRIBUTING.md), [verification](testing/README.md) |
 | Operators | [Deployment](deployment/README.md), [operations](operations/README.md), [recovery](enterprise-access-control/operations.md) |
 | Security reviewers | [Security model](security/README.md), [enterprise evaluation](enterprise-access-control/README.md) |
 
