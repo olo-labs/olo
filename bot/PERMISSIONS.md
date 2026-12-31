@@ -71,6 +71,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-decision-notes](configurations/community-decision-notes/README.md) | `community-decision-notes` / `community-decision-notes` | `community-decision-notes-agent` | Text/models only |
 | [community-demo-observations](configurations/community-demo-observations/README.md) | `community-demo-observations` / `community-demo-observations` | `community-demo-observations-agent` | Text/models only |
 | [community-documentation-review](configurations/community-documentation-review/README.md) | `community-documentation-review` / `community-documentation-review` | `community-documentation-review-agent` | Text/models only |
+| [community-exercise-hints](configurations/community-exercise-hints/README.md) | `community-exercise-hints` / `community-exercise-hints` | `community-exercise-hints-agent` | Text/models only |
 | [community-feature-brief](configurations/community-feature-brief/README.md) | `community-feature-brief` / `community-feature-brief` | `community-feature-brief-agent` | Text/models only |
 | [community-feedback-themes](configurations/community-feedback-themes/README.md) | `community-feedback-themes` / `community-feedback-themes` | `community-feedback-themes-agent` | Text/models only |
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
@@ -312,6 +313,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-documentation-review-general-models`, `model-group:community-documentation-review-local-ceiling`.
 - Service/capability source grants to cover: `community-documentation-review-service`.
 - Declared reachable model deployments: `community-documentation-review-local-lightweight → qwen3:0.6b`, `community-documentation-review-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-exercise-hints
+
+[Bot instructions](configurations/community-exercise-hints/README.md) · [Bot definition](configurations/community-exercise-hints/bot.json) · [Directory grants/resources](configurations/community-exercise-hints/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-exercise-hints`.
+- Workflow service resources: `workflow-group:community-exercise-hints`.
+- Human agent execution resources: `agent:community-exercise-hints-agent`.
+- Bound Agent Groups: `community-exercise-hints-agents`.
+- Model inference resources: `model-group:community-exercise-hints-general-models`, `model-group:community-exercise-hints-local-ceiling`.
+- Service/capability source grants to cover: `community-exercise-hints-service`.
+- Declared reachable model deployments: `community-exercise-hints-local-lightweight → qwen3:0.6b`, `community-exercise-hints-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
