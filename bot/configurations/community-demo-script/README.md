@@ -15,7 +15,7 @@ Draft a short demonstration script from the supplied facts. Paste the source tex
    ```
 
    Use a fresh version after editing a revision you have already imported.
-3. Open the generated `olo-profiles-<version>.json` inventory for the version passed to `--version`; for example, `olo-profiles-1.0.0-community.local.1.json`. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in the same PowerShell session from the repository root to configure the credential on the same debug installation:
+3. Open the generated `olo-profiles-*.json` inventory in the output directory and check that its `version` field matches the version passed to `--version`. The filename is derived from that version with unsupported characters replaced and a hash suffix added when the version was transformed (for example, `--version 1.0.0+demo.2` writes `olo-profiles-1.0.0-demo.2-9a6f5458.json`). Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in the same PowerShell session from the repository root to configure the credential on the same debug installation:
 
    ```powershell
    & $debugPython debug/profiled/ollama.py vault
