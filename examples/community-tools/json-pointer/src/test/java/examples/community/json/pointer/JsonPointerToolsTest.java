@@ -50,6 +50,14 @@ class JsonPointerToolsTest {
     }
 
     @Test
+    void rejectsUnsupportedNumberExponents() {
+        try (ToolHarness tools = ToolHarness.builder().build()) {
+            rejects(tools, "1e99999999999", "");
+            rejects(tools, "{\"a\":1,\"b\":1e99999999999}", "/a");
+        }
+    }
+
+    @Test
     void boundsTheWholeInput() {
         try (ToolHarness tools = ToolHarness.builder().build()) {
             String thousand = "[" + "0,".repeat(999) + "1]";
@@ -57,7 +65,9 @@ class JsonPointerToolsTest {
             rejects(tools, "{\"a\":1,\"b\":[0," + thousand.substring(1) + "}", "/a");
             selects(tools, " ".repeat(65535) + "0", "", "0");
             rejects(tools, "\"" + "é".repeat(32768) + "\"", "");
-            rejects(tools, "{}", "/" + "x".repeat(65536));
+            String key = "~".repeat(32767);
+            selects(tools, "{\"" + key + "x\":0}", "/" + "~0".repeat(32767) + "x", "0");
+            rejects(tools, "{\"" + key + "~\":0}", "/" + "~0".repeat(32768));
         }
     }
 }

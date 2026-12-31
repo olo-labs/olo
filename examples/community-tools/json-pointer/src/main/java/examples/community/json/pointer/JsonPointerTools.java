@@ -55,8 +55,8 @@ public class JsonPointerTools {
             JsonNode selected = root.at(pointer);
             if (selected.isMissingNode()) throw new ToolInputError("The pointer does not select an existing value.");
             return new Result(JSON.writeValueAsString(selected));
-        } catch (JsonProcessingException e) {
-            throw new ToolInputError("Supply one valid JSON document with unique object keys.");
+        } catch (JsonProcessingException | NumberFormatException e) {
+            throw new ToolInputError("Supply one valid JSON document with unique object keys and supported numbers.");
         }
     }
 

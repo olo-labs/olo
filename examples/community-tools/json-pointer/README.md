@@ -17,8 +17,8 @@ with sorted object keys, including quotes for a selected string. The parser is t
 already provided by the ToolGate Java MCP runtime.
 
 Each input is limited to 64 KiB of UTF-8 and every array to 1,000 elements.
-Missing paths, malformed escapes, invalid JSON, duplicate object keys and oversized inputs
-return `INVALID_ARGUMENT`. A selected JSON null is a successful lookup.
+Missing paths, malformed escapes, invalid JSON, duplicate object keys, unsupported number
+exponents and oversized inputs return `INVALID_ARGUMENT`. A selected JSON null is a successful lookup.
 
 With JDK 21 and the [CLI and Java SDK](../../../TOOL-SDK-GUIDE.md) installed, run from this folder:
 
