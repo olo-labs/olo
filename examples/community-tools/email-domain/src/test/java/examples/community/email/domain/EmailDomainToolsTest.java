@@ -32,6 +32,9 @@ class EmailDomainToolsTest {
             assertEquals("INVALID_ARGUMENT", tools.call(NAME, Map.of("email", "demo.example.com")).errorCode());
             assertEquals("INVALID_ARGUMENT", tools.call(NAME, Map.of("email", "")).errorCode());
             assertEquals("INVALID_ARGUMENT", tools.call(NAME, Map.of("email", "demo@example.com ")).errorCode());
+            assertEquals("INVALID_ARGUMENT", tools.call(NAME, Map.of("email", "demo@ex\u00e4mple.com")).errorCode());
+            assertEquals("INVALID_ARGUMENT",
+                    tools.call(NAME, Map.of("email", "a".repeat(65537) + "@example.com")).errorCode());
         }
     }
 }
