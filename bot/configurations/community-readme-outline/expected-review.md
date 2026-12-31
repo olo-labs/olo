@@ -1,7 +1,7 @@
 <!-- Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0 -->
 # Review the three samples
 
-Expect a JSON result with a `summary` string containing Purpose, Install, Usage, Limits in order. Wording may vary.
+Expect a JSON result with a `summary` string containing Purpose, Install, Usage, Limits in order. Wording may vary. Do not add facts the input does not state; mark missing details unknown.
 
 | Input | What to check |
 |---|---|

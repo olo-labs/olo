@@ -8,11 +8,13 @@ Suggest a README outline for a small project. Paste the source text in the run d
 1. Start the [local debug stack](../../../debug/profiled/README.md#real-local-model-bots-start-here) with Ollama and sign in. This manual workflow uses the local `qwen3:0.6b` model and needs no tool archive, device or trigger.
 2. To adjust the wording, edit the `systemPrompt` for `community-readme-outline-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration:
 
-   ```sh
-   python3 bot/build.py --configuration community-readme-outline --version 1.0.0-community.local.1 --output build/community/readme-outline
+   ```powershell
+   . .\debug\profiled\python.ps1
+   $debugPython = Find-DebugPython
+   & $debugPython bot/build.py --configuration community-readme-outline --version 1.0.0-community.local.1 --output build/community/readme-outline
    ```
 
-   Use a fresh version after editing a revision you have already imported.
+   Use a fresh version after editing a revision you have already imported. Other shells need Python 3.11 or later on `PATH` to run the same command.
 3. Open the generated `olo-profiles-1.0.0-community.local.1.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in PowerShell from the repository root to configure the credential on the same debug installation:
 
    ```powershell
