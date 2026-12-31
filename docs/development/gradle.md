@@ -238,22 +238,26 @@ First publish contracts locally:
 ./gradlew :contracts-java:publishToMavenLocal
 ```
 
+The Control build defaults `contractsVersion` to the version specified in
+`packages/contracts/VERSION`. No explicit version override is needed.
+
 Then:
 
 ```bash
 ./gradlew \
   -PusePublishedContracts=true \
-  -PcontractsVersion=0.1.0-SNAPSHOT \
-  :control-plane:build \
+  :control-plane:build
 ```
 
 The Java modules then resolve:
 
 ```text
-io.github.olo-labs:toolgate-contracts:0.1.0-SNAPSHOT
+io.github.olo-labs:toolgate-contracts:<current-version>
 ```
 
-from Maven Local instead of the workspace project.
+from Maven Local instead of the workspace project. Replace
+`<current-version>` with the version currently specified in
+`packages/contracts/VERSION`.
 
 This test proves that repository separation will not require Java source import changes.
 
