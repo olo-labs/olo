@@ -6,7 +6,15 @@ Draft a concise project update from the supplied facts. Paste the source text in
 ## Build and run
 
 1. Start the [local debug stack](../../../debug/profiled/README.md#real-local-model-bots-start-here) with Ollama and sign in. This manual workflow uses the local `qwen3:0.6b` model and needs no tool archive, device or trigger.
-2. To adjust the wording, edit the `systemPrompt` for `community-project-update-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration:
+2. To adjust the wording, edit the `systemPrompt` for `community-project-update-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration. On Windows, use the debug stack's private Python so the build works without a system Python:
+
+   ```powershell
+   . .\debug\profiled\python.ps1
+   $debugPython = Find-DebugPython
+   & $debugPython bot/build.py --configuration community-project-update --version 1.0.0-community.local.1 --output build/community/project-update
+   ```
+
+   With Python 3.11+ on `PATH`, this `sh` command is equivalent:
 
    ```sh
    python3 bot/build.py --configuration community-project-update --version 1.0.0-community.local.1 --output build/community/project-update
