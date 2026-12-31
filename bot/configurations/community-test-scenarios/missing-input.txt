@@ -1,0 +1,1 @@
+Function goal: trim leading and trailing spaces; reject non-string input.

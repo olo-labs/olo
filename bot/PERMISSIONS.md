@@ -88,6 +88,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-scope-trimmer](configurations/community-scope-trimmer/README.md) | `community-scope-trimmer` / `community-scope-trimmer` | `community-scope-trimmer-agent` | Text/models only |
 | [community-status-message](configurations/community-status-message/README.md) | `community-status-message` / `community-status-message` | `community-status-message-agent` | Text/models only |
 | [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
+| [community-test-scenarios](configurations/community-test-scenarios/README.md) | `community-test-scenarios` / `community-test-scenarios` | `community-test-scenarios-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
 | [governed-file-processing](configurations/governed-file-processing/README.md) | `governed-file-processing` / `governed-file-processing` | `governed-file-processing-langchain-linux-agent` | File tools and watcher |
 | [hotswap-demo-a](configurations/hotswap-demo-a/README.md) | `hotswap-demo` / `hotswap-demo` | `hotswap-langchain-linux-agent` | File tools and watcher |
@@ -567,6 +568,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-study-cards-general-models`, `model-group:community-study-cards-local-ceiling`.
 - Service/capability source grants to cover: `community-study-cards-service`.
 - Declared reachable model deployments: `community-study-cards-local-lightweight → qwen3:0.6b`, `community-study-cards-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-test-scenarios
+
+[Bot instructions](configurations/community-test-scenarios/README.md) · [Bot definition](configurations/community-test-scenarios/bot.json) · [Directory grants/resources](configurations/community-test-scenarios/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-test-scenarios`.
+- Workflow service resources: `workflow-group:community-test-scenarios`.
+- Human agent execution resources: `agent:community-test-scenarios-agent`.
+- Bound Agent Groups: `community-test-scenarios-agents`.
+- Model inference resources: `model-group:community-test-scenarios-general-models`, `model-group:community-test-scenarios-local-ceiling`.
+- Service/capability source grants to cover: `community-test-scenarios-service`.
+- Declared reachable model deployments: `community-test-scenarios-local-lightweight → qwen3:0.6b`, `community-test-scenarios-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
