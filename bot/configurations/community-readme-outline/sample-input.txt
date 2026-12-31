@@ -1,0 +1,1 @@
+Project: offline text counter. Inputs: pasted text. Outputs: word counts. Requires Python.
