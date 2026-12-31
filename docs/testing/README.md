@@ -106,9 +106,17 @@ remain useful only with their recorded scope and limitations.
 
 ## Actual knowledge target qualification
 
-Run tools/security/knowledge.py --knowledge-source /path/to/olo-mono/olo-knowledge
---gradle /path/to/gradle-8.12/bin/gradle after checking out the coordinated target
-feature branch. It publishes this SDK and runs real PostgreSQL/TLS/vector/corpus
+After checking out the coordinated target feature branch, run this from the repository root,
+replacing the two placeholder paths with the local olo-knowledge checkout and the Gradle 8.12
+executable:
+
+```sh
+python tools/security/knowledge.py \
+  --knowledge-source /path/to/olo-mono/olo-knowledge \
+  --gradle /path/to/gradle-8.12/bin/gradle
+```
+
+It publishes this SDK and runs real PostgreSQL/TLS/vector/corpus
 component qualification, retaining source/SDK-bound evidence under
 build/security/knowledge/conformance.json. The component uses scripted Control;
 full-stack and production SLO acceptance remain separate. The --verify-only mode
