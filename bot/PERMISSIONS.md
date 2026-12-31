@@ -88,6 +88,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
 | [community-repro-checklist](configurations/community-repro-checklist/README.md) | `community-repro-checklist` / `community-repro-checklist` | `community-repro-checklist-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
+| [community-review-brief](configurations/community-review-brief/README.md) | `community-review-brief` / `community-review-brief` | `community-review-brief-agent` | Text/models only |
 | [community-runbook-outline](configurations/community-runbook-outline/README.md) | `community-runbook-outline` / `community-runbook-outline` | `community-runbook-outline-agent` | Text/models only |
 | [community-sample-data-inventory](configurations/community-sample-data-inventory/README.md) | `community-sample-data-inventory` / `community-sample-data-inventory` | `community-sample-data-inventory-agent` | Text/models only |
 | [community-scope-trimmer](configurations/community-scope-trimmer/README.md) | `community-scope-trimmer` / `community-scope-trimmer` | `community-scope-trimmer-agent` | Text/models only |
@@ -573,6 +574,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-retrospective-general-models`, `model-group:community-retrospective-local-ceiling`.
 - Service/capability source grants to cover: `community-retrospective-service`.
 - Declared reachable model deployments: `community-retrospective-local-lightweight → qwen3:0.6b`, `community-retrospective-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-review-brief
+
+[Bot instructions](configurations/community-review-brief/README.md) · [Bot definition](configurations/community-review-brief/bot.json) · [Directory grants/resources](configurations/community-review-brief/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-review-brief`.
+- Workflow service resources: `workflow-group:community-review-brief`.
+- Human agent execution resources: `agent:community-review-brief-agent`.
+- Bound Agent Groups: `community-review-brief-agents`.
+- Model inference resources: `model-group:community-review-brief-general-models`, `model-group:community-review-brief-local-ceiling`.
+- Service/capability source grants to cover: `community-review-brief-service`.
+- Declared reachable model deployments: `community-review-brief-local-lightweight → qwen3:0.6b`, `community-review-brief-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
