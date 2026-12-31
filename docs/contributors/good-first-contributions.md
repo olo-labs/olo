@@ -95,8 +95,8 @@ from **Code**. Replace `YOUR-USERNAME` below before running these commands in
 PowerShell or a POSIX shell:
 
 ```sh
-git clone https://github.com/YOUR-USERNAME/olo-toolgate.git
-cd olo-toolgate
+git clone https://github.com/YOUR-USERNAME/olo.git
+cd olo
 git switch -c codex/docs-sdk-language-table
 ```
 
