@@ -92,6 +92,20 @@ class EndpointCheckTest {
     }
 
     @Test
+    void downOnATimeoutAfterTheRequestWasSent() {
+        try (ToolHarness tools = ToolHarness.builder()
+                .exchange(RecordedExchange.on("health.one").variable("a", "health").fail(RecordedExchange.Failure.TIMEOUT_AFTER_SEND))
+                .build()) {
+            JsonNode out = tools.call("check", Map.of()).output();
+            assertFalse(out.path("up").asBoolean(), out.toString());
+            assertEquals(0, out.path("httpStatus").asInt());
+            assertEquals("", out.path("reportedStatus").asText());
+            assertEquals("UPSTREAM_TIMEOUT", out.path("reason").asText());
+            assertEquals(1, tools.routeCalls().size());
+        }
+    }
+
+    @Test
     void reachesOnlyTheDeclaredShapes() {
         try (ToolHarness tools = ToolHarness.builder().build()) {
             assertEquals("INVALID_ARGUMENT", tools.call("check", Map.of("path", "a/b/c")).errorCode());

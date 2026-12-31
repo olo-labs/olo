@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from tests.ci.native_matrix import default_rows
 from unittest.mock import patch
 import zipfile
 
@@ -145,7 +146,7 @@ class JavaLaneTests(unittest.TestCase):
             self.assertEqual('foundation', jobs['coverage']['needs'])
             self.assertTrue(jobs['coverage']['with']['dependency_seed'])
         native = self.workflow('client.yml')['jobs']['native']
-        self.assertEqual(6, len(native['strategy']['matrix']['include']))
+        self.assertEqual(4, len(default_rows(native)))
         gate = next(step for step in native['steps'] if 'runtime_check.py' in step.get('run', ''))
         self.assertIn('--core-packages build/core-mcp', gate['run'])
         self.assertFalse(any(step.get('uses') == './.github/actions/java-dependency-cache' for step in native['steps']))

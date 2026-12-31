@@ -1,0 +1,19 @@
+{
+  "mode": "development",
+  "destinations": {
+    "PrometheusApiHost": "http://127.0.0.1:18090"
+  },
+  "globals": {
+    "NamedQueries": {
+      "orders-error-rate": "sum(rate(http_requests_total{job=\"orders-demo\",status=~\"5..\"}[5m])) by (job)"
+    },
+    "AllowedAlertNames": "OrdersHighErrorRate",
+    "MaxSeries": 100
+  },
+  "secrets": {
+    "PrometheusAuthorization": "Bearer fictional-prometheus-token"
+  },
+  "claims": {
+    "sub": "demo"
+  }
+}

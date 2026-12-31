@@ -1,0 +1,13 @@
+[
+  {
+    "request": {
+      "route": "build.get", "method": "GET",
+      "variables": { "jobName": "orders-demo", "buildNumber": "42" },
+      "query": { "tree": ["number,building,result,timestamp,duration,displayName"] }
+    },
+    "response": {
+      "status": 200,
+      "body": { "number": 42, "building": true, "result": null, "timestamp": 1700000000000, "duration": 0, "displayName": "#42" }
+    }
+  }
+]

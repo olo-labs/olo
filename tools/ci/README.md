@@ -96,12 +96,19 @@ Supported job bodies are `preflight.metadata`, the foundation gate groups
 `staged`. Use `plan` to see the current inventory before selecting jobs.
 
 GitHub runs [branch CI](../../docs/development/ci-admission.md) on pushes.
-Forks run Contributor CI. Upstream feature branches run ToolGate CI, and
+Forks outside `olo-labs` run Contributor CI, including the shared preflight,
+foundation build/test suites and six-platform native tests on every branch push.
+Upstream feature branches run ToolGate CI, and
 upstream main requires a merged PR for the exact commit with a title starting
 with `RC:`. The PR contribution policy runs on pull requests.
 Commit messages and manual comments do not override PR title admission.
 Local replay runs selected job bodies independently of these hosted
 trigger rules.
+
+All macOS execution uses the [child runner capacity policy](../../docs/development/ci-check-ownership.md#macos-child-execution-and-capacity).
+Linux controllers distinguish GitHub's confirmed never-assigned runner from
+actual execution failure. Their authenticated dispatch/import is covered by
+offline regressions, but live child hand-off is outside local replay coverage.
 
 The first replay builds [`local.Dockerfile`](local.Dockerfile), downloads toolchains
 and can use several GB. Replay runs in a privileged Linux container with its own

@@ -1,0 +1,10 @@
+[
+  {
+    "request": {
+      "route": "build.get", "method": "GET",
+      "variables": { "jobName": "orders-demo", "buildNumber": "43" },
+      "query": { "tree": ["number,building,result,timestamp,duration,displayName"] }
+    },
+    "response": { "status": 404, "bodyText": "No such build" }
+  }
+]

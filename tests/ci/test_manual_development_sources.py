@@ -169,11 +169,15 @@ class ManualSourceTests(unittest.TestCase):
             return yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())
         ci = workflow('ci')
         self.assertNotIn('release', ci['jobs'])
-        self.assertTrue(all(level == 'read' for level in ci['permissions'].values()))
+        self.assertEqual(ci['permissions']['actions'], 'write')
+        self.assertTrue(all(level == 'read' for scope,level in ci['permissions'].items() if scope != 'actions'))
         manual_flow = workflow('manual-development-release')
         self.assertEqual(set(manual_flow['on']['workflow_dispatch']['inputs']), {'source_branch'})
-        for job in manual_flow['jobs'].values():
-            self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')")
+        for name,job in manual_flow['jobs'].items():
+            condition="github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')"
+            if name=='build': condition+=" && needs.native.outputs.ready == 'true'"
+            if name=='publish': condition+=" && needs.foundation.outputs.macos_complete == 'true' && needs.native.outputs.complete == 'true'"
+            self.assertEqual(job['if'],condition)
         source_step=next(s for s in manual_flow['jobs']['select']['steps'] if s.get('id')=='source')
         self.assertEqual(source_step['env']['SOURCE_COMMIT'],'latest')
         self.assertEqual(source_step['env']['SOURCE_BRANCH'],'${{ inputs.source_branch }}')
@@ -186,6 +190,11 @@ class ManualSourceTests(unittest.TestCase):
             for job_name, job in workflow(name)['jobs'].items():
                 steps = job['steps']
                 checkout = next((s for s in steps if s.get('uses','').startswith('actions/checkout@')), None)
+                if name=='client' and job_name=='native-macos':
+                    self.assertEqual(checkout['with']['ref'],'${{ github.workflow_sha }}')
+                    self.assertFalse(checkout['with']['persist-credentials'])
+                    self.assertEqual(job['permissions']['actions'],'write')
+                    continue
                 if checkout is None:
                     # The images release gate only reads stage results; it never builds source.
                     self.assertEqual((name, job_name), ('images', 'verify'))

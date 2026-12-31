@@ -1,0 +1,51 @@
+[
+  {
+    "request": {
+      "route": "query.range",
+      "method": "GET",
+      "query": {
+        "query": [
+          "sum(rate(http_requests_total{job=\"orders-demo\",status=~\"5..\"}[5m])) by (job)"
+        ],
+        "start": [
+          "2026-10-13T10:00:00Z"
+        ],
+        "end": [
+          "2026-10-13T10:01:00Z"
+        ],
+        "step": [
+          "60"
+        ],
+        "timeout": [
+          "8s"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": {
+          "resultType": "matrix",
+          "result": [
+            {
+              "metric": {
+                "job": "orders-demo"
+              },
+              "values": [
+                [
+                  1791885600,
+                  "NaN"
+                ],
+                [
+                  1791885660,
+                  "+Inf"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+]

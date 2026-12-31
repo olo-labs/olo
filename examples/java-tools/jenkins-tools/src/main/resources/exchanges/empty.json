@@ -1,0 +1,6 @@
+[
+  {
+    "request": { "route": "jobs.list", "query": { "tree": ["jobs[name,color,lastBuild[number]]"] } },
+    "response": { "status": 200, "body": { "jobs": [] } }
+  }
+]

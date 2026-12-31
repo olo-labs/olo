@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { ClientDownloadManifest, ClientInstallerManifest } from '@olo-labs/toolgate-contracts';
-test.skip(process.env.UI_TEST_DOWNLOADS_EXPECTED !== 'true', 'Requires a real three-platform release image');
+test.skip(process.env.UI_TEST_DOWNLOADS_EXPECTED !== 'true', 'Requires a validated native client bundle');
 // A fresh context per platform prevents Chromium's burst-download limiter from
 // blocking later files on fast Linux runners. Each test still downloads both CPUs.
 for (const platform of ['WINDOWS','MACOS','LINUX'] as const) {
@@ -18,6 +18,11 @@ test(`anonymous ${platform} downloads have matching checksums and accessible sta
   const manifest = await response.json() as ClientDownloadManifest;
   const labels = {WINDOWS:'Windows',MACOS:'macOS',LINUX:'Linux'};
   const native=manifest.artifacts.filter(artifact=>artifact.platform===platform);
+  const expectedTargets=process.env.UI_TEST_DOWNLOAD_TARGETS?.split(',');
+  if (expectedTargets) {
+    expect(manifest.artifacts.map(artifact=>artifact.target).sort()).toEqual([...expectedTargets].sort());
+    test.skip(platform==='MACOS' && native.length===0, 'macOS runner capacity unavailable');
+  }
   expect(native.length).toBeGreaterThan(0);
   if (platform === 'WINDOWS') await expect(page.locator('a[href$=".zip"]')).toHaveCount(0);
   for (const artifact of native.filter(a=>a.platform !== 'WINDOWS')) {

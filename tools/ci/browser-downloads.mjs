@@ -17,9 +17,10 @@ async function run(args,env=process.env) {
 }
 if (!process.argv.includes('--skip-build')) await run(['run','ui:build']);
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-async function verifyDownloads(version,experience=false) {
+async function verifyDownloads(version,experience=false,includeMac=true) {
   const archives=[],installers=[],assets=new Map();
   for(const [platform,os,suffix] of [['WINDOWS','pc-windows-msvc','setup.exe'],['MACOS','apple-darwin','dmg'],['LINUX','unknown-linux-gnu','run']]) {
+    if(platform==='MACOS'&&!includeMac)continue;
     for(const architecture of ['x86_64','aarch64']) {
       const target=`${architecture}-${os}`;
       for(const setup of [false,true]) {
@@ -65,9 +66,10 @@ async function verifyDownloads(version,experience=false) {
   try {
     console.log(`Browser download cache policy: ${version}`);
     await run(['--workspace','@olo-labs/toolgate-admin-ui','run','e2e','--','downloads.spec.ts',...(experience?['experience.spec.ts']:[])],
-      {...process.env,UI_TEST_ORIGIN:`http://127.0.0.1:${server.address().port}`,UI_TEST_DOWNLOADS_EXPECTED:'true',UI_TEST_EXPERIENCE:String(experience)});
+      {...process.env,UI_TEST_ORIGIN:`http://127.0.0.1:${server.address().port}`,UI_TEST_DOWNLOADS_EXPECTED:'true',UI_TEST_EXPERIENCE:String(experience),UI_TEST_DOWNLOAD_TARGETS:archives.map(artifact=>artifact.target).sort().join(',')});
   } finally {await new Promise(done=>server.close(done));}
 }
 // Exercise both policies regardless of whether the checkout is a prerelease or final release.
 await verifyDownloads(version,true);
 await verifyDownloads(version.includes('-')?version.split('-')[0]:`${version}-dev`);
+await verifyDownloads(version,false,false);

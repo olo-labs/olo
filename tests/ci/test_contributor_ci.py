@@ -1,0 +1,76 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+"""Keep contributor build/test coverage fork-only and shared with upstream."""
+from pathlib import Path
+import unittest
+from tests.ci.native_matrix import default_rows
+
+from tools.ci import local
+
+
+ROOT = Path(__file__).resolve().parents[2]
+FORK_ONLY = ("github.event.repository.fork == true && "
+             "github.repository_owner != 'olo-labs' && !github.event.deleted")
+
+
+class ContributorCiTests(unittest.TestCase):
+    def setUp(self):
+        self.workflows = local.load_workflows()
+        self.workflow = self.workflows['fork-ci']
+        self.jobs = self.workflow['jobs']
+
+    def test_every_push_job_excludes_upstream_non_forks_and_deletions(self):
+        self.assertEqual(self.workflow['on'], {'push': {'branches': ['**']}})
+        self.assertEqual(self.workflow['permissions'],
+                         {'contents': 'read', 'pull-requests': 'read', 'actions': 'write', 'checks': 'read'})
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(job['if'], FORK_ONLY)
+                for field in ('environment', 'secrets', 'continue-on-error'):
+                    self.assertNotIn(field, job)
+
+    def test_all_build_test_stages_use_current_shared_workflows(self):
+        expected = {
+            'preflight': {'uses': './.github/workflows/preflight.yml',
+                          'with': {'shared_checks': True}},
+            'build-and-unit-tests': {'needs': 'preflight',
+                                     'uses': './.github/workflows/foundation.yml'},
+            'native-build-and-unit-tests': {
+                'needs': 'build-and-unit-tests',
+                'uses': './.github/workflows/client.yml',
+                'with': {'shared_checks': True, 'run_tests': True}},
+        }
+        self.assertEqual(set(self.jobs), {'checks', *expected})
+        for name, fields in expected.items():
+            with self.subTest(job=name):
+                self.assertEqual(self.jobs[name], dict(fields, **{'if': FORK_ONLY}))
+        inventory = {row['id']: row for row in local.inventory(self.workflows)}
+        for name in expected:
+            self.assertEqual(inventory['fork-ci.'+name]['kind'], 'reusable')
+
+    def test_reused_foundation_preserves_component_and_sdk_suites(self):
+        jobs = self.workflows['foundation']['jobs']
+        for component in ('python', 'ui', 'rust', 'java', 'examples', 'core-mcp',
+                          'trigger-package-tests', 'python-sdk', 'dotnet-sdk'):
+            with self.subTest(component=component):
+                self.assertIn(component, jobs['check']['needs'])
+        commands = '\n'.join(step.get('run', '') for step in jobs['python']['steps'])
+        self.assertIn('python tools/check.py --ci-common --ci-part python', commands)
+        # This entry point includes standalone runtime and Quickstart unit suites.
+        checker = (ROOT/'tools/check.py').read_text(encoding='utf-8')
+        self.assertIn("python('tools/workflows/check.py')", checker)
+        self.assertIn("'-s','tests/quickstart'", checker)
+
+    def test_native_coverage_keeps_all_six_platforms_and_reports_all_failures(self):
+        native = self.workflows['client']['jobs']['native']
+        targets = default_rows(native) + self.workflows['client']['jobs']['native-macos']['strategy']['matrix']['include']
+        self.assertEqual(len(targets), 6)
+        self.assertEqual({entry['target'] for entry in targets}, {
+            'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu',
+            'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc',
+            'x86_64-apple-darwin', 'aarch64-apple-darwin'})
+        self.assertFalse(native['strategy']['fail-fast'])
+
+
+if __name__ == '__main__':
+    unittest.main()

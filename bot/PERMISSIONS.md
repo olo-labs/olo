@@ -81,6 +81,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
 | [community-reading-guide](configurations/community-reading-guide/README.md) | `community-reading-guide` / `community-reading-guide` | `community-reading-guide-agent` | Text/models only |
 | [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
+| [community-repro-checklist](configurations/community-repro-checklist/README.md) | `community-repro-checklist` / `community-repro-checklist` | `community-repro-checklist-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
 | [community-runbook-outline](configurations/community-runbook-outline/README.md) | `community-runbook-outline` / `community-runbook-outline` | `community-runbook-outline-agent` | Text/models only |
 | [community-sample-data-inventory](configurations/community-sample-data-inventory/README.md) | `community-sample-data-inventory` / `community-sample-data-inventory` | `community-sample-data-inventory-agent` | Text/models only |
@@ -461,6 +462,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-reply-outline-general-models`, `model-group:community-reply-outline-local-ceiling`.
 - Service/capability source grants to cover: `community-reply-outline-service`.
 - Declared reachable model deployments: `community-reply-outline-local-lightweight → qwen3:0.6b`, `community-reply-outline-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-repro-checklist
+
+[Bot instructions](configurations/community-repro-checklist/README.md) · [Bot definition](configurations/community-repro-checklist/bot.json) · [Directory grants/resources](configurations/community-repro-checklist/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-repro-checklist`.
+- Workflow service resources: `workflow-group:community-repro-checklist`.
+- Human agent execution resources: `agent:community-repro-checklist-agent`.
+- Bound Agent Groups: `community-repro-checklist-agents`.
+- Model inference resources: `model-group:community-repro-checklist-general-models`, `model-group:community-repro-checklist-local-ceiling`.
+- Service/capability source grants to cover: `community-repro-checklist-service`.
+- Declared reachable model deployments: `community-repro-checklist-local-lightweight → qwen3:0.6b`, `community-repro-checklist-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.

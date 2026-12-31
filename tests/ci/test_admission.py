@@ -41,12 +41,29 @@ class AdmissionTests(unittest.TestCase):
             events=document.get('on',document.get(True,{}))
             if not any(event in events for event in ('push','pull_request','workflow_dispatch','workflow_run','schedule','issue_comment')):
                 continue
+            if path.name=='macos-worker.yml':
+                self.assertEqual(set(events),{'workflow_dispatch','push'})
+                self.assertEqual(events['push'],{'paths':['.github/workflows/macos-worker.yml']})
+                self.assertEqual(set(document['jobs']),{'register','validate','native','sdk'})
+                self.assertEqual(document['jobs']['register']['if'],"github.event_name == 'push'")
+                self.assertEqual(document['jobs']['validate']['if'],"github.event_name == 'workflow_dispatch'")
+                self.assertEqual(document['jobs']['native']['needs'],'validate')
+                self.assertEqual(document['jobs']['sdk']['needs'],'validate')
+                self.assertEqual(document['jobs']['validate']['permissions'],
+                                 {'contents':'read','actions':'read','pull-requests':'read'})
+                self.assertNotIn('secrets.',path.read_text())
+                continue
             if path.name=='fork-ci.yml':
                 self.assertEqual(events, {'push': {'branches': ['**']}})
-                self.assertEqual(document['permissions'], {'contents': 'read'})
-                self.assertEqual(set(document['jobs']), {'checks'})
+                self.assertEqual(document['permissions'], {'contents': 'read', 'pull-requests': 'read', 'actions': 'write', 'checks': 'read'})
+                self.assertEqual(set(document['jobs']),
+                                 {'checks','preflight','build-and-unit-tests','native-build-and-unit-tests'})
+                for contributor_job in document['jobs'].values():
+                    self.assertEqual(contributor_job['if'],
+                        "github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted")
+                    for field in ('secrets','environment','continue-on-error'):
+                        self.assertNotIn(field,contributor_job)
                 job = document['jobs']['checks']
-                self.assertEqual(job['if'], 'github.event.repository.fork == true && !github.event.deleted')
                 self.assertEqual(job['runs-on'], 'ubuntu-24.04')
                 self.assertLessEqual(job['timeout-minutes'], 20)
                 self.assertNotIn('environment', job)
@@ -65,7 +82,7 @@ class AdmissionTests(unittest.TestCase):
             if path.name=='tenant-qualification.yml':
                 # Manual evidence collection; automatic native checks belong to CI.
                 self.assertEqual(set(events),{'workflow_dispatch'})
-                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read'})
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write','checks':'read'})
                 jobs=document['jobs'];self.assertEqual(set(jobs),{'native','evidence'})
                 self.assertEqual(jobs['native']['if'],"vars.TOOLGATE_CI_ENABLED == 'true' && github.ref == 'refs/heads/feature/multitenant-support-gap'")
                 self.assertEqual(jobs['native']['uses'],'./.github/workflows/client.yml')
@@ -74,17 +91,22 @@ class AdmissionTests(unittest.TestCase):
                 commands=[s['run'] for s in jobs['evidence']['steps'] if 'run' in s]
                 self.assertEqual(commands,['python tools/tenancy/native_evidence.py --directory build/tenant-native --assets deploy/client-assets/release --output build/tenant-native-qualified.json'])
                 for job in jobs.values():
-                    self.assertNotIn('secrets',job);self.assertNotIn('permissions',job);self.assertNotIn('environment',job)
+                    self.assertNotIn('secrets',job);self.assertNotIn('environment',job)
+                    if 'permissions' in job:
+                        self.assertEqual(job['permissions'],{'contents':'read','actions':'read','pull-requests':'read'})
                 continue
             jobs=document['jobs']
             if path.name=='ci-manual.yml':
                 # Explicit operator validation bypasses admission, including the RC title gate.
                 self.assertEqual(set(events),{'workflow_dispatch'})
                 self.assertNotIn('admission',jobs)
-                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read'})
+                self.assertEqual(document['permissions'],{'contents':'read','pull-requests':'read','actions':'write','checks':'read'})
                 self.assertEqual(set(jobs),{'preflight','foundation','codeql','clients','images','coverage','zero-trust-diagnostics'})
                 for name,job in jobs.items():
-                    self.assertNotIn('if',job)
+                    if name=='images':
+                        self.assertEqual(job['if'],"needs.clients.outputs.ready == 'true'")
+                    else:
+                        self.assertNotIn('if',job)
                     if name=='coverage':
                         self.assertEqual(job['needs'],'foundation')
                         self.assertEqual(job['uses'],'./.github/workflows/quality-summary.yml')
@@ -109,8 +131,11 @@ class AdmissionTests(unittest.TestCase):
             if path.name=='manual-development-release.yml':
                 # Explicit operator-only publishing is exempt; automatic workflows stay gated.
                 self.assertEqual(set(events),{'workflow_dispatch'})
-                for job in jobs.values():
-                    self.assertEqual(job['if'],"github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')")
+                for name,job in jobs.items():
+                    condition="github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')"
+                    if name=='build': condition+=" && needs.native.outputs.ready == 'true'"
+                    if name=='publish': condition+=" && needs.foundation.outputs.macos_complete == 'true' && needs.native.outputs.complete == 'true'"
+                    self.assertEqual(job['if'],condition)
                 self.assertNotIn('admission',jobs)
                 continue
             if path.name=='artifacthub.yml':

@@ -699,6 +699,16 @@ Private state/credentials are ignored by Git. The separate fixture container
 
 ## 6. Troubleshooting and limits
 
+For a failed agent `POST /mcp` request, note the HTTP status and the server request
+ID if it is already visible. Keep credential values private.
+
+| What you see | What to check |
+| --- | --- |
+| HTTP 401 | The request could not be authenticated. Check that the client uses the agent credential already issued for this installation. The [runtime-service credential](#runtime-service-credential-provisioning) serves a different purpose. See the [Gateway MCP guide](../../docs/api/gateway-api.md#mcp). |
+| HTTP 403 | The Gateway denied the request. Compare the error code already shown by the client with the [API error codes](../../docs/api/api-reference.md#error-bodies). The status alone does not establish authentication. See [grants, bindings, and package pins](../../config/initial/README.md) and [device approval and enablement](../../docs/control-plane/device-registry.md#approval-and-enablement). |
+| No HTTP response | Check that the client is using the intended local Gateway endpoint and can reach it. See [Gateway configuration](../../docs/gateway/configuration.md). |
+| HTTP 503 or 504 | The Gateway returned a dependency-unavailable or timeout response. Check service availability and review any recorded outcome of the original request. |
+
 - Runtime image build fails at `apk upgrade` with `TLS: unspecified error` or
   stale/unavailable repositories: the builder could not fetch Alpine's HTTPS
   package indexes. The upgrade tries at most three times, with a 20-second APK

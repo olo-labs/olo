@@ -40,7 +40,7 @@ public class ClientArtifacts {
                 platforms.add(artifact.platform());
                 try(var file=open(artifact)){verify(file,artifact);}
             }
-            if(platforms.size()!=3)throw new IllegalArgumentException();
+            if(!platforms.containsAll(Set.of(ClientPlatform.WINDOWS,ClientPlatform.LINUX)))throw new IllegalArgumentException();
             var installerDocument=directory.resolve("installers.json");
             if(Files.exists(installerDocument,LinkOption.NOFOLLOW_LINKS)) {
                 if(!Files.isRegularFile(installerDocument,LinkOption.NOFOLLOW_LINKS)||Files.size(installerDocument)>65536)throw new IllegalArgumentException();

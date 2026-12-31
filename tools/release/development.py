@@ -99,6 +99,8 @@ def unified_run(repo, sha, run_id):
             or workflow.get('event') not in ('push','workflow_dispatch')):
         raise ValueError('The unified CI run must match this branch/tag and checkout')
     jobs=api(f'repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
+    from tools.ci.macos_child import require_qualified
+    require_qualified(jobs)
     required={'preflight / metadata','foundation / check','clients / public-bundle','images / verify'}
     if workflow['path'] == '.github/workflows/ci.yml': required.add('admission / admit')
     found={job['name'] for job in jobs if job.get('status')=='completed' and job.get('conclusion')=='success'}
@@ -126,6 +128,8 @@ def same_run(repo, source_sha, controller_sha, run_id):
             or workflow.get('path') != '.github/workflows/manual-development-release.yml'):
         raise ValueError('Only the selected manual release controller may publish this run')
     jobs = api(f'repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100')['jobs']
+    from tools.ci.macos_child import require_qualified
+    require_qualified(jobs)
     required = {'preflight / metadata','foundation / check','native / public-bundle',
                 'Build and qualify publication images / verify'}
     passed = {job['name'] for job in jobs if job.get('status') == 'completed' and job.get('conclusion') == 'success'}

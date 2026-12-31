@@ -76,9 +76,11 @@ telemetry exporter.
 
 Semantic landmarks, skip link, labeled inputs, table headers, status/alerts,
 visible keyboard focus, native disclosure controls and editor focus support
-keyboard/screen-reader use. Playwright/axe checks WCAG A/AA tags on pages,
-errors and forms. Desktop and 390px layouts, screenshots and keyboard focus are
-verified. Automated checks are not a comprehensive accessibility certification.
+keyboard/screen-reader use. JSON editors associate their validation errors with
+the corresponding input until the error is cleared. Playwright/axe checks WCAG
+A/AA tags on pages, errors and forms. Desktop and 390px layouts, screenshots and
+keyboard focus are verified. Automated checks are not a comprehensive
+accessibility certification.
 
 ## Deploy and operate
 

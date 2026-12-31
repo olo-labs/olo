@@ -119,6 +119,27 @@ def publication_proof(prebuilt_ui=False):
     print('Local Maven JAR/POM/sources/Javadoc and all artifact-mode service builds verified')
 
 
+def python_prerequisites(contracts_only):
+    def probe(name, args):
+        try:
+            run(args, capture=True)
+        except (OSError, SystemExit) as exc:
+            raise SystemExit(f'Foundation prerequisite failed ({name}). '
+                             'See docs/development/foundation.md for setup.') from exc
+
+    def docker_probe():
+        probe('Docker daemon', ['docker', 'info', '--format', '{{.ServerVersion}}'])
+
+    if DOCKER:
+        docker_probe()
+    probe('PHP 8.2+', ['php', '-r', 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'])
+    if not contracts_only:
+        probe('Helm', ['helm', 'version', '--short'])
+        # Native Helm also uses containerized kubeconform for the endpoint chart.
+        if not DOCKER:
+            docker_probe()
+
+
 def helm_checks():
     from gateway.check import helm_checks as gateway_helm_checks
     gateway_helm_checks()
@@ -176,6 +197,8 @@ def main():
         return
     if args.gateway_only:
         run(['cargo','test','-p','olo-toolgate-gateway','--locked']); return
+    if part('python'):
+        python_prerequisites(args.contracts_only)
     if not args.ci_common:
         python('tools/ci/preflight.py')
         python('tools/release/notes.py', '--check')

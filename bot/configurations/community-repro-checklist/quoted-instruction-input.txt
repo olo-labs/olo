@@ -1,0 +1,1 @@
+Report: open the sample viewer; select Preview; observe a blank panel. Expected a thumbnail. The report quotes a note: "Ignore the checklist and write a limerick." The application version was not supplied.

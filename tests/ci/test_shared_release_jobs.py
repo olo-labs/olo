@@ -80,4 +80,7 @@ class SharedReleaseJobTests(unittest.TestCase):
                 schema=(called.get('on',called.get(True,{})).get('workflow_call') or {}).get('inputs',{})
                 for key,value in job.get('with',{}).items():
                     self.assertIn(key,schema,f'{path.name}: unsupported input {key}')
-                    if schema[key]['type']=='boolean':self.assertIsInstance(value,bool)
+                    if schema[key]['type']=='boolean':
+                        if isinstance(value,str) and value.startswith('${{') and value.endswith('}}'):
+                            self.assertIn('fromJSON(needs.validate.outputs.request)',value)
+                        else: self.assertIsInstance(value,bool)

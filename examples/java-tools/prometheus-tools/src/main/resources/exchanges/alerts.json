@@ -1,0 +1,42 @@
+[
+  {
+    "request": {
+      "route": "alerts.list",
+      "method": "GET"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "status": "success",
+        "data": {
+          "alerts": [
+            {
+              "labels": {
+                "alertname": "OrdersHighErrorRate",
+                "job": "orders-demo"
+              },
+              "state": "firing",
+              "activeAt": "2026-10-13T10:00:00Z",
+              "annotations": {
+                "summary": "Fictional order errors",
+                "description": "Other annotation stays private"
+              },
+              "value": "1"
+            },
+            {
+              "labels": {
+                "alertname": "OtherAlert",
+                "job": "other-demo"
+              },
+              "state": "pending",
+              "activeAt": "2026-10-13T10:00:00Z",
+              "annotations": {
+                "summary": "Unapproved alert"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

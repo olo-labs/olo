@@ -1,0 +1,7 @@
+{
+  "mode": "development",
+  "destinations": { "JenkinsApiHost": "http://127.0.0.1:18089" },
+  "globals": { "AllowedJobNames": "orders-demo" },
+  "secrets": { "JenkinsAuthorization": "Basic ZGVtbzpkZW1v" },
+  "claims": { "sub": "demo" }
+}
