@@ -98,6 +98,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
 | [community-test-scenarios](configurations/community-test-scenarios/README.md) | `community-test-scenarios` / `community-test-scenarios` | `community-test-scenarios-agent` | Text/models only |
 | [community-weekly-highlights](configurations/community-weekly-highlights/README.md) | `community-weekly-highlights` / `community-weekly-highlights` | `community-weekly-highlights-agent` | Text/models only |
+| [community-workshop-feedback](configurations/community-workshop-feedback/README.md) | `community-workshop-feedback` / `community-workshop-feedback` | `community-workshop-feedback-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
 | [governed-file-processing](configurations/governed-file-processing/README.md) | `governed-file-processing` / `governed-file-processing` | `governed-file-processing-langchain-linux-agent` | File tools and watcher |
 | [hotswap-demo-a](configurations/hotswap-demo-a/README.md) | `hotswap-demo` / `hotswap-demo` | `hotswap-langchain-linux-agent` | File tools and watcher |
@@ -727,6 +728,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-weekly-highlights-general-models`, `model-group:community-weekly-highlights-local-ceiling`.
 - Service/capability source grants to cover: `community-weekly-highlights-service`.
 - Declared reachable model deployments: `community-weekly-highlights-local-lightweight → qwen3:0.6b`, `community-weekly-highlights-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-workshop-feedback
+
+[Bot instructions](configurations/community-workshop-feedback/README.md) · [Bot definition](configurations/community-workshop-feedback/bot.json) · [Directory grants/resources](configurations/community-workshop-feedback/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-workshop-feedback`.
+- Workflow service resources: `workflow-group:community-workshop-feedback`.
+- Human agent execution resources: `agent:community-workshop-feedback-agent`.
+- Bound Agent Groups: `community-workshop-feedback-agents`.
+- Model inference resources: `model-group:community-workshop-feedback-general-models`, `model-group:community-workshop-feedback-local-ceiling`.
+- Service/capability source grants to cover: `community-workshop-feedback-service`.
+- Declared reachable model deployments: `community-workshop-feedback-local-lightweight → qwen3:0.6b`, `community-workshop-feedback-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
