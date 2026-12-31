@@ -1,0 +1,1 @@
+Demo goal: import a sample bot, run it with fictional text, inspect result. Audience: first-time users.
