@@ -74,11 +74,13 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-demo-script](configurations/community-demo-script/README.md) | `community-demo-script` / `community-demo-script` | `community-demo-script-agent` | Text/models only |
 | [community-documentation-review](configurations/community-documentation-review/README.md) | `community-documentation-review` / `community-documentation-review` | `community-documentation-review-agent` | Text/models only |
 | [community-event-brief](configurations/community-event-brief/README.md) | `community-event-brief` / `community-event-brief` | `community-event-brief-agent` | Text/models only |
+| [community-exercise-hints](configurations/community-exercise-hints/README.md) | `community-exercise-hints` / `community-exercise-hints` | `community-exercise-hints-agent` | Text/models only |
 | [community-feature-brief](configurations/community-feature-brief/README.md) | `community-feature-brief` / `community-feature-brief` | `community-feature-brief-agent` | Text/models only |
 | [community-feedback-themes](configurations/community-feedback-themes/README.md) | `community-feedback-themes` / `community-feedback-themes` | `community-feedback-themes-agent` | Text/models only |
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
 | [community-handoff-checklist](configurations/community-handoff-checklist/README.md) | `community-handoff-checklist` / `community-handoff-checklist` | `community-handoff-checklist-agent` | Text/models only |
 | [community-incident-timeline](configurations/community-incident-timeline/README.md) | `community-incident-timeline` / `community-incident-timeline` | `community-incident-timeline-agent` | Text/models only |
+| [community-issue-summary](configurations/community-issue-summary/README.md) | `community-issue-summary` / `community-issue-summary` | `community-issue-summary-agent` | Text/models only |
 | [community-learning-plan](configurations/community-learning-plan/README.md) | `community-learning-plan` / `community-learning-plan` | `community-learning-plan-agent` | Text/models only |
 | [community-log-brief](configurations/community-log-brief/README.md) | `community-log-brief` / `community-log-brief` | `community-log-brief-agent` | Text/models only |
 | [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
@@ -87,6 +89,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
 | [community-reading-guide](configurations/community-reading-guide/README.md) | `community-reading-guide` / `community-reading-guide` | `community-reading-guide-agent` | Text/models only |
 | [community-readme-outline](configurations/community-readme-outline/README.md) | `community-readme-outline` / `community-readme-outline` | `community-readme-outline-agent` | Text/models only |
+| [community-release-announcement](configurations/community-release-announcement/README.md) | `community-release-announcement` / `community-release-announcement` | `community-release-announcement-agent` | Text/models only |
 | [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
 | [community-repro-checklist](configurations/community-repro-checklist/README.md) | `community-repro-checklist` / `community-repro-checklist` | `community-repro-checklist-agent` | Text/models only |
 | [community-retrospective](configurations/community-retrospective/README.md) | `community-retrospective` / `community-retrospective` | `community-retrospective-agent` | Text/models only |
@@ -97,7 +100,9 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-status-message](configurations/community-status-message/README.md) | `community-status-message` / `community-status-message` | `community-status-message-agent` | Text/models only |
 | [community-study-cards](configurations/community-study-cards/README.md) | `community-study-cards` / `community-study-cards` | `community-study-cards-agent` | Text/models only |
 | [community-test-scenarios](configurations/community-test-scenarios/README.md) | `community-test-scenarios` / `community-test-scenarios` | `community-test-scenarios-agent` | Text/models only |
+| [community-volunteer-tasks](configurations/community-volunteer-tasks/README.md) | `community-volunteer-tasks` / `community-volunteer-tasks` | `community-volunteer-tasks-agent` | Text/models only |
 | [community-weekly-highlights](configurations/community-weekly-highlights/README.md) | `community-weekly-highlights` / `community-weekly-highlights` | `community-weekly-highlights-agent` | Text/models only |
+| [community-workshop-agenda](configurations/community-workshop-agenda/README.md) | `community-workshop-agenda` / `community-workshop-agenda` | `community-workshop-agenda-agent` | Text/models only |
 | [community-workshop-feedback](configurations/community-workshop-feedback/README.md) | `community-workshop-feedback` / `community-workshop-feedback` | `community-workshop-feedback-agent` | Text/models only |
 | [device-file-processing](configurations/device-file-processing/README.md) | `device-file-processing` / `device-file-processing` | `device-file-processing-langchain-linux-agent` | File tools and watcher |
 | [governed-file-processing](configurations/governed-file-processing/README.md) | `governed-file-processing` / `governed-file-processing` | `governed-file-processing-langchain-linux-agent` | File tools and watcher |
@@ -372,6 +377,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
 
+## community-exercise-hints
+
+[Bot instructions](configurations/community-exercise-hints/README.md) · [Bot definition](configurations/community-exercise-hints/bot.json) · [Directory grants/resources](configurations/community-exercise-hints/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-exercise-hints`.
+- Workflow service resources: `workflow-group:community-exercise-hints`.
+- Human agent execution resources: `agent:community-exercise-hints-agent`.
+- Bound Agent Groups: `community-exercise-hints-agents`.
+- Model inference resources: `model-group:community-exercise-hints-general-models`, `model-group:community-exercise-hints-local-ceiling`.
+- Service/capability source grants to cover: `community-exercise-hints-service`.
+- Declared reachable model deployments: `community-exercise-hints-local-lightweight → qwen3:0.6b`, `community-exercise-hints-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
 ## community-feature-brief
 
 [Bot instructions](configurations/community-feature-brief/README.md) · [Bot definition](configurations/community-feature-brief/bot.json) · [Directory grants/resources](configurations/community-feature-brief/referenced-config.json)
@@ -443,6 +463,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-incident-timeline-general-models`, `model-group:community-incident-timeline-local-ceiling`.
 - Service/capability source grants to cover: `community-incident-timeline-service`.
 - Declared reachable model deployments: `community-incident-timeline-local-lightweight → qwen3:0.6b`, `community-incident-timeline-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-issue-summary
+
+[Bot instructions](configurations/community-issue-summary/README.md) · [Bot definition](configurations/community-issue-summary/bot.json) · [Directory grants/resources](configurations/community-issue-summary/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-issue-summary`.
+- Workflow service resources: `workflow-group:community-issue-summary`.
+- Human agent execution resources: `agent:community-issue-summary-agent`.
+- Bound Agent Groups: `community-issue-summary-agents`.
+- Model inference resources: `model-group:community-issue-summary-general-models`, `model-group:community-issue-summary-local-ceiling`.
+- Service/capability source grants to cover: `community-issue-summary-service`.
+- Declared reachable model deployments: `community-issue-summary-local-lightweight → qwen3:0.6b`, `community-issue-summary-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
@@ -563,6 +598,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-readme-outline-general-models`, `model-group:community-readme-outline-local-ceiling`.
 - Service/capability source grants to cover: `community-readme-outline-service`.
 - Declared reachable model deployments: `community-readme-outline-local-lightweight → qwen3:0.6b`, `community-readme-outline-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-release-announcement
+
+[Bot instructions](configurations/community-release-announcement/README.md) · [Bot definition](configurations/community-release-announcement/bot.json) · [Directory grants/resources](configurations/community-release-announcement/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-release-announcement`.
+- Workflow service resources: `workflow-group:community-release-announcement`.
+- Human agent execution resources: `agent:community-release-announcement-agent`.
+- Bound Agent Groups: `community-release-announcement-agents`.
+- Model inference resources: `model-group:community-release-announcement-general-models`, `model-group:community-release-announcement-local-ceiling`.
+- Service/capability source grants to cover: `community-release-announcement-service`.
+- Declared reachable model deployments: `community-release-announcement-local-lightweight → qwen3:0.6b`, `community-release-announcement-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
@@ -717,6 +767,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
 
+## community-volunteer-tasks
+
+[Bot instructions](configurations/community-volunteer-tasks/README.md) · [Bot definition](configurations/community-volunteer-tasks/bot.json) · [Directory grants/resources](configurations/community-volunteer-tasks/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-volunteer-tasks`.
+- Workflow service resources: `workflow-group:community-volunteer-tasks`.
+- Human agent execution resources: `agent:community-volunteer-tasks-agent`.
+- Bound Agent Groups: `community-volunteer-tasks-agents`.
+- Model inference resources: `model-group:community-volunteer-tasks-general-models`, `model-group:community-volunteer-tasks-local-ceiling`.
+- Service/capability source grants to cover: `community-volunteer-tasks-service`.
+- Declared reachable model deployments: `community-volunteer-tasks-local-lightweight → qwen3:0.6b`, `community-volunteer-tasks-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
 ## community-weekly-highlights
 
 [Bot instructions](configurations/community-weekly-highlights/README.md) · [Bot definition](configurations/community-weekly-highlights/bot.json) · [Directory grants/resources](configurations/community-weekly-highlights/referenced-config.json)
@@ -728,6 +793,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-weekly-highlights-general-models`, `model-group:community-weekly-highlights-local-ceiling`.
 - Service/capability source grants to cover: `community-weekly-highlights-service`.
 - Declared reachable model deployments: `community-weekly-highlights-local-lightweight → qwen3:0.6b`, `community-weekly-highlights-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-workshop-agenda
+
+[Bot instructions](configurations/community-workshop-agenda/README.md) · [Bot definition](configurations/community-workshop-agenda/bot.json) · [Directory grants/resources](configurations/community-workshop-agenda/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-workshop-agenda`.
+- Workflow service resources: `workflow-group:community-workshop-agenda`.
+- Human agent execution resources: `agent:community-workshop-agenda-agent`.
+- Bound Agent Groups: `community-workshop-agenda-agents`.
+- Model inference resources: `model-group:community-workshop-agenda-general-models`, `model-group:community-workshop-agenda-local-ceiling`.
+- Service/capability source grants to cover: `community-workshop-agenda-service`.
+- Declared reachable model deployments: `community-workshop-agenda-local-lightweight → qwen3:0.6b`, `community-workshop-agenda-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
