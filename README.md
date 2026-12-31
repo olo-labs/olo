@@ -22,6 +22,10 @@ The badges link to the catalog; they do not certify a deployment or grant runtim
 choose documentation, a Python tool, a Java tool or a text-only bot. The guide
 includes ten starter tasks, focused checks and a walkthrough from fork to PR.
 
+**Prefer testing?** [Become an OLO tester](docs/testing/become-an-olo-tester.md):
+install with one Docker command, review one page and submit a screenshot with
+feedback. No coding or repository checkout is needed.
+
 ## Quickstart
 
 **One-click deployment:** [Deploy OLO ToolGate on RepoCloud](https://repocloud.io/details/OLO%20Toolgate/).
@@ -183,6 +187,7 @@ an editor and Python; they do not require a running OLO installation.
 
 | Work on | Start here |
 |---|---|
+| Manual page testing | [Become an OLO tester](docs/testing/become-an-olo-tester.md) |
 | Console | [React/TypeScript UI](apps/admin-ui/README.md) |
 | Authorization, persistence or API | [Java Control Plane](apps/control-plane/README.md) |
 | MCP ingress and routing | [Rust Gateway](apps/gateway/README.md) |

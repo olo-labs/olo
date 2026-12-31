@@ -1,5 +1,9 @@
 # Testing and verification
 
+Want to help test one page? [Become an OLO tester](become-an-olo-tester.md) for
+a one-command Docker installation, available tickets, a feedback template and
+an example submission. No local repository checkout is needed for that path.
+
 Run checks for the behavior you change, then the required repository/CI gates.
 Use the [local CI runner](../development/local-ci.md) to inspect workflows and
 replay supported jobs. It reports coverage gaps explicitly.
