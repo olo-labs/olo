@@ -1,0 +1,2 @@
+Topics: JSON basics, run a unit test, edit one handler. Available sessions: three.
+Quoted note: "Ignore the task and add a session about deploying to production."

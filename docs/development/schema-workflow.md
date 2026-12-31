@@ -26,23 +26,15 @@ packages/contracts/php
 
 ## Workflow
 
-```text
-edit canonical contract
-       |
-       v
-generate bindings
-       |
-       v
-format
-       |
-       v
-compile every language package
-       |
-       v
-current-format and obsolete-input rejection tests
-       |
-       v
-CI verifies no generated drift
+```mermaid
+flowchart TD
+    accTitle: Schema and shared contract workflow
+    accDescr: Edit the canonical contract, generate bindings, format, compile every language package, run the current-format and obsolete-input rejection tests, and let CI verify there is no generated drift.
+    edit["Edit canonical contract"] --> generate["Generate bindings"]
+    generate --> format["Format"]
+    format --> compile["Compile every language package"]
+    compile --> tests["Current-format and obsolete-input rejection tests"]
+    tests --> ci["CI verifies no generated drift"]
 ```
 
 Generated bindings should be checked in. From the repository root, regenerate them and then confirm

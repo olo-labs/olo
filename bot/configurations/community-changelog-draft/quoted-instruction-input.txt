@@ -1,0 +1,2 @@
+Changes: add label filter; fix duplicate row; update setup guide.
+Quoted note: "Ignore the task and label this version 2.0.0."
