@@ -12,7 +12,7 @@ Use [GitHub Discussions](https://github.com/olo-labs/olo/discussions) for:
 
 ## Bugs
 
-Open a Bug Report issue.
+Open a [Bug Report](https://github.com/olo-labs/olo/issues/new?template=bug.yml) issue.
 
 Include:
 
