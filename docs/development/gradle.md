@@ -6,10 +6,13 @@ OLO ToolGate uses Gradle Kotlin DSL for Java modules.
 
 ## Java Modules
 
-```text
-:contracts-java
-:control-plane
-```
+The root build includes the Control Plane application (`:control-plane`), the generated contracts
+(`:contracts-java`), the shared libraries (`:package-archive`, `:service-authorization`), the JSON
+SDK (`:sdk-json`) and the Java SDK modules (`:sdk-java-api`, `:sdk-java-processor`,
+`:sdk-java-protocol`, `:sdk-java-runtime-mcp`, `:sdk-java-testing`, `:sdk-java-build`,
+`:sdk-java-gradle-plugin`, `:sdk-java-maven-plugin`, `:sdk-java-conformance-server`).
+
+Run `./gradlew projects` for the authoritative list of every module in the build.
 
 ## Requirements
 
