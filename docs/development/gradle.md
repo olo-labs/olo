@@ -288,9 +288,17 @@ in the IDE when a server and project are available; do not commit access tokens.
 
 ## Wrapper Bootstrap
 
-The initial repository uses a checksum-verifying bootstrap script because the architecture scaffold was created before a generated wrapper JAR was available.
+`gradlew` for POSIX shells and `gradlew.bat` (which calls `gradle/bootstrap.ps1`) for Windows
+bootstrap the pinned Gradle distribution without a checked-in `gradle-wrapper.jar`. Both read the
+distribution URL, its SHA-256 and a fallback source from the shared
+[wrapper properties](../../gradle/wrapper/gradle-wrapper.properties).
 
-Maintainers should replace it with Gradle's standard generated wrapper files as soon as possible and commit the official `gradle-wrapper.jar` after verifying its published SHA-256 checksum.
+A downloaded archive is used only when its SHA-256 matches `distributionSha256Sum`. A mismatch
+discards the download and the next source is tried; the bootstrap fails when no source yields the
+pinned archive. The optional `TOOLGATE_GRADLE_DIST_URL` mirror is tried first and is held to the same
+checksum. The verified archive is unpacked once under
+`${GRADLE_USER_HOME:-$HOME/.gradle}/olo-toolgate-bootstrap/gradle-<version>`, and later invocations
+reuse that installation instead of downloading again.
 
 ## PR and main baseline reports
 
