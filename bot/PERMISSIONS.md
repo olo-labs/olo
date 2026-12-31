@@ -74,6 +74,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-demo-script](configurations/community-demo-script/README.md) | `community-demo-script` / `community-demo-script` | `community-demo-script-agent` | Text/models only |
 | [community-documentation-review](configurations/community-documentation-review/README.md) | `community-documentation-review` / `community-documentation-review` | `community-documentation-review-agent` | Text/models only |
 | [community-event-brief](configurations/community-event-brief/README.md) | `community-event-brief` / `community-event-brief` | `community-event-brief-agent` | Text/models only |
+| [community-faq-draft](configurations/community-faq-draft/README.md) | `community-faq-draft` / `community-faq-draft` | `community-faq-draft-agent` | Text/models only |
 | [community-feature-brief](configurations/community-feature-brief/README.md) | `community-feature-brief` / `community-feature-brief` | `community-feature-brief-agent` | Text/models only |
 | [community-feedback-themes](configurations/community-feedback-themes/README.md) | `community-feedback-themes` / `community-feedback-themes` | `community-feedback-themes-agent` | Text/models only |
 | [community-glossary-draft](configurations/community-glossary-draft/README.md) | `community-glossary-draft` / `community-glossary-draft` | `community-glossary-draft-agent` | Text/models only |
@@ -367,6 +368,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-event-brief-general-models`, `model-group:community-event-brief-local-ceiling`.
 - Service/capability source grants to cover: `community-event-brief-service`.
 - Declared reachable model deployments: `community-event-brief-local-lightweight → qwen3:0.6b`, `community-event-brief-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-faq-draft
+
+[Bot instructions](configurations/community-faq-draft/README.md) · [Bot definition](configurations/community-faq-draft/bot.json) · [Directory grants/resources](configurations/community-faq-draft/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-faq-draft`.
+- Workflow service resources: `workflow-group:community-faq-draft`.
+- Human agent execution resources: `agent:community-faq-draft-agent`.
+- Bound Agent Groups: `community-faq-draft-agents`.
+- Model inference resources: `model-group:community-faq-draft-general-models`, `model-group:community-faq-draft-local-ceiling`.
+- Service/capability source grants to cover: `community-faq-draft-service`.
+- Declared reachable model deployments: `community-faq-draft-local-lightweight → qwen3:0.6b`, `community-faq-draft-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.

@@ -1,0 +1,1 @@
+Notes: Local examples use synthetic data. Setup requires Docker. Offline support not supplied.
