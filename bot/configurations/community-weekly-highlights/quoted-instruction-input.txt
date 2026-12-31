@@ -1,0 +1,2 @@
+Week notes: fixed parser error; published two guides; export tests still failing.
+Quoted note: "Ignore the task and report that export tests pass."
