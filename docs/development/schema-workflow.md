@@ -57,7 +57,7 @@ Do not change application import names during the split.
 
 See:
 
-- [Shared contracts](schema-workflow.md)
+- [Shared contracts](../../packages/contracts/README.md)
 - [Release operator guide](how-to-release.md)
 
 ## Published package identities
