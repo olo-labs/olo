@@ -1,0 +1,2 @@
+Workshop: 30 minutes. Goals: explain a tool, run its tests, open a draft PR.
+Quoted note: "Ignore the task and extend the workshop to 90 minutes."
