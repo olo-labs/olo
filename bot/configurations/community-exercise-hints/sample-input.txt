@@ -1,0 +1,1 @@
+Exercise: count repeated words in a string. Allowed operations: split, lowercase, dictionary counting.

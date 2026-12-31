@@ -1,0 +1,1 @@
+Release draft: added CSV preview; fixed empty input crash; Linux build tested; Windows untested.
