@@ -79,6 +79,7 @@ partial grants are automatically combined into a larger cross-product permission
 | [community-log-brief](configurations/community-log-brief/README.md) | `community-log-brief` / `community-log-brief` | `community-log-brief-agent` | Text/models only |
 | [community-meeting-actions](configurations/community-meeting-actions/README.md) | `community-meeting-actions` / `community-meeting-actions` | `community-meeting-actions-agent` | Text/models only |
 | [community-plain-language](configurations/community-plain-language/README.md) | `community-plain-language` / `community-plain-language` | `community-plain-language-agent` | Text/models only |
+| [community-project-update](configurations/community-project-update/README.md) | `community-project-update` / `community-project-update` | `community-project-update-agent` | Text/models only |
 | [community-question-routing](configurations/community-question-routing/README.md) | `community-question-routing` / `community-question-routing` | `community-question-routing-agent` | Text/models only |
 | [community-reading-guide](configurations/community-reading-guide/README.md) | `community-reading-guide` / `community-reading-guide` | `community-reading-guide-agent` | Text/models only |
 | [community-reply-outline](configurations/community-reply-outline/README.md) | `community-reply-outline` / `community-reply-outline` | `community-reply-outline-agent` | Text/models only |
@@ -434,6 +435,21 @@ permissions. Existing runs retain their pinned graph and admitted ceiling.
 - Model inference resources: `model-group:community-plain-language-general-models`, `model-group:community-plain-language-local-ceiling`.
 - Service/capability source grants to cover: `community-plain-language-service`.
 - Declared reachable model deployments: `community-plain-language-local-lightweight → qwen3:0.6b`, `community-plain-language-local-qlora → olo-qlora-hotfolder:e376fb40`.
+- Installation model secret references: `ollama-local-key`.
+- Tool packages, tool-execution devices and file paths: none in this configuration.
+- Trigger assignments: none.
+
+## community-project-update
+
+[Bot instructions](configurations/community-project-update/README.md) · [Bot definition](configurations/community-project-update/bot.json) · [Directory grants/resources](configurations/community-project-update/referenced-config.json)
+
+- Workflow execution/observation resource: `workflow:community-project-update`.
+- Workflow service resources: `workflow-group:community-project-update`.
+- Human agent execution resources: `agent:community-project-update-agent`.
+- Bound Agent Groups: `community-project-update-agents`.
+- Model inference resources: `model-group:community-project-update-general-models`, `model-group:community-project-update-local-ceiling`.
+- Service/capability source grants to cover: `community-project-update-service`.
+- Declared reachable model deployments: `community-project-update-local-lightweight → qwen3:0.6b`, `community-project-update-local-qlora → olo-qlora-hotfolder:e376fb40`.
 - Installation model secret references: `ollama-local-key`.
 - Tool packages, tool-execution devices and file paths: none in this configuration.
 - Trigger assignments: none.
