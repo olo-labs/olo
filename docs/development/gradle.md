@@ -296,9 +296,11 @@ distribution URL, its SHA-256 and a fallback source from the shared
 A downloaded archive is used only when its SHA-256 matches `distributionSha256Sum`. A mismatch
 discards the download and the next source is tried; the bootstrap fails when no source yields the
 pinned archive. The optional `TOOLGATE_GRADLE_DIST_URL` mirror is tried first and is held to the same
-checksum. The verified archive is unpacked once under
-`${GRADLE_USER_HOME:-$HOME/.gradle}/olo-toolgate-bootstrap/gradle-<version>`, and later invocations
-reuse that installation instead of downloading again.
+checksum. The verified archive is unpacked once under `olo-toolgate-bootstrap/gradle-<version>` in
+the Gradle user home (`GRADLE_USER_HOME`, otherwise `$HOME/.gradle` on POSIX and
+`%USERPROFILE%\.gradle` on Windows), and later invocations reuse that installation instead of
+downloading again. On POSIX, `gradlew` also runs a `gradle` executable already on `PATH` when it
+reports exactly the pinned version, without downloading the distribution.
 
 ## PR and main baseline reports
 
