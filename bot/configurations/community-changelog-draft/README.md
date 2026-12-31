@@ -6,18 +6,18 @@ Group the supplied changes into changelog categories. Paste the source text in t
 ## Build and run
 
 1. Start the [local debug stack](../../../debug/profiled/README.md#real-local-model-bots-start-here) with Ollama and sign in. This manual workflow uses the local `qwen3:0.6b` model and needs no tool archive, device or trigger.
-2. To adjust the wording, edit the `systemPrompt` for `community-changelog-draft-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration:
-
-   ```sh
-   python3 bot/build.py --configuration community-changelog-draft --version 1.0.0-community.local.1 --output build/community/changelog-draft
-   ```
-
-   Use a fresh version after editing a revision you have already imported.
-3. Open the generated `olo-profiles-1.0.0-community.local.1.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in PowerShell from the repository root to configure the credential on the same debug installation:
+2. To adjust the wording, edit the `systemPrompt` for `community-changelog-draft-agent` in [bot.json](bot.json). Keep the `summary` output contract. From the repository root, build the configuration in PowerShell using the debug stack's private Python:
 
    ```powershell
    . .\debug\profiled\python.ps1
    $debugPython = Find-DebugPython
+   & $debugPython bot/build.py --configuration community-changelog-draft --version 1.0.0-community.local.1 --output build/community/changelog-draft
+   ```
+
+   Use a fresh version after editing a revision you have already imported.
+3. Open the generated `olo-profiles-<version>.json` inventory for the version passed to `--version`; for example, `olo-profiles-1.0.0-community.local.1.json`. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in the same PowerShell session from the repository root to configure the credential on the same debug installation:
+
+   ```powershell
    & $debugPython debug/profiled/ollama.py vault
    ```
 
