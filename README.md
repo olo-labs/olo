@@ -1,32 +1,107 @@
 # OLO
 
+**Build AI bots. Connect your tools. Follow every run.**
+
+OLO is an open-source, self-hosted workspace for running AI bots and managing
+how they use tools. Use the console to configure agents and models, connect
+tools and devices, review access, and inspect execution history.
+
+[Try the live demo](https://ololabs.org/demos) · [Run with Docker](#run-with-docker-no-checkout) ·
+[Get started](#quickstart) · [Explore capabilities](#what-olo-supports) ·
+[See bot and device demos](#see-it-work) · [Documentation](docs/README.md)
+
+[![Tools and access slideshow: explore the tool catalog and runtime access in the OLO console](docs/media/console-tools-tour.gif)](docs/media/tools-and-access.md)
+
+*Explore tools and access in the console. [Open the illustrated tools guide](docs/media/tools-and-access.md)
+for setup instructions. This slideshow shows a configured development installation;
+it does not represent fresh-install defaults or production qualification.*
+
+**Find OLO useful? Give it a ⭐ on GitHub to help others discover the project.**
+
+[**Watch the 30-second incident demo →**](docs/media/flagship-demo.mp4)
+See incident input, two-agent progress and a generated handover from saved
+development captures. [Captions and transcript](docs/media/README.md#flagship-demo-and-social-preview).
+
+## What would you like to do?
+
+| Your goal | Start here |
+|---|---|
+| Explore before installing | [Open the live demos](https://ololabs.org/demos) |
+| Open a local console without Git | [Download and run one Docker launcher](#run-with-docker-no-checkout) |
+| Try a bot with your own text | [Launch OLO](#quickstart), then [run a summary or multi-agent demo](#try-the-standard-demo-bots) |
+| Connect tools for your agents | [Explore tools, packages and MCP servers](docs/media/tools-and-access.md#register-and-prepare-tools) |
+| Automate work from files or logs | [Explore devices, packages and triggers](docs/media/devices-and-packages.md) |
+| Decide who can run which tools | [Configure runtime access](docs/media/tools-and-access.md#bind-complete-runtime-access) |
+| Understand a run or review an outcome | [Follow a bot run](docs/media/bots-and-models.md#follow-a-run-from-input-to-result) or [review audit evidence](docs/media/audit-and-approvals.md) |
+| Help improve the experience | [Test one console page](docs/testing/become-an-olo-tester.md) or [make your first contribution](docs/contributors/good-first-contributions.md) |
+
+**OLO Orchestration** runs bots with configured agents, models and triggers.
+**OLO ToolGate** controls which identities may use which tools, on which devices
+and resources. Start with a demo, then use the linked guides to configure your own workspace.
+
+## Quickstart
+
+### Try the live demo
+
+[**Open the OLO demos page →**](https://ololabs.org/demos)
+
+Choose **Try ready-made tools** for a shared console with no sign-in, or explore
+the lab-device demo. The page includes connection instructions and downloadable
+agent examples. Demo data resets daily; each demo lists its available actions
+and restrictions.
+
+### Run with Docker (no checkout)
+
+For a local console, install and start Docker with its **Linux engine**.
+Allow at least **2 CPU cores and 1536 MiB of memory** for the container.
+Download the standalone script for your OS into an empty folder:
+
+- **Windows:** [Download the PowerShell launcher](https://raw.githubusercontent.com/olo-labs/olo/main/tools/testing/start-olo-tester.ps1) (save as `start-olo-tester.ps1`).
+- **Linux/macOS:** [Download the shell launcher](https://raw.githubusercontent.com/olo-labs/olo/main/tools/testing/start-olo-tester.sh) (save as `start-olo-tester.sh`).
+
+Run the downloaded file from that folder. No Git, repository checkout, Java,
+Node or Python is needed.
+
+**Windows — PowerShell 5.1+:**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-olo-tester.ps1
+```
+
+**Linux/macOS:**
+
+```sh
+sh start-olo-tester.sh
+```
+
+The scripts download the published `ololab/olo-toolgate-quickstart:dev` image,
+wait for its health check and open [your local console](http://127.0.0.1:18090/console/).
+Sign in as `admin`; read the generated password privately with:
+
+```sh
+docker exec olo-tester cat /data/bootstrap-password
+```
+
+Data persists in `olo-tester-data`. Use `docker stop olo-tester` to stop and
+`docker start olo-tester` to resume. Rerunning the script resumes a matching
+installation without updating its image or resetting data. The `dev` tag changes;
+check **About** for the running version. See the
+[standalone setup guide](docs/testing/become-an-olo-tester.md#2-install-with-one-file-or-docker-command)
+for alternate ports, direct Docker commands and troubleshooting.
+
+This single-container setup supports console exploration. Bot runs, package
+deployment and device execution need the **full bot stack** below, including
+LangGraph and an enrolled Device. Use the
+[production guide](docs/deployment/production.md) for production deployment.
+
+### Install the full bot stack
+
 [![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
 [![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
 [![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
 
-Open-source, self-hosted orchestration and governed tool execution for AI agents.
-
-**OLO Orchestration** runs bots with configured agents, models and triggers.
-**OLO ToolGate** controls which identities may use which tools, on which devices
-and resources. The console provides authoring, access review and execution history.
-
-[Quickstart](#quickstart) · [Contribute](#contribute) ·
-[Documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) ·
-[Tool SDK](TOOL-SDK-GUIDE.md) · [Security](SECURITY.md)
-
-**Kubernetes:** browse the charts above and follow the
-[Helm installation and catalog guide](docs/deployment/helm-catalogs.md).
-The badges link to the catalog; they do not certify a deployment or grant runtime access.
-
-**Want to contribute?** [Start with one small change](docs/contributors/good-first-contributions.md):
-choose documentation, a Python tool, a Java tool or a text-only bot. The guide
-includes ten starter tasks, focused checks and a walkthrough from fork to PR.
-
-**Prefer testing?** [Become an OLO tester](docs/testing/become-an-olo-tester.md):
-install with one Docker command, review one page and submit a screenshot with
-feedback. No coding or repository checkout is needed.
-
-## Quickstart
+**Kubernetes:** [Browse the Helm installation and catalog guide](docs/deployment/helm-catalogs.md).
+Catalog listings do not certify a deployment or grant runtime access.
 
 **One-click deployment:** [Deploy OLO ToolGate on RepoCloud](https://repocloud.io/details/OLO%20Toolgate/).
 
@@ -115,34 +190,6 @@ Continue with [running bots](docs/help/run-bots.md),
 For source-built development, use [debug/profiled](debug/profiled/README.md).
 Production requires [external identity, database, TLS and key custody](docs/deployment/production.md).
 
-## How it works
-
-```mermaid
-flowchart LR
-    accTitle: Governed tool execution
-    accDescr: The caller reaches an approved resource through Gateway and a registered executor. Both Gateway and executor communicate with Control for current authorization, permits and durable evidence.
-    caller["Bot / MCP client"] --> gateway["Gateway"]
-    gateway --> executor["Registered Tool Host or Device"]
-    executor --> resource["Approved resource"]
-    gateway <--> control["Control: current authorization,<br/>permits and durable evidence"]
-    executor <--> control
-```
-
-Control owns authorization and tenant state. Gateway authenticates and routes
-requests. Executors check Control-issued authority before protected effects;
-they run outside the Control process. A live Super Admin has human runtime
-authority throughout its tenant. Ordinary administrator access, device approval
-and package installation do not grant tool execution rights.
-
-The local bot installation has three core services: Quickstart (Gateway,
-Control, console and SQLite), LangGraph runtime, and Device. Optional model and
-collector services are separate. Package executors may create additional containers.
-
-Read the [component map](docs/architecture/component-map.md),
-[workflow architecture](docs/architecture/workflows.md),
-[trigger architecture](docs/architecture/triggers.md) and
-[trust boundaries](docs/architecture/trust-boundaries.md) before changing an interface.
-
 ## What OLO supports
 
 Select a capability to open its screenshot-rich explanation and operating guides.
@@ -177,6 +224,34 @@ demonstration does not qualify every runtime, integration or production topology
 These slideshows show a configured development installation, not fresh-install
 defaults or production certification. Additional screenshots, console tours,
 monitoring views and videos are in the [media guide](docs/media/README.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    accTitle: Governed tool execution
+    accDescr: The caller reaches an approved resource through Gateway and a registered executor. Both Gateway and executor communicate with Control for current authorization, permits and durable evidence.
+    caller["Bot / MCP client"] --> gateway["Gateway"]
+    gateway --> executor["Registered Tool Host or Device"]
+    executor --> resource["Approved resource"]
+    gateway <--> control["Control: current authorization,<br/>permits and durable evidence"]
+    executor <--> control
+```
+
+Control owns authorization and tenant state. Gateway authenticates and routes
+requests. Executors check Control-issued authority before protected effects;
+they run outside the Control process. A live Super Admin has human runtime
+authority throughout its tenant. Ordinary administrator access, device approval
+and package installation do not grant tool execution rights.
+
+The local bot installation has three core services: Quickstart (Gateway,
+Control, console and SQLite), LangGraph runtime, and Device. Optional model and
+collector services are separate. Package executors may create additional containers.
+
+Read the [component map](docs/architecture/component-map.md),
+[workflow architecture](docs/architecture/workflows.md),
+[trigger architecture](docs/architecture/triggers.md) and
+[trust boundaries](docs/architecture/trust-boundaries.md) before changing an interface.
 
 ## Contribute
 

@@ -46,6 +46,6 @@ record for a prose-only edit, not evidence of an executed test:
 | `python tools/docs/check_links.py` | Passed only if actually executed with exit code zero; otherwise include the failure or say not run |
 | Runtime / E2E | Not run for this prose-only edit; no runtime behavior changed |
 
-The root README has two demonstration slideshows: bot execution and device
-operation. Put additional images/videos in [media documentation](../media/README.md).
+The root README leads with the tools and access slideshow and includes bot
+execution and device operation slideshows. Put additional images/videos in [media documentation](../media/README.md).
 Keep detailed performance and monitoring guidance in their dedicated guides.

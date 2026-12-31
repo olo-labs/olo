@@ -1,0 +1,21 @@
+WEBVTT
+
+00:00.000 --> 00:04.000
+Two agents. One incident handover.
+OLO: open-source, self-hosted AI orchestration.
+
+00:04.000 --> 00:11.000
+Start with an incident.
+Provide the context your published bot needs.
+
+00:11.000 --> 00:17.000
+Follow the run.
+Watch runtime-reported agent progress in the console.
+
+00:17.000 --> 00:25.000
+Review the handover.
+Read the generated summary and triage. Human review is required.
+
+00:25.000 --> 00:30.000
+Try OLO at ololabs.org/demos.
+Like what you see? Star OLO on GitHub.
