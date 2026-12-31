@@ -38,6 +38,8 @@ class ChangelogSectionToolsTest {
                     tools.call(NAME, Map.of("text", "### Added\nSub", "heading", "Added")).errorCode());
             assertEquals("INVALID_ARGUMENT",
                     tools.call(NAME, Map.of("text", "## Added\nNew tool", "heading", "")).errorCode());
+            assertEquals("INVALID_ARGUMENT",
+                    tools.call(NAME, Map.of("text", "## Added\n" + "x".repeat(65536), "heading", "Added")).errorCode());
         }
     }
 }
