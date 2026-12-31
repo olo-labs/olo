@@ -1,0 +1,1 @@
+Notes: offline mode unsupported. Local examples use synthetic data. Setup requires Docker.
