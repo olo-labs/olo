@@ -1,0 +1,1 @@
+Week notes: fixed parser error; published two guides; export tests still failing.
