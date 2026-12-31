@@ -20,7 +20,7 @@ Draft an FAQ from the supplied product notes. Paste the source text in the run d
 
    Use a fresh version after editing a revision you have already imported.
 
-3. Open the generated `olo-profiles-1.0.0-community.local.1.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, configure the credential on the same debug installation:
+3. Open the inventory for the version you built, `olo-profiles-<version>.json` in `build/community/faq-draft`, where `<version>` is the value passed to `--version`. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, configure the credential on the same debug installation:
 
    ```powershell
    & $debugPython debug/profiled/ollama.py vault
