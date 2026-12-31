@@ -11,9 +11,12 @@ import io.ololabs.toolgate.sdk.errors.ToolInputError;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @ToolPackage(id = "examples.community.bounded.wrap", name = "Bounded wrap", publisher = "Vishalattri2110")
 public class BoundedWrapTools {
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+
     public record Result(List<String> lines) {}
 
     @ServerTool(name = "bounded_wrap", title = "Bounded wrap",
@@ -29,10 +32,11 @@ public class BoundedWrapTools {
         if (width < 10 || width > 120) {
             throw new ToolInputError("Width must be between 10 and 120.");
         }
-        if (text.isBlank()) {
+        String stripped = text.strip();
+        if (stripped.isEmpty()) {
             return new Result(List.of());
         }
-        String[] words = text.strip().split("\\s+");
+        String[] words = WHITESPACE.split(stripped);
         if (words.length > 1000) {
             throw new ToolInputError("Supply at most 1000 words.");
         }

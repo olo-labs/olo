@@ -23,6 +23,8 @@ class BoundedWrapToolsTest {
                     tools.call(NAME, Map.of("text", "  \n\t ", "width", 10)).output());
             assertEquals(JSON.readTree("{\"lines\":[\"supercalifragilistic\",\"beta\"]}"),
                     tools.call(NAME, Map.of("text", "supercalifragilistic beta", "width", 10)).output());
+            assertEquals(JSON.readTree("{\"lines\":[\"alpha beta\"]}"),
+                    tools.call(NAME, Map.of("text", "alpha\u2003beta", "width", 10)).output());
         }
     }
 
