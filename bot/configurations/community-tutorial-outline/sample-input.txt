@@ -1,0 +1,1 @@
+Goal: teach a newcomer to run one local pure tool and read its test output.
