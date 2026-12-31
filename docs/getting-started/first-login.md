@@ -3,14 +3,15 @@
 The [community Quickstart](../../deploy/docker/quickstart/dev/README.md) starts
 with one human `admin` account and no imported bot. Open
 http://127.0.0.1:18090/console/ and read its private generated login files under
-`deploy/docker/quickstart/dev/credentials/admin/`:
+`deploy/docker/quickstart/dev/credentials/admin/`. Start at the repository root:
 
 ```powershell
+cd deploy/docker/quickstart/dev
 Get-Content .\credentials\admin\username.txt
 Get-Content .\credentials\admin\password.txt
 ```
 
-Run those commands from the launcher directory. There is no universal password.
+There is no universal password.
 Do not attach credentials to issues or logs. Normal restarts preserve the account;
 follow the deployment's credential-reconciliation instructions after a password change.
 
