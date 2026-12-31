@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import copy
 import json
+import shlex
 from pathlib import Path
 import tempfile
 import unittest
@@ -97,6 +98,25 @@ class PullRequestPolicyTest(unittest.TestCase):
         self.assertTrue(any(step.get('run') == 'python tools/workflows/bot_permissions.py --check'
                             for step in steps))
         self.assertTrue(any(step.get('run') == 'python tools/docs/check_links.py' for step in steps))
+
+    def test_contribution_checks_configure_all_gradle_projects_on_every_pr(self):
+        workflow = yaml.safe_load((notes.ROOT/'.github/workflows/pr-policy.yml').read_text())
+        job = workflow['jobs']['contribution-policy']
+        steps = job['steps']
+        select = next(step for step in steps if step.get('run') == 'python tools/ci/select_java.py')
+        gate = next(step for step in steps if step.get('name') == 'Validate root Gradle configuration and plugin resolution')
+        self.assertNotIn('if', gate)
+        self.assertNotIn('continue-on-error', gate)
+        self.assertNotIn('working-directory', gate)
+        self.assertNotIn('if', select)
+        self.assertLess(steps.index(select), steps.index(gate))
+        self.assertEqual(shlex.split(gate['run']), [
+            'python', 'tools/ci/gradle_build.py', '--log-directory',
+            'build/ci/gradle/contribution-configuration', '--', './gradlew',
+            '--no-daemon', '--no-configuration-cache', 'help'])
+        self.assertFalse(any('cache' in step.get('uses', '') for step in steps))
+        self.assertLess(steps.index(gate), next(index for index, step in enumerate(steps)
+                                               if step.get('name') == 'Verify CI regression tests'))
 
     def test_release_cli_generates_current_notes_from_another_directory(self):
         self.write()

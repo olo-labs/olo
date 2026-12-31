@@ -75,7 +75,7 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(document['permissions'],{'contents':'read'})
                 self.assertEqual(set(document['jobs']),{'contribution-policy'})
                 job=document['jobs']['contribution-policy']
-                self.assertLessEqual(job['timeout-minutes'],5)
+                self.assertLessEqual(job['timeout-minutes'],15)
                 for field in ('if','secrets','environment'):
                     self.assertNotIn(field,job)
                 continue
