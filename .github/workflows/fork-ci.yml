@@ -49,6 +49,9 @@ jobs:
       - name: Select installed Java 21
         if: steps.java.outputs.run == 'true'
         run: python3 tools/ci/select_java.py
+      - name: Validate root Gradle configuration and plugin resolution
+        if: steps.java.outputs.run == 'true'
+        run: python3 tools/ci/gradle_build.py --log-directory build/ci/gradle/contribution-configuration -- ./gradlew --no-daemon --no-configuration-cache help
       - name: Publish Java SDK to the runner's local Maven repository
         if: steps.java.outputs.run == 'true'
         run: ./gradlew --no-daemon publishJavaSdkToMavenLocal

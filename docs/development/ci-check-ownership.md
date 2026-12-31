@@ -28,6 +28,19 @@ and startup rejection behavior with stub build tools. The reused foundation
 examples job separately builds the real packages and checks their extracted jars;
 the fast regressions do not qualify those packages or live upstream services.
 
+The read-only PR contribution check selects the runner's installed JDK 21 and
+runs root `help` through `tools/ci/gradle_build.py` with configuration caching
+disabled. It configures every root Gradle project, including the Control Plane's
+Quarkus plugin, without an SDK-only init script or configuration-on-demand.
+Forks run the same check before conditional SDK publication. No dependency cache
+is restored by the PR job. The shared runner permits bounded recovery only for
+recognized dependency-resolution failures; genuine missing plugin versions still
+fail. Logs remain under `build/ci/gradle/contribution-configuration` and in the
+job output. The PR job has a 15-minute limit for fresh dependency resolution.
+This checks project configuration, not dependency-graph submission or runtime
+behavior. GitHub's separate automatic dependency-submission job is managed by
+GitHub and can still fail independently on registry or service availability.
+
 ## macOS child execution and capacity
 
 All macOS stages use the isolated `macos-worker.yml` child workflow.
