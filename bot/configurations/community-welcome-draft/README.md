@@ -14,10 +14,18 @@ Draft a friendly welcome from the supplied facts. Paste the source text in the r
    & $debugPython bot/build.py --configuration community-welcome-draft --version 1.0.0-community.local.1 --output build/community/welcome-draft
    ```
 
-   Use a fresh version after editing a revision you have already imported. Other shells need Python 3.11 or later on `PATH` to run the same command.
-3. Open the generated `olo-profiles-1.0.0-community.local.1.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in the same PowerShell session from the repository root to configure the credential on the same debug installation:
+   In Bash or another shell, run the same build with Python 3.11 or later on `PATH`:
+
+   ```sh
+   python3 bot/build.py --configuration community-welcome-draft --version 1.0.0-community.local.1 --output build/community/welcome-draft
+   ```
+
+   Use a fresh version after editing a revision you have already imported.
+3. Open the generated `olo-profiles-1.0.0-community.local.1.json` inventory. Under **OLO Orchestration > Bots**, import the `.olo` named by its `filename`. Once the imported model group exists, run the following in PowerShell from the repository root to configure the credential on the same debug installation:
 
    ```powershell
+   . .\debug\profiled\python.ps1
+   $debugPython = Find-DebugPython
    & $debugPython debug/profiled/ollama.py vault
    ```
 
