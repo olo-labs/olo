@@ -48,8 +48,12 @@ For the `orders` command above, `toolgate init` generates these paths:
 | `src/example_orders/__init__.py` | Add the pure handler beside `hello` and declare its example. |
 | `tests/test_tools.py` | Add a harness test that calls the handler and checks the returned value. |
 
-The CLI selects the project's `.venv` interpreter, `TOOLGATE_PYTHON`, or Python
-on PATH. Direct equivalents are `python -m toolgate check`, `dev`, `stage`,
+The CLI selects an interpreter in this order: `TOOLGATE_PYTHON` when it is
+set, then the project virtual environment (`.venv/Scripts/python.exe` on
+Windows, `.venv/bin/python` elsewhere) when that file exists, then `python`
+on PATH on Windows or `python3` elsewhere. An explicit `TOOLGATE_PYTHON`
+therefore overrides the project `.venv`. Direct equivalents are
+`python -m toolgate check`, `dev`, `stage`,
 and `pack`. The Python console command is `toolgate-python-sdk`; `toolgate`
 belongs to the shared Rust CLI. `[tool.toolgate].descriptor_generation = 1`
 is required, along with `packages` or `modules` naming the tool code.
