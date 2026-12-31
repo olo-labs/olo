@@ -136,4 +136,6 @@ def main():
     build(command,args.log_directory,cwd=Path.cwd())
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    main()

@@ -124,6 +124,10 @@ and read the temporary credential file's `admin` or `reader` field. Tokens expir
 after five minutes; restart for fresh tokens. Ctrl+C removes owned resources.
 This developer harness is not Quickstart.
 
+Native Windows unit tests use at most two Vitest workers to bound simultaneous
+jsdom startup and avoid CPU contention with the other local gates. Test deadlines
+and coverage thresholds remain the same.
+
 `npm --workspace @olo-labs/toolgate-admin-ui run dev` serves the development
 console at `/console/` and proxies only the versioned API to loopback port 8082.
 It requires an independently running Control; it supplies no fake API.

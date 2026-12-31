@@ -64,6 +64,13 @@ Install Java 21, Python 3.12+, Node 22, PHP 8.2+, Rust (the repository pins a st
 toolchain with fmt/clippy), Helm 3.17.3 and GNU Make. Gradle bootstraps its pinned,
 SHA-256-verified distribution; a global Gradle installation is unnecessary.
 
+On native Windows, the check driver builds the Linux Quickstart unit-test image
+from `tools/ci/quickstart-tests.Dockerfile` and executes the supervisor suite there.
+It requires Docker's Linux engine, mounts source read-only and disables external
+networking during tests. This executes real `fcntl` locking without emulating it
+or declaring Windows support for the Linux supervisor. Other Python gates run
+on the host.
+
 Hosted Java jobs select the Ubuntu runner's installed JDK 21 using
 `python3 tools/ci/select_java.py`. The selector verifies both Java and javac
 before exporting `JAVA_HOME` and adding its `bin` directory to `GITHUB_PATH`.

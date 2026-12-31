@@ -27,13 +27,24 @@ class FoundationGateSelectionTests(unittest.TestCase):
         with patch.dict(os.environ,{'PYTHONPATH':'existing-import-path'}):
             calls=self.selected('--ci-common','--ci-part','python')
             self.assertEqual(1,len(calls))
-            self.assertEqual(['-m','unittest','discover','-s','tests/quickstart','-v'],calls[0].args[0][1:])
-            self.assertEqual(str(ROOT/'apps/quickstart')+os.pathsep+'existing-import-path',
-                             calls[0].kwargs['env']['PYTHONPATH'])
+            self.assertEqual(['-m','unittest','discover','-s','tests/quickstart','-v'],calls[0].args[0][-6:])
+            if os.name=='nt':
+                self.assertEqual('docker',calls[0].args[0][0])
+                self.assertIn('--read-only',calls[0].args[0])
+                self.assertIn('none',calls[0].args[0])
+            else:
+                self.assertEqual(str(ROOT/'apps/quickstart')+os.pathsep+'existing-import-path',
+                                 calls[0].kwargs['env']['PYTHONPATH'])
             self.assertEqual('existing-import-path',os.environ['PYTHONPATH'])
 
     def test_rust_group_does_not_select_python_runtime_tests(self):
         self.assertEqual([],self.selected('--ci-common','--ci-part','rust'))
+
+    def test_posix_quickstart_runner_preserves_the_host_import_path(self):
+        with patch.dict(os.environ,PYTHONPATH='existing-import-path'),patch.object(check,'run') as run:
+            check.quickstart_tests(windows=False)
+            self.assertEqual(str(ROOT/'apps/quickstart')+os.pathsep+'existing-import-path',
+                             run.call_args.kwargs['env']['PYTHONPATH'])
 
     def test_contract_only_mode_does_not_select_runtime_tests(self):
         self.assertEqual([],self.selected('--ci-common','--ci-part','python','--contracts-only'))

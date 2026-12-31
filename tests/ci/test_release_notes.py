@@ -33,7 +33,7 @@ class ReleaseNotesTests(unittest.TestCase):
 
     def test_repository_collection_is_valid(self):
         version, fragments = notes.load(notes.ROOT)
-        expected = 'v'+json.loads((notes.ROOT/'release.json').read_text())['version'] if (notes.ROOT/'release.json').is_file() else json.loads((notes.ROOT/'.changes/config.json').read_text(encoding='utf-8'))['version']
+        expected = 'v'+json.loads((notes.ROOT/'release.json').read_text(encoding='utf-8'))['version'] if (notes.ROOT/'release.json').is_file() else json.loads((notes.ROOT/'.changes/config.json').read_text(encoding='utf-8'))['version']
         self.assertEqual(version, expected)
         self.assertTrue(fragments)
 
@@ -55,7 +55,7 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(len(notes.load(self.root, 'v1.0.0-beta.1')[1]), 2)
         (self.root/'release.json').write_text(json.dumps(dict(version='1.0.0-beta.1')))
         notes.generate(self.root, self.output)
-        manifest = json.loads((self.output/'contributors.json').read_text())
+        manifest = json.loads((self.output/'contributors.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['version'], 'v1.0.0-beta.1')
         self.assertEqual(len(manifest['fragments']), 2)
 
@@ -100,8 +100,8 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(len(list(self.folder.iterdir())), 3)
         self.assertTrue(all(b'\r' not in value for value in first.values()))
         checksum_assets(self.output)
-        self.assertIn('contributors.json', (self.output/'SHA256SUMS').read_text())
-        self.assertIn('RELEASE-NOTES.generated.md', (self.output/'SHA256SUMS').read_text())
+        self.assertIn('contributors.json', (self.output/'SHA256SUMS').read_text(encoding='utf-8'))
+        self.assertIn('RELEASE-NOTES.generated.md', (self.output/'SHA256SUMS').read_text(encoding='utf-8'))
 
     def test_schema_rejects_missing_unknown_and_invalid_fields(self):
         invalid = []
@@ -155,23 +155,23 @@ class ReleaseNotesTests(unittest.TestCase):
         (other/'1-other.yaml').write_text(yaml.safe_dump(dict(self.document,
             contributor=dict(name='Future contributor'))))
         notes.generate(self.root, self.output)
-        self.assertNotIn('Future contributor', (self.output/'RELEASE-NOTES.md').read_text())
+        self.assertNotIn('Future contributor', (self.output/'RELEASE-NOTES.md').read_text(encoding='utf-8'))
         notes.generate(self.root, self.output, 'v0.2.0')
-        self.assertIn('Future contributor', (self.output/'RELEASE-NOTES.md').read_text())
+        self.assertIn('Future contributor', (self.output/'RELEASE-NOTES.md').read_text(encoding='utf-8'))
 
     def test_historical_source_without_collection_retains_baseline(self):
         historical = self.root/'old'
         historical.mkdir()
         (historical/'RELEASE-NOTES.md').write_text('Old notes\n')
         notes.generate(historical, self.output)
-        self.assertEqual((self.output/'RELEASE-NOTES.md').read_text(), 'Old notes\n')
-        self.assertEqual(json.loads((self.output/'contributors.json').read_text())['fragments'], [])
+        self.assertEqual((self.output/'RELEASE-NOTES.md').read_text(encoding='utf-8'), 'Old notes\n')
+        self.assertEqual(json.loads((self.output/'contributors.json').read_text(encoding='utf-8'))['fragments'], [])
 
     def test_markdown_and_html_in_contributor_text_are_literal(self):
         self.document['changes'][0]['summary'] = '<script>alert(1)</script> [click](https://bad.invalid)\n# heading'
         self.write('1-contributor.yaml')
         notes.generate(self.root, self.output)
-        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text()
+        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text(encoding='utf-8')
         self.assertNotIn('<script>', rendered)
         self.assertNotIn('[click](', rendered)
         self.assertIn('\\# heading', rendered)
@@ -188,9 +188,9 @@ class ReleaseNotesTests(unittest.TestCase):
                                     contributors=[rahul, anupriya])])
         self.write('1-contributor.yaml')
         notes.generate(self.root, self.output)
-        manifest = json.loads((self.output/'contributors.json').read_text())
+        manifest = json.loads((self.output/'contributors.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['fragments'][0]['changes'][0], change)
-        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text()
+        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text(encoding='utf-8')
         self.assertIn('(#123, #456)', rendered)
         self.assertIn('Owners: Rahul Nigam (@olo-labs), Anupriya Srivastava (@olo-orgs)', rendered)
         self.assertIn('Summary by: Rahul Nigam (@olo-labs)', rendered)
@@ -230,13 +230,13 @@ class ReleaseNotesTests(unittest.TestCase):
                       contributors=owners, reviewers=[reviewer])])
         self.write('1-contributor.yaml')
         notes.generate(self.root, self.output)
-        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text()
+        rendered = (self.output/'RELEASE-NOTES.generated.md').read_text(encoding='utf-8')
         self.assertIn('(#123, #456)', rendered)
         self.assertIn('PR [#123](https://github.com/olo-labs/olo/pull/123): Shared feature', rendered)
         self.assertEqual(rendered.count('Owners: Rahul Nigam'), 2)
         self.assertIn('Anupriya Srivastava (@olo-orgs) (core contributor, reviewer)', rendered)
         self.assertIn('Reviewers: Reviewer (core maintainer, reviewer)', rendered)
-        manifest = json.loads((self.output/'contributors.json').read_text())
+        manifest = json.loads((self.output/'contributors.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['fragments'][0]['changes'][0]['pullRequests'][1]['owners'], owners)
 
     def test_manual_overlay_renders_selected_source_notes(self):
@@ -246,8 +246,8 @@ class ReleaseNotesTests(unittest.TestCase):
                 patch.object(development_source.prepare, 'stamp_versions', side_effect=lambda root, info: (root/'release.json').write_text(json.dumps(dict(version=self.version[1:], channel='Development')))):
             development_source.overlay(self.root, destination, info)
         self.assertTrue((destination/'release.json').is_file())
-        self.assertIn('Contributor', (destination/'release-notes/RELEASE-NOTES.md').read_text())
-        self.assertEqual(json.loads((destination/'release-notes/contributors.json').read_text())['version'], self.version)
+        self.assertIn('Contributor', (destination/'release-notes/RELEASE-NOTES.md').read_text(encoding='utf-8'))
+        self.assertEqual(json.loads((destination/'release-notes/contributors.json').read_text(encoding='utf-8'))['version'], self.version)
 
     def test_prepared_collection_includes_contributors_before_bundle_checksums(self):
         info = dict(version='0.1.0-beta.42', branch='release/0.x', commit='a'*40, sourceCommit='b'*40,
@@ -278,9 +278,9 @@ class ReleaseNotesTests(unittest.TestCase):
                 patch.object(pipeline, 'IMAGES', {}), patch.dict('os.environ', GITHUB_REPOSITORY='olo-labs/olo'):
             pipeline.collect(self.root)
         assets = output/'assets'
-        self.assertIn('Contributor', (assets/'RELEASE-NOTES.md').read_text())
-        self.assertEqual(json.loads((assets/'contributors.json').read_text())['version'], self.version)
-        checksums = json.loads((output/'bundle-checksums.json').read_text())
+        self.assertIn('Contributor', (assets/'RELEASE-NOTES.md').read_text(encoding='utf-8'))
+        self.assertEqual(json.loads((assets/'contributors.json').read_text(encoding='utf-8'))['version'], self.version)
+        checksums = json.loads((output/'bundle-checksums.json').read_text(encoding='utf-8'))
         for name in ('RELEASE-NOTES.md', 'RELEASE-NOTES.generated.md', 'contributors.json'):
             self.assertEqual(checksums['assets/'+name], pipeline.digest(assets/name))
 

@@ -13,6 +13,14 @@ spec=importlib.util.spec_from_file_location("knowledge_gate",ROOT/"tools/securit
 gate=importlib.util.module_from_spec(spec);spec.loader.exec_module(gate)
 
 class KnowledgeQualificationTest(unittest.TestCase):
+    def link(self,path,target,*,directory=False):
+        try:
+            path.symlink_to(target,target_is_directory=directory)
+        except OSError as error:
+            if getattr(error,'winerror',None)==1314:
+                self.skipTest('Windows symbolic-link creation privilege unavailable; run link rejection on Linux')
+            raise
+
     def fixture(self,root):
         for name in ("memory","rag"):
             folder=root/f"olo-{name}/build/install/olo-{name}/lib";folder.mkdir(parents=True)
@@ -63,7 +71,7 @@ class KnowledgeQualificationTest(unittest.TestCase):
     def test_source_directory_links_are_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)/"source";root.mkdir();outside=Path(temp)/"outside";outside.mkdir()
-            (outside/"code.py").write_text("outside");(root/"linked").symlink_to(outside,target_is_directory=True)
+            (outside/"code.py").write_text("outside");self.link(root/"linked",outside,directory=True)
             with self.assertRaises(ValueError):gate.source_digest(root)
 
     def test_unowned_or_changed_runtime_images_are_refused(self):
@@ -90,7 +98,7 @@ class KnowledgeQualificationTest(unittest.TestCase):
         with patch.object(gate.subprocess,"check_output",return_value=json.dumps([image])),patch.object(gate.subprocess,"run"),self.assertRaises(ValueError):
             gate.stack_image("malformed")
 
-    def test_runtime_content_digest_tracks_bytes_and_refuses_links(self):
+    def test_runtime_content_digest_tracks_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             (root/"runtime.rs").write_text("original")
@@ -98,8 +106,12 @@ class KnowledgeQualificationTest(unittest.TestCase):
                 before=gate.runtime_source_digest()
                 (root/"runtime.rs").write_text("changed")
                 self.assertNotEqual(before,gate.runtime_source_digest())
-                (root/"runtime.rs").unlink()
-                (root/"runtime.rs").symlink_to(root/"other")
+
+    def test_runtime_content_digest_refuses_links(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            self.link(root/"runtime.rs",root/"other")
+            with patch.object(gate,"ROOT",root),patch.object(gate.subprocess,"check_output",return_value=b"runtime.rs"+bytes([0])):
                 with self.assertRaises(ValueError):gate.runtime_source_digest()
 
 if __name__=="__main__":unittest.main()

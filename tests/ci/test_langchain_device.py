@@ -3,6 +3,7 @@
 """The example uses the current generic executor; startup must not require removed built-ins."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class LangChainDeviceTests(unittest.TestCase):
+    @unittest.skipUnless(os.name=='posix','Linux container Docker socket symlink')
     def test_startup_preserves_identity_and_existing_files_without_any_profile_cli(self):
         spec = importlib.util.spec_from_file_location('langchain_device', ROOT/'examples/langchain/device.py')
         module = importlib.util.module_from_spec(spec)

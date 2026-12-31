@@ -2,6 +2,7 @@
 """Recover dependency lookups without masking compiler, test or publication failures."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,24 @@ from tools.ci import gradle_build as runner
 
 
 class GradleBuildTests(unittest.TestCase):
+    def test_cli_relays_utf8_gradle_output_with_a_windows_legacy_console(self):
+        script = """
+import io, runpy, subprocess, sys
+from unittest.mock import patch
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='cp1252')
+def execute(command, **options):
+    options['stdout'].write('BUILD \\u2713'.encode('utf-8'))
+    return subprocess.CompletedProcess(command, 0)
+runner_path = sys.argv[2]
+sys.argv = ['gradle_build.py', '--log-directory', sys.argv[1], '--', 'gradlew']
+with patch('subprocess.run', side_effect=execute):
+    runpy.run_path(runner_path, run_name='__main__')
+"""
+        with tempfile.TemporaryDirectory() as temporary:
+            result=subprocess.run([sys.executable,'-c',script,temporary,str(runner.ROOT/'tools/ci/gradle_build.py')],
+                                  capture_output=True,check=True)
+        self.assertEqual('BUILD \u2713',result.stdout.decode('utf-8'))
+
     def plugin_missing(self,version='4.0.1'):
         return (f"Plugin [id: 'io.quarkus', version: '{version}'] was not found in any of the following sources:\n"
                 f"- Plugin Repositories (could not resolve plugin artifact 'io.quarkus:io.quarkus.gradle.plugin:{version}')\n"

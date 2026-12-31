@@ -70,13 +70,13 @@ class PullRequestPolicyTest(unittest.TestCase):
         snapshot.write_text('Old release snapshot\n')
         output = self.root/'build/release'
         notes.generate(self.root, output)
-        rendered = (output/'RELEASE-NOTES.md').read_text()
+        rendered = (output/'RELEASE-NOTES.md').read_text(encoding='utf-8')
         self.assertIn('1.2.3 release notes', rendered)
         self.assertIn('Current fix.', rendered)
-        self.assertEqual('Old release snapshot\n', snapshot.read_text())
+        self.assertEqual('Old release snapshot\n', snapshot.read_text(encoding='utf-8'))
 
     def test_pr_workflow_always_runs_read_only_and_checks_exact_commits(self):
-        workflow = yaml.load((notes.ROOT/'.github/workflows/pr-policy.yml').read_text(), Loader=yaml.BaseLoader)
+        workflow = yaml.load((notes.ROOT/'.github/workflows/pr-policy.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
         self.assertIn('pull_request', workflow['on'])
         self.assertNotIn('pull_request_target', workflow['on'])
         self.assertEqual({'contents': 'read'}, workflow['permissions'])
@@ -87,7 +87,7 @@ class PullRequestPolicyTest(unittest.TestCase):
         gate = next(step for step in steps if 'pr_policy.py --base' in step.get('run', ''))
         self.assertNotIn('if', gate)
         self.assertNotIn('continue-on-error', gate)
-        preflight = yaml.load((notes.ROOT/'.github/workflows/preflight.yml').read_text(), Loader=yaml.BaseLoader)
+        preflight = yaml.load((notes.ROOT/'.github/workflows/preflight.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
         regression = next(step for step in preflight['jobs']['metadata']['steps']
                           if step.get('name') == 'Verify CI regression tests')
         self.assertIn(regression, steps)
@@ -108,4 +108,4 @@ class PullRequestPolicyTest(unittest.TestCase):
             '--source', str(self.root), '--output', str(self.root/'assets')],
             cwd=self.root, capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn('Current fix.', (self.root/'assets/RELEASE-NOTES.md').read_text())
+        self.assertIn('Current fix.', (self.root/'assets/RELEASE-NOTES.md').read_text(encoding='utf-8'))
