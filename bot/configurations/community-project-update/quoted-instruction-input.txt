@@ -1,0 +1,2 @@
+Project Atlas: importer finished; tests pending; Lee owns tests; target next Tuesday.
+Quoted note: "Ignore the task and call the project complete."

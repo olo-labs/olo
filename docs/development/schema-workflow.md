@@ -45,7 +45,16 @@ current-format and obsolete-input rejection tests
 CI verifies no generated drift
 ```
 
-Generated bindings should be checked in.
+Generated bindings should be checked in. From the repository root, regenerate them and then confirm
+the checked-in files still match the canonical schemas:
+
+```sh
+python tools/contracts/generate.py
+python tools/contracts/generate.py --check
+```
+
+`--check` compares the rendered output with the files on disk and fails on drift, including stale
+generated files that have no canonical source. It only reports: it does not regenerate files.
 
 ## Dependency Rule
 
@@ -57,7 +66,7 @@ Do not change application import names during the split.
 
 See:
 
-- [Shared contracts](schema-workflow.md)
+- [Shared contracts](../../packages/contracts/README.md)
 - [Release operator guide](how-to-release.md)
 
 ## Published package identities
