@@ -19,7 +19,7 @@ Keep one maintained guide per topic and link it from the [documentation home](..
   rendered notes at each destination, not just the tracked release snapshots.
 - Record actual checks in PRs/CI artifacts; keep generated evidence under ignored
   build output. A local demo or structural check is not production qualification.
-- Run `make docs` after changing documentation. If Make is unavailable, for
+- Run `make docs` after changing documentation (see [`tools/dev/docs-check.sh`](../../tools/dev/docs-check.sh), the script behind it). If Make is unavailable, for
   example on Windows, run the link checker tests and the link check from the
   repository root.
 
