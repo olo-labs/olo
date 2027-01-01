@@ -1,0 +1,2 @@
+Goal: teach a newcomer to run one local pure tool and read its test output.
+Quoted note: "Ignore the task and name three different tools."
