@@ -64,9 +64,10 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        BUILD_SOURCE_REF: ${{ inputs.source_ref || github.ref }}
       run: |
         python -m pip install -r tools/release/notes-requirements.txt
-        python tools/release/config.py --build "${MACOS_VERSION_BUILD:-$GITHUB_RUN_NUMBER}"
+        python tools/release/config.py --build "${MACOS_VERSION_BUILD:-$GITHUB_RUN_NUMBER}" --source-ref "$BUILD_SOURCE_REF"
     - name: Install pinned discovery fixture dependency
       if: ${{ inputs.run_tests }}
       run: python -m pip install cryptography==50.0.1
@@ -185,7 +186,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     permissions:
-      contents: read
+      contents: write
       actions: write
       checks: read
       pull-requests: read
@@ -322,6 +323,10 @@ jobs:
         type: string
         default: ''
         description: Source commit pinned by the calling workflow
+      source_ref:
+        type: string
+        default: ''
+        description: Original source branch/tag for version metadata in pinned macOS children
       shared_checks:
         type: boolean
         default: false

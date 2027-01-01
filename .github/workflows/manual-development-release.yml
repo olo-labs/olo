@@ -97,6 +97,11 @@ jobs:
     with:
       shared_checks: true
   foundation:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     needs: [select, prepare, preflight]
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
     uses: ./.github/workflows/foundation.yml
@@ -105,6 +110,11 @@ jobs:
       build_number: ${{ needs.select.outputs.build_number }}
       development_source: true
   native:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     needs: [select, prepare, preflight, foundation]
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')
     uses: ./.github/workflows/client.yml

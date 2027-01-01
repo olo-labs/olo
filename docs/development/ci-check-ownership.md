@@ -78,18 +78,34 @@ identical on Windows, Linux and macOS.
 
 Each request binds the repository, parent run/attempt, controller commit, source
 commit, original build/version numbers, requested platform and a unique
-correlation ID. Dispatch occurs once; an uncertain dispatch is looked up, never
-replayed. The child validates a live parent attempt before scheduling macOS.
-The parent verifies the child workflow, ref, controller commit, correlation ID
-and first attempt before accepting results. A moved branch or rerun of the
-child is rejected rather than accepted as the original execution.
+correlation ID. Before dispatch, the trusted controller creates a unique
+lightweight tag at the exact controller commit:
+`refs/tags/ci-macos/<parent-run>/<parent-attempt>/<request-id>`. It reads the tag
+back and requires the same ref, commit object type and SHA before dispatching.
+Tag creation and dispatch each occur once. An uncertain creation is confirmed
+by a read, never another write; an uncertain dispatch is looked up, never replayed.
+The tags are retained as dispatch provenance and are never moved or deleted by
+the helper. They are controller references, not release tags or publication approval.
 
-Caller workflows permit `actions: write` for dispatch and cancellation, and
+GitHub workflow dispatch resolves a branch or tag at dispatch time. Dispatching
+through the dedicated tag lets the original branch advance during long-running
+foundation checks without changing the child controller. The child validates
+that exact dispatch ref, SHA and live parent attempt before scheduling macOS.
+The parent verifies the child workflow, tag name, controller commit, correlation
+ID and first attempt before accepting results. A moved tag or rerun of the child
+is rejected. Native version materialization receives the original source ref
+through `config.py --source-ref`; controller tag names never become development
+branch version labels. SDK workers likewise retain the original ref environment.
+
+Caller workflows permit `contents: write` for controller tag creation,
+`actions: write` for dispatch and cancellation, and
 `checks: read` to verify GitHub runner-capacity annotations, including private
 repositories. Only
-the Linux controllers use that permission to execute controller code checked
-out at `github.workflow_sha`. Native workers, SDK workers and validation jobs
-have read-only repository/Actions permissions; no release secrets are inherited.
+the Linux dispatch controllers use the write permissions to execute controller
+code checked out at `github.workflow_sha`. Reusable-workflow caller jobs propagate
+the permission ceiling, including the native child's reusable wrapper; actual
+native workers, SDK workers and validation jobs explicitly request
+read-only repository/Actions permissions; no release secrets are inherited.
 The SDK job checks out only the controller commit. Its trusted preparation helper
 fetches the validated source and exact-parent development overlay before creating
 a separate non-administrator macOS account. Install hooks, tests and wheel builds

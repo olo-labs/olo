@@ -76,7 +76,15 @@ def main():
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--build', type=int)
     parser.add_argument('--selection', type=Path)
+    parser.add_argument('--source-ref', help='Original branch/tag when a CI child runs from a controller tag')
     args = parser.parse_args()
+    if args.source_ref is not None:
+        if not re.fullmatch(r'refs/(heads|tags)/[^\x00-\x20\x7f]+', args.source_ref):
+            parser.error('--source-ref must be a full branch or tag ref')
+        _, kind, name = args.source_ref.split('/', 2)
+        os.environ['GITHUB_REF_NAME'] = name
+        os.environ['GITHUB_REF_TYPE'] = 'tag' if kind == 'tags' else 'branch'
+        os.environ['GITHUB_HEAD_REF'] = ''
     materialize(args.root.resolve(), args.build, args.selection)
 
 

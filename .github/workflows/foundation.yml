@@ -1088,7 +1088,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     permissions:
-      contents: read
+      contents: write
       actions: write
       checks: read
       pull-requests: read

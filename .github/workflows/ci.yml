@@ -26,6 +26,11 @@ jobs:
     with:
       shared_checks: true
   foundation:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     needs: preflight
     uses: ./.github/workflows/foundation.yml
   codeql:
@@ -35,6 +40,11 @@ jobs:
       security-events: write
     uses: ./.github/workflows/codeql.yml
   clients:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     needs: foundation
     uses: ./.github/workflows/client.yml
     with:

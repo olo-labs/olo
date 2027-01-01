@@ -15,6 +15,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class VersionConfigTests(unittest.TestCase):
+    def test_controller_tag_uses_the_explicit_source_branch_for_versions(self):
+        for ref, expected in [('refs/heads/feature/source', '1.0.0-dev-branch-feature-source.7'),
+                              ('refs/heads/main', '1.0.0-dev.7'),
+                              ('refs/tags/v1.0.0-dev.7', '1.0.0-dev.7')]:
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                (root/'version.json').write_text(json.dumps(dict(version='1.0.0', tag='dev')))
+                with patch.dict(os.environ, GITHUB_REF_NAME='ci-macos/123/2/request',
+                                GITHUB_REF_TYPE='tag', GITHUB_HEAD_REF='wrong', GITHUB_WORKFLOW='CI'), \
+                        patch('sys.argv', ['config.py', '--root', temporary, '--build', '7', '--source-ref', ref]), \
+                        patch.object(prepare, 'run', return_value='a'*40), \
+                        patch.object(prepare, 'stamp_versions') as stamp:
+                    config.main()
+                self.assertEqual(stamp.call_args.args[1]['version'], expected)
+
     def setUp(self):
         # Keep the surrounding CI run's pull request branch out of version naming.
         environment = patch.dict(os.environ, GITHUB_HEAD_REF='', GITHUB_REF_TYPE='branch')

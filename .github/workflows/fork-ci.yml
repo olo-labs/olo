@@ -65,10 +65,20 @@ jobs:
     with:
       shared_checks: true
   build-and-unit-tests:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
     needs: preflight
     uses: ./.github/workflows/foundation.yml
   native-build-and-unit-tests:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     if: github.event.repository.fork == true && github.repository_owner != 'olo-labs' && !github.event.deleted
     needs: build-and-unit-tests
     uses: ./.github/workflows/client.yml

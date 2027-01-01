@@ -81,6 +81,11 @@ jobs:
     with:
       shared_checks: true
   foundation:
+    permissions:
+      checks: read
+      contents: write
+      actions: write
+      pull-requests: read
     needs: [select, preflight]
     if: needs.select.outputs.reuse != 'true'
     uses: ./.github/workflows/foundation.yml
@@ -88,6 +93,11 @@ jobs:
       source_sha: ${{ needs.select.outputs.commit }}
       build_number: ${{ needs.select.outputs.build }}
   clients:
+    permissions:
+      checks: read
+      contents: write
+      actions: write
+      pull-requests: read
     needs: [select, preflight, foundation]
     if: needs.select.outputs.reuse != 'true'
     uses: ./.github/workflows/client.yml
