@@ -2,8 +2,11 @@
 
 ## 1.0.0-dev.1
 
+- Remove unqualified Codespaces resource minimums that could exclude every
+  machine allowed by an account or organization policy.
+
 - Add a Test in GitHub Codespaces badge and browser/PR testing instructions,
-  reusing automatic source-built contributor startup with requested cloud resources.
+  reusing automatic source-built contributor startup.
 
 - Repair the UI lockfile to use patched parse5 8.1.1 and its entities 9 dependency,
   retaining the current Vite 8.4.4 pin.
