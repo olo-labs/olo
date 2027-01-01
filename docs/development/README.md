@@ -7,7 +7,53 @@ Run commands from the repository root. `make dev` builds and starts the local
 contributor stack; `make stop` stops it while retaining data. `make client`
 remains a scaffold.
 
-## Dev container setup
+## Test in GitHub Codespaces
+
+[![Test in GitHub Codespaces](https://img.shields.io/badge/Test_in-GitHub_Codespaces-181717?logo=github)](https://codespaces.new/olo-labs/olo)
+
+Use a browser and a GitHub account with Codespaces access and available quota;
+no local Java, Rust, Docker or editor installation is needed. The badge opens
+the default branch's creation page. Confirm the branch and create the codespace.
+The configuration requests at least 4 CPUs, 16 GB RAM and 64 GB storage for
+source builds; these are requested resources, not a measured capacity guarantee.
+Account or organization policy can restrict available machines.
+
+For a PR, open its GitHub page and use **Code → Codespaces → Create a codespace**
+for its head branch, or navigate to that branch (in the contributor's fork when
+applicable) and use **Code → Codespaces** there. Check that the selected revision
+contains [the dev container configuration](../../.devcontainer/devcontainer.json).
+The [GitHub PR guide](https://docs.github.com/en/codespaces/developing-in-a-codespace/using-github-codespaces-for-pull-requests)
+describes the current creation UI. Review the branch before launching: container
+lifecycle commands execute its code. Use trusted branches without production secrets.
+
+Wait for dependency setup and the automatic source build/start to finish. This
+uses the same Quickstart, LangGraph and device stack as the local dev container,
+not a published image that could omit PR changes. First startup can take several
+minutes. In the **Ports** panel, open port **8080** in a browser and append
+`/console/` to its forwarded address. Keep the forwarded ports **Private**;
+GitHub authentication protects private forwarding, and OLO still requires its
+own sign-in. Use `admin` and run `make dev-password` in the browser terminal.
+Port 8443 is an optional HTTPS API forward, not the console entry point.
+See [GitHub's port forwarding guide](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace).
+
+Run `make dev` after source changes and `make dev-check` for the scoped browser
+login and Hello World checks described below. Record `git rev-parse HEAD` and
+the checks actually performed when reporting PR feedback. Resuming a stopped
+codespace runs startup again and retains the installation. Use `make stop` to
+stop the stack; stop the codespace through GitHub to stop compute usage. Export
+needed evidence before deleting a codespace, which removes its local state.
+Codespaces usage and retained storage are subject to GitHub billing/quota rules.
+
+This is a preconfigured environment; this repository change does not enable
+GitHub-hosted prebuilds. Maintainers can configure those separately in repository
+**Settings → Codespaces → Prebuilds**. GitHub snapshots setup through
+`onCreateCommand`/`updateContentCommand`; this configuration installs dependencies
+in `postCreateCommand` and starts services in `postStartCommand`, so those steps
+still run after restoring a prebuild. See [GitHub's prebuild guide](https://docs.github.com/en/codespaces/prebuilding-your-codespaces/about-github-codespaces-prebuilds).
+Hosted Codespaces creation, forwarded-console login and stop/resume still need
+live qualification; local configuration checks do not establish those results.
+
+## Local dev container setup
 
 Install Docker with Linux containers and VS Code's Dev Containers extension.
 No host Java, Node, Python or Rust installation is needed.
