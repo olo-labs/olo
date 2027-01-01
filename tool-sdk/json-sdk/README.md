@@ -4,17 +4,27 @@ Author a tool as a `toolgate.json` project, compile it through the Java SDK and
 produce the same `.olotool` package used by Java projects. JSON is an authoring
 language; the host never interprets this file during an invocation.
 
+Building the JSON SDK from source requires the Java 21 toolchain
+configured in the root Gradle build. See the
+[Gradle setup guide](../../docs/development/gradle.md).
+
+The JSON SDK uses Java 17 as its compiler release target.
+This setting controls compilation compatibility and does not
+determine the Gradle build toolchain.
+
 Build the distribution from the repository:
 
 ```text
 ./gradlew :sdk-json:installDist
 ```
 
+Running the installed distribution requires JDK 17 or later.
+
 Add `tool-sdk/json-sdk/build/install/toolgate-json-sdk/bin` and the verified
-`toolgate` CLI to PATH. JDK 17 or later is required. The SDK version in the
-project must match the installed distribution. Install this distribution on
-the build worker too; Builder must call `JsonSdk.stage/check/pack/sourceArchive`
-through its worker, without its own source generator or packager.
+`toolgate` CLI to PATH. The SDK version in the project must match the
+installed distribution. Install this distribution on the build worker too.
+Builder must call `JsonSdk.stage/check/pack/sourceArchive` through its
+worker, without its own source generator or packager.
 
 Builder package reproducibility is checked against the standalone API loaded from
 that same installed distribution. Control's Quarkus dependencies are a separate
