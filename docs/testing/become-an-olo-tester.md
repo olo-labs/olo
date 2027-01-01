@@ -5,6 +5,10 @@ Help improve OLO by reviewing one page, taking a screenshot and sharing what
 worked or confused you. No application coding is required. You can install
 with one Docker command and submit through GitHub without cloning the repository.
 
+[Join the manual-testing discussion](https://github.com/olo-labs/olo/discussions/892)
+to introduce yourself, ask setup questions and find the invitation to participate.
+Claim a page in its testing ticket so other contributors can see who is working on it.
+
 ## 1. Choose one testing ticket
 
 Browse [open manual-testing tickets](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Atesting+%22Manual+testing%22+in%3Atitle)

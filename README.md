@@ -10,6 +10,9 @@ tools and devices, review access, and inspect execution history.
 [Get started](#quickstart) · [Explore capabilities](#what-olo-supports) ·
 [See bot and device demos](#see-it-work) · [Documentation](docs/README.md)
 
+**Help test OLO:** [Join the manual-testing discussion](https://github.com/olo-labs/olo/discussions/892)
+for available tickets and setup help, or follow the [tester guide](docs/testing/become-an-olo-tester.md).
+
 [![Tools and access slideshow: explore the tool catalog and runtime access in the OLO console](docs/media/console-tools-tour.gif)](docs/media/tools-and-access.md)
 
 *Explore tools and access in the console. [Open the illustrated tools guide](docs/media/tools-and-access.md)
