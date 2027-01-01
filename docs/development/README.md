@@ -14,9 +14,19 @@ remains a scaffold.
 Use a browser and a GitHub account with Codespaces access and available quota;
 no local Java, Rust, Docker or editor installation is needed. The badge opens
 the default branch's creation page. Confirm the branch and create the codespace.
-The configuration requests at least 4 CPUs, 16 GB RAM and 64 GB storage for
-source builds; these are requested resources, not a measured capacity guarantee.
-Account or organization policy can restrict available machines.
+The configuration does not impose minimum CPU, memory or storage requirements,
+so it does not filter out machine types allowed by your account or organization.
+Machine availability does not establish that a source build will fit: startup
+and resource capacity still require live qualification. Choose a larger allowed
+machine if a build runs out of memory or disk space.
+
+If creation reports **no machine types are available**, check that the selected
+branch contains this configuration, then check your account's Codespaces access,
+quota/billing and organization machine-type policies. Earlier revisions with
+`hostRequirements.storage` set to `64gb` exclude 32 GB machines, including the
+2-core and 4-core types. Use a branch containing this fix; an older Git tag still
+uses its own configuration. See [minimum specifications](https://docs.github.com/en/codespaces/setting-up-your-project-for-codespaces/configuring-dev-containers/setting-a-minimum-specification-for-codespace-machines)
+and [organization machine policies](https://docs.github.com/en/codespaces/managing-codespaces-for-your-organization/restricting-access-to-machine-types).
 
 For a PR, open its GitHub page and use **Code → Codespaces → Create a codespace**
 for its head branch, or navigate to that branch (in the contributor's fork when

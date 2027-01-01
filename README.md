@@ -1,8 +1,11 @@
 # OLO
 
-**Build AI bots. Connect your tools. Follow every run.**
-
+[![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
+[![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
+[![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
 [![Test in GitHub Codespaces](https://img.shields.io/badge/Test_in-GitHub_Codespaces-181717?logo=github)](https://codespaces.new/olo-labs/olo)
+
+**Build AI bots. Connect your tools. Follow every run.**
 
 OLO is an open-source, self-hosted workspace for running AI bots and managing
 how they use tools. Use the console to configure agents and models, connect
@@ -113,10 +116,6 @@ LangGraph and an enrolled Device. Use the
 [production guide](docs/deployment/production.md) for production deployment.
 
 ### Install the full bot stack
-
-[![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
-[![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
-[![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
 
 **Kubernetes:** [Browse the Helm installation and catalog guide](docs/deployment/helm-catalogs.md).
 Catalog listings do not certify a deployment or grant runtime access.
