@@ -30,6 +30,8 @@ def lookup(order_id: Annotated[str, Param(name="orderId", description="Order num
            since: Annotated[int | None, Param(description="Only events after this epoch second")] = None,
            *, context: ToolContext) -> OrderResult: ...
 ```
+`OrderResult` and the `...` bodies are illustrative placeholders; supply your own result type and handler implementation.
+
 ```python
 from toolgate import Reconciliation
 ```
