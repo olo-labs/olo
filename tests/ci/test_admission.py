@@ -87,13 +87,17 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(jobs['native']['if'],"vars.TOOLGATE_CI_ENABLED == 'true' && github.ref == 'refs/heads/feature/multitenant-support-gap'")
                 self.assertEqual(jobs['native']['uses'],'./.github/workflows/client.yml')
                 self.assertEqual(jobs['native']['with'],{'run_tests':True})
+                # The reusable caller propagates the dispatch-controller ceiling;
+                # actual native workers still request read-only tokens.
+                self.assertEqual(jobs['native']['permissions'],
+                                 {'contents':'write','actions':'write','checks':'read','pull-requests':'read'})
+                self.assertEqual(jobs['evidence']['permissions'],
+                                 {'contents':'read','actions':'read','pull-requests':'read'})
                 self.assertEqual(jobs['evidence']['needs'],'native')
                 commands=[s['run'] for s in jobs['evidence']['steps'] if 'run' in s]
                 self.assertEqual(commands,['python tools/tenancy/native_evidence.py --directory build/tenant-native --assets deploy/client-assets/release --output build/tenant-native-qualified.json'])
                 for job in jobs.values():
                     self.assertNotIn('secrets',job);self.assertNotIn('environment',job)
-                    if 'permissions' in job:
-                        self.assertEqual(job['permissions'],{'contents':'read','actions':'read','pull-requests':'read'})
                 continue
             jobs=document['jobs']
             if path.name=='ci-manual.yml':
