@@ -11,14 +11,14 @@
 
 | Command | Does |
 |---|---|
-| `toolgate init <name> [--lang java] [--build gradle\|maven]` | Writes a new tool project from a [starter](starters/README.md) into `./<name>` (or `--dir`). `--id` sets the package id (default `example.<name>`), `--publisher` the publisher, `--sdk-version` the SDK version (default this CLI's), and `--sdk-repo` a repository URL or directory holding the SDK (default the local Maven repository) |
+| `toolgate init <name> [--lang java\|python] [--build gradle\|maven\|python]` | Writes a new tool project from a [starter](starters/README.md) into `./<name>` (or `--dir`). `--id` sets the package id (default `example.<name>`), `--publisher` the publisher, `--sdk-version` the SDK version (default this CLI's), and `--sdk-repo` a repository URL or directory holding the SDK (default the local Maven repository) |
 | `toolgate dev [dir]` | Builds the tools and serves them as an MCP server over stdio in development mode, with `toolgate.dev.json`. `--http host:port` serves Streamable HTTP on a loopback address instead |
 | `toolgate dev --digests` | Starts the server, asks `server/discover`, and prints each `toolDescriptorDigest` and the `descriptorSetDigest` (runtime-modes.md §3) |
 | `toolgate check [dir]` | Compiles, runs the unit tests and every `@Example` in test mode, and fails if `toolgate.dev.json` is tracked by git |
 | `toolgate pack [dir] [-o file.olotool]` | Builds the package with the project's build, then validates it and prints its digests |
 | `toolgate guide` | Prints the [community guide](../../TOOL-SDK-GUIDE.md) to building tools with the SDK |
 
-`dir` defaults to the current directory. The CLI never compiles code: an adapter per language and build tool ([src/project.rs](src/project.rs)) finds the project by its marker file (`settings.gradle(.kts)`/`build.gradle(.kts)`, `pom.xml`) and runs that build's own tasks (`toolgateDev`, `check`, `toolgatePackage`; `toolgate:dev`, `test`, `package`), using `./gradlew` or `./mvnw` when the project has one. `--build gradle|maven` chooses when a directory has both, and anything after `--` goes to the build tool. The build calls back into this binary to pack (`TOOLGATE_CLI`).
+`dir` defaults to the current directory. The CLI never compiles code: an adapter per language and build tool ([src/project.rs](src/project.rs)) finds the project by its marker file (`settings.gradle(.kts)`/`build.gradle(.kts)`, `pom.xml`, `pyproject.toml`, `toolgate.json`) and runs that build's own tasks (`toolgateDev`, `check`, `toolgatePackage` for Gradle; `toolgate:dev`, `test`, `package` for Maven; `python -m toolgate dev`, `check`, `pack` for Python; `toolgate-json-sdk dev`, `check`, `pack` for JSON), using `./gradlew` or `./mvnw` when the project has one. See the [Python SDK guide](../python-sdk/README.md) and [JSON SDK guide](../json-sdk/README.md) for the installation and authoring prerequisites those adapters need; `toolgate init` has starters only for Java (Gradle, Maven) and Python ([starters/README.md](starters/README.md)), so a `toolgate.json` project is authored per the JSON SDK guide rather than created by `init`. `--build gradle|maven|python|json` chooses when a directory matches more than one adapter, and anything after `--` goes to the build tool. The build calls back into this binary to pack (`TOOLGATE_CLI`).
 
 ## Package commands
 
