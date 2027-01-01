@@ -37,3 +37,7 @@ devices and runtime access. Start with the guide for the task you are doing.
 Use [unfinished plans](plans/README.md) for remaining work. Current instructions
 and supported behavior belong in component guides, not delivery logs.
 See the [documentation policy](contributors/documentation-guide.md).
+
+The [scalable agent execution V1 plan](plans/scalable-agent-execution-v1.md)
+proposes cluster boundaries, container pools and communication paths, with an
+illustrated deployment view and implementation/capacity acceptance gates.

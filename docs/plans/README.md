@@ -6,6 +6,7 @@ It is not an index of supported features. Current behavior belongs in the
 
 | Work | Remaining scope |
 |---|---|
+| [Scalable agent execution — V1](scalable-agent-execution-v1.md) | Proposed cluster boundaries, independently scaled pools, durable handoff and capacity/failure qualification |
 | [Execution security](zero-trust-tool-execution.md) | Revocation qualification, audit verification, stronger identity and effect authorization |
 | [Workflows](workflows.md) | Complete provisioning/readiness, recovery and distributed end-to-end qualification |
 | [Triggers](triggers.md) | Server/PUSH/provider execution, scheduling and complete safety/release acceptance |
