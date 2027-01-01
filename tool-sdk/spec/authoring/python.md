@@ -7,6 +7,8 @@ Exact Python surface of the [authoring contract](README.md). Distribution `toolg
 ## Declarations
 
 ```python
+from typing import Annotated
+
 from toolgate import (tool_package, server_tool, client_tool, Param, tool_variables, Variable, Global, Secret, JwtClaim,
                       destination, http_auth, http_route, tcp_destination, idempotency, reconcile, example,
                       ErrorDecl, EffectSafety, KeyNamespace, RuntimeTier, ValueType, ToolContext, DeviceFiles,
@@ -28,10 +30,15 @@ def lookup(order_id: Annotated[str, Param(name="orderId", description="Order num
            since: Annotated[int | None, Param(description="Only events after this epoch second")] = None,
            *, context: ToolContext) -> OrderResult: ...
 ```
-
+```python
+from toolgate import Reconciliation
+```
 `reconciliation=Reconciliation.MANUAL` (or `DOWNSTREAM_IDEMPOTENCY`, `STATUS_LOOKUP`) on `server_tool` / `client_tool` follows the
 same rules as Java.
 
+```python
+from toolgate import authorization
+```
 `@authorization(action="memory.read", resources="olo://{tenant}/conversation/{conversationId}")` below `@server_tool` or
 `@client_tool` is the Python form of Java `@Authorization`, with the same rules.
 
