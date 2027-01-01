@@ -46,7 +46,7 @@ stopped. Docker can briefly list a stopped container as running.
 | Production artifact handoff, tamper rejection and phase boundaries | `python -m unittest discover -s tests/ci -p test_production_build.py -v` |
 | Java request pressure, checkpoint integrity and retry boundaries | `python -m unittest discover -s tests/ci -p test_java_dependency_pressure.py -v` |
 | Zero Trust diagnostic scorecard | [Runner, nonzero results and CI publication](zero-trust-scorecard.md) |
-| Documentation | `make docs` |
+| Documentation | `make docs` or [documentation checks and Python fallback](../contributors/documentation-guide.md) |
 | OLO Helm topology, unique device volumes, router boundaries and publication archives | `python -m unittest discover -s tests/ci -p test_olo_chart.py -v` (requires Helm) |
 
 Use deterministic fixtures for unit tests and real service boundaries for
