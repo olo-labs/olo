@@ -1,0 +1,17 @@
+# Copyright 2026 OLO Labs
+# SPDX-License-Identifier: Apache-2.0
+schemaVersion: 1
+contributor:
+  name: Tomohiro Iida
+  github: suirindo
+  roles: [contributor]
+changes:
+  - type: internal
+    component: Manual testing
+    summary: >-
+      Proposed a small, release-based manual testing workflow with repeatable
+      cases, a shared results checklist, and a second check of important fixes.
+    tickets:
+      - system: github
+        id: "803"
+        url: https://github.com/olo-labs/olo/issues/803#issuecomment-8279169140
