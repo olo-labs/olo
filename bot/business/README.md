@@ -16,11 +16,23 @@ review original pages before relying on values.
 
 Image decoder dispatch is restricted to the declared PNG or JPEG format; TIFF
 and other Pillow input formats are unsupported. The processor uses no Pillow
-ImageMath expressions or integer division/modulo operations. The unpatched
-[ImageMath advisory GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
-still affects the pinned Pillow dependency; this restricted call path is not an
-upstream fix or a reason to claim that the dependency alert is resolved. Rebuild
-and run scan acceptance when an upstream patched release becomes available.
+ImageMath expressions or integer division/modulo operations.
+
+The processor builds Pillow from the SHA-256-verified upstream commit
+`f1d7ae17507a9131ee5f7599dd045a6ef4d40e08`, which fixes integer-image division
+and modulo overflow (GHSA-rr9w-vmjp-9cg9). This is a source snapshot pending a
+patched PyPI release, not a released Pillow upgrade. The image builds its wheels
+in a separate compiler stage. Run the processor-image acceptance suite after
+changing the pin; it includes the native arithmetic regression in a child process
+and the real PDFium/Tesseract document checks. A successful dependency build alone
+does not qualify document processing.
+
+The shared foundation and contributor gate runs the image acceptance suite:
+
+```sh
+docker build -f bot/business/Dockerfile -t olo-business-processor:ci .
+docker run --rm --read-only --network=none --memory=768m --pids-limit=64 --tmpfs /tmp:rw,noexec,nosuid,size=128m -e OLO_BUSINESS_SCAN_ACCEPTANCE=1 -e OMP_THREAD_LIMIT=1 -v "$PWD/tests:/app/tests:ro" --entrypoint python olo-business-processor:ci -m unittest tests.ci.test_business_scans -v
+```
 
 ## Deploy a confined listener
 

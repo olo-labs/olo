@@ -94,6 +94,32 @@ class ContributorCiTests(unittest.TestCase):
             'x86_64-apple-darwin', 'aarch64-apple-darwin'})
         self.assertFalse(native['strategy']['fail-fast'])
 
+    def test_contributor_rust_gate_requires_unit_and_live_jvm_containment_checks(self):
+        rust = self.workflows['foundation']['jobs']['rust']
+        self.assertIn('rust', self.workflows['foundation']['jobs']['check']['needs'])
+        self.assertIn('starter-jvm', rust['needs'])
+        self.assertNotIn('continue-on-error', rust)
+        for name, command in (
+                ('Rust format, tests and clippy', 'tools/check.py --ci-common --ci-part rust'),
+                ('Rootless OCI worker containment', '--jvm-image')):
+            step = next(step for step in rust['steps'] if step.get('name') == name)
+            self.assertIn(command, step['run'])
+            self.assertNotIn('if', step)
+            self.assertNotIn('continue-on-error', step)
+        self.assertIn('--jvm-samples', step['run'])
+
+    def test_contributor_gate_executes_native_business_dependency_regressions(self):
+        python = self.workflows['foundation']['jobs']['python']
+        gate = next(step for step in python['steps']
+                    if step.get('name') == 'Business processor native dependency and OCR regressions')
+        self.assertNotIn('if', gate)
+        self.assertNotIn('continue-on-error', gate)
+        self.assertIn('docker build -f bot/business/Dockerfile', gate['run'])
+        self.assertIn('OLO_BUSINESS_SCAN_ACCEPTANCE=1', gate['run'])
+        self.assertIn('OMP_THREAD_LIMIT=1', gate['run'])
+        self.assertIn('tests.ci.test_business_scans -v', gate['run'])
+        self.assertIn('--network=none', gate['run'])
+
 
 if __name__ == '__main__':
     unittest.main()

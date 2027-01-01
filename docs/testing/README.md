@@ -104,6 +104,12 @@ its filesystem permissions are qualified on Linux rather than emulated on Window
 The Gradle log relay emits UTF-8 even when Windows' redirected console defaults
 to a legacy encoding.
 
+Audit pagination is bounded at the storage entry point before computing
+the look-ahead row. Store tests reject negative cursors and page sizes outside
+1–10,000, including integer extremes, and retain valid empty-page behavior.
+The HTTP service retains its narrower 1–100 limit; the bounded store also serves
+internal audit readers.
+
 Prove denied effects as well as successful responses. Cover malformed input,
 forged identity, cross-tenant access, replay, expired or revoked authority,
 resource traversal, SSRF, secret leakage and invalid signatures.

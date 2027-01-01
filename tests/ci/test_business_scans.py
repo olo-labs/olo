@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
 from unittest.mock import patch
 
 from bot.business.fixtures import generate,generate_invoice
@@ -43,6 +45,20 @@ class BusinessScanAcceptanceTests(unittest.TestCase):
                     with self.assertRaises((ValueError,UnidentifiedImageError)):
                         extract(document)
                     ocr.assert_not_called()
+
+    def test_pillow_integer_image_arithmetic_does_not_crash_the_processor(self):
+        # Isolate native arithmetic in a child: an affected library exits with a
+        # hardware exception rather than a catchable Python exception.
+        result = subprocess.run([sys.executable, '-c', '''
+from PIL import Image, ImageMath
+left = Image.new('I', (1, 1), -2147483648)
+right = Image.new('I', (1, 1), -1)
+quotient = ImageMath.lambda_eval(lambda images: images['a'] / images['b'], a=left, b=right)
+remainder = ImageMath.lambda_eval(lambda images: images['a'] % images['b'], a=left, b=right)
+assert quotient.getpixel((0, 0)) == -2147483648
+assert remainder.getpixel((0, 0)) == 0
+'''], capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_rotated_raster_pdf_preserves_actual_values_and_unreadable_email(self):
         with tempfile.TemporaryDirectory() as temporary:

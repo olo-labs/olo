@@ -72,6 +72,16 @@ commands while its fixture is stale, and a v1 fixture whose definition no longer
 Run the contract regression tests to check fixture validity:
 `python -m unittest discover -s tests/contracts -v` ([docs/testing/README.md](../testing/README.md)).
 
+## Runtime validation
+
+Rust validation prepares one offline registry of the embedded canonical schemas,
+then compiles each known model on first use. Each model has a single shared cache
+entry, including compilation failures. Unknown names neither allocate entries nor
+select external references. A worker's first frame therefore does not compile
+unrelated package and administration models inside its invocation deadline.
+The full valid/invalid corpus still checks every model; lazy compilation changes
+startup work, not the schemas or accepted wire formats.
+
 ## Dependency Rule
 
 Within the monorepo use workspace/local package resolution.

@@ -56,6 +56,10 @@ jobs:
         python tools/check.py --ci-common --ci-part python
     - name: Documentation structure and link checks
       run: make docs
+    - name: Business processor native dependency and OCR regressions
+      run: |
+        docker build -f bot/business/Dockerfile -t olo-business-processor:ci .
+        docker run --rm --read-only --network=none --memory=768m --pids-limit=64 --tmpfs /tmp:rw,noexec,nosuid,size=128m -e OLO_BUSINESS_SCAN_ACCEPTANCE=1 -e OMP_THREAD_LIMIT=1 -v "$PWD/tests:/app/tests:ro" --entrypoint python olo-business-processor:ci -m unittest tests.ci.test_business_scans -v
     - name: Verify LangChain lifecycle and package contracts before image builds
       run: |
         python -m unittest discover -s examples/langchain -p test_manage.py -v
