@@ -48,6 +48,30 @@ python tools/contracts/generate.py --check
 `--check` compares the rendered output with the files on disk and fails on drift, including stale
 generated files that have no canonical source. It only reports: it does not regenerate files.
 
+Alongside the generated bindings, keep the structural contract fixtures and the language round-trip
+inventories in step with the schemas. From the repository root, update them and then confirm the
+checked-in files still match the canonical schemas:
+
+```sh
+python tools/contracts/fixtures.py
+python tools/contracts/fixtures.py --check
+```
+
+`fixtures.py` maintains structural corpus coverage and the round-trip inventories used by the
+language packages; its `--check` mode compares the rendered output with the files on disk and fails
+on drift, without writing any files. It only fills in missing structural fixtures and regenerates
+the round-trip inventories: the v2 valid corpus at `tests/fixtures/contracts/v2/valid.json` is
+hand-written and stays under the owning testing guidance in
+[docs/testing/README.md](../testing/README.md). It neither generates every fixture nor proves
+runtime permission.
+
+`--check` confirms that the checked-in files match what the script renders; it does not validate a
+fixture against the schema it is meant to satisfy. A v1 fixture already present for a definition
+that still exists is kept as it is, so a definition that gained a required field passes both
+commands while its fixture is stale, and a v1 fixture whose definition no longer exists is dropped.
+Run the contract regression tests to check fixture validity:
+`python -m unittest discover -s tests/contracts -v` ([docs/testing/README.md](../testing/README.md)).
+
 ## Dependency Rule
 
 Within the monorepo use workspace/local package resolution.
