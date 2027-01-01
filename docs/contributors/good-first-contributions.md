@@ -86,8 +86,9 @@ flowchart LR
 ### 1. Fork and create a branch
 
 You need Git, an editor with Markdown preview and Python 3.12+ for the checks.
-No Docker, model, tool upload or running OLO installation is needed for this
-prose-only exercise.
+In a fresh clone, no Docker, model, tool upload or running OLO installation is
+needed for this prose-only exercise; if you commit from an existing checkout
+with installed Git hooks, see step 4.
 
 Open [olo-toolgate](https://github.com/olo-labs/olo), select **Fork**,
 and create a fork under your GitHub account. Copy your fork's HTTPS clone URL
@@ -133,6 +134,19 @@ Follow [verification requirements](../testing/README.md) and the issue's own
 acceptance criteria; focused checks do not replace required component/CI gates.
 
 ### 4. Commit and push your change
+
+The focused prose and link checks in step 3 need only Git and Python. They do not
+run the repository's Git hooks or replace the full repository gate.
+
+A checkout where `npm ci` installed the repository hooks (or where you ran
+`npm run hooks:install`) runs those hooks on `git commit`. Those hooks need
+Docker and the browser tooling listed under
+[Before committing](../development/foundation.md#before-committing) in the
+foundation guide; on Windows they also run the browser proof in the Playwright
+Linux container. A fresh clone for this exercise has no hooks installed until
+you run `npm ci`, so the lightweight path above needs none of this tooling.
+Install the foundation guide's prerequisites when a hook reports missing
+tooling in an existing development checkout.
 
 Ensure Git uses your own name and GitHub-associated email. If Git asks for
 identity setup, configure your own identity before retrying; do not copy a
