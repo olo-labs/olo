@@ -96,6 +96,9 @@ a separate non-administrator macOS account. Install hooks, tests and wheel build
 run under that UID with a private home/venv and an explicit environment containing
 no GitHub or Actions cache tokens. Git authentication is an environment-only
 override during controller preparation and is never persisted in the checkout.
+The worker enters its private source directory after changing UID; the controller
+does not traverse that tree after transferring ownership. The directory path and
+build commands are passed as arguments to a fixed shell wrapper.
 The worker cannot write the controller checkout. Cleanup sends one kill signal
 and confirms process absence before account deletion; uncertainty fails the job
 and retains the account. Its temporary source tree is left for hosted-runner

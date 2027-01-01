@@ -106,6 +106,13 @@ class MacosSdkTests(unittest.TestCase):
                     self.assertTrue(command[4].startswith('_olo_sdk_'))
                     self.assertEqual(command[5:7], ['/usr/bin/env', '-i'])
                     self.assertNotIn('secret', ' '.join(command))
+                    shell = command.index('/bin/sh')
+                    self.assertEqual(command[shell:shell+5], [
+                        '/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'olo-sdk', str(source)])
+                for call in runs.call_args_list:
+                    if '/usr/bin/env' in call.args[0]:
+                        self.assertNotIn('cwd', call.kwargs,
+                                         'The controller cannot enter the private worker directory')
                 self.assertEqual(calls[-4], ['sudo', '-n', 'pkill', '-KILL', '-u', '60000'])
                 self.assertEqual(calls[-3], ['sudo', '-n', 'pgrep', '-u', '60000'])
                 self.assertTrue(calls[-2][-1].startswith('/Users/_olo_sdk_'))

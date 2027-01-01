@@ -122,9 +122,13 @@ def main():
         subprocess.run(sudo+['chown', '-h', '-R', '-P', str(uid)+':'+str(uid), str(directory)], check=True)
         environment = worker_environment(directory, request)
         for command in worker_commands(sys.executable, directory, request):
+            # Enter the private tree only after sudo changes identity. Popen's
+            # cwd runs as the controller, which cannot traverse the worker's
+            # mode-0700 directory after ownership is transferred.
             subprocess.run(sudo+['-H', '-u', account, '/usr/bin/env', '-i',
-                                *(key+'='+value for key, value in environment.items()), *command],
-                           cwd=source, check=True)
+                                *(key+'='+value for key, value in environment.items()),
+                                '/bin/sh', '-c', 'cd "$1" && shift && exec "$@"',
+                                'olo-sdk', str(source), *command], check=True)
     finally:
         # Never recursively delete a source-controlled tree as root. The hosted
         # runner disposes of it. Kill remaining worker processes before UID reuse.
