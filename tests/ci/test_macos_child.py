@@ -33,7 +33,8 @@ def request(**changes):
 
 def run(**changes):
     return dict(dict(id=456, path=child.WORKFLOW, event='workflow_dispatch', head_sha='a'*40,
-                     head_branch='main', display_title='macos-'+'f'*32, run_attempt=1,
+                     head_branch=child.dispatch_ref(request()).split('/', 2)[2],
+                     display_title='macos-'+'f'*32, run_attempt=1,
                      repository=dict(full_name='olo-labs/olo'), status='completed', conclusion='success'),
                 **changes)
 
@@ -44,6 +45,7 @@ class ChildControllerTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.environment = dict(GITHUB_REPOSITORY='olo-labs/olo', GITHUB_RUN_ID='123',
+            GITHUB_REF=child.dispatch_ref(request()),
             GITHUB_RUN_ATTEMPT='2', GITHUB_SHA='a'*40, GITHUB_OUTPUT=str(self.root/'output'),
             MACOS_KIND='sdk', MACOS_RUNNER='macos-latest', MACOS_TARGET='',
             MACOS_SOURCE_SHA='b'*40, MACOS_CONTROLLER_SHA='a'*40,
@@ -65,12 +67,17 @@ class ChildControllerTests(unittest.TestCase):
             if '/annotations' in path: return self.annotations
             return [workflow_run]
         def api(path, **kwargs):
+            if '/git/refs' in path: return None
+            if '/git/ref/' in path:
+                return dict(ref=child.dispatch_ref(request()), object=dict(type='commit', sha='a'*40))
             if uncertain: raise ValueError('uncertain dispatch')
         with patch.object(child, 'api', side_effect=api) as calls, \
                 patch.object(child, 'pages', side_effect=pages), \
                 patch.object(child.uuid, 'uuid4', return_value=SimpleNamespace(hex='f'*32)):
             child.run_child()
-        self.assertEqual(sum(call.kwargs.get('method') == 'POST' for call in calls.call_args_list), 1)
+        dispatches = [call for call in calls.call_args_list if call.args[0].endswith('/dispatches')]
+        self.assertEqual(len(dispatches), 1)
+        self.assertEqual(dispatches[0].kwargs['data']['ref'], child.dispatch_ref(request()))
 
     def test_success_keeps_parent_build_identity_and_succeeds(self):
         self.execute(run(), [self.validation, self.mac])
@@ -79,6 +86,42 @@ class ChildControllerTests(unittest.TestCase):
         self.assertEqual(receipt['state'], 'success')
         self.assertEqual(receipt['child_id'], 456)
         self.assertIn('available=true', (self.root/'output').read_text())
+
+    def test_controller_pin_is_created_once_at_the_parent_commit_and_read_back(self):
+        ref = child.dispatch_ref(request())
+        observed = dict(ref=ref, object=dict(type='commit', sha='a'*40))
+        for creation in (None, child.GitHubAPIError('create', 503), ValueError('uncertain'),
+                         subprocess.TimeoutExpired('create', 90)):
+            with self.subTest(creation=creation), \
+                    patch.object(child, 'api', side_effect=[creation, observed]) as calls:
+                child.pin_controller('olo-labs/olo', request())
+                self.assertEqual(calls.call_count, 2)
+                self.assertEqual(calls.call_args_list[0].kwargs,
+                                 dict(method='POST', data=dict(ref=ref, sha='a'*40)))
+                self.assertEqual(calls.call_args_list[1].args,
+                                 ('repos/olo-labs/olo/git/ref/'+ref.removeprefix('refs/'),))
+
+    def test_unconfirmed_or_foreign_controller_pin_never_dispatches_or_replays(self):
+        ref = child.dispatch_ref(request())
+        for observed in (None, dict(ref='refs/tags/other', object=dict(type='commit', sha='a'*40)),
+                         dict(ref=ref, object=dict(type='commit', sha='c'*40)),
+                         dict(ref=ref, object=dict(type='tag', sha='a'*40)),
+                         child.GitHubAPIError('read', 404)):
+            with self.subTest(observed=observed), \
+                    patch.object(child, 'api', side_effect=[ValueError('uncertain'), observed]) as calls, \
+                    self.assertRaises(ValueError):
+                child.run_child()
+            self.assertEqual(calls.call_count, 2)
+            self.assertTrue(all('/actions/' not in call.args[0] for call in calls.call_args_list))
+        with patch.object(child, 'api', side_effect=child.GitHubAPIError('create', 403)) as calls, \
+                self.assertRaisesRegex(ValueError, 'creation rejected'):
+            child.run_child()
+        self.assertEqual(calls.call_count, 1)
+
+    def test_original_mutable_branch_cannot_substitute_for_the_controller_pin(self):
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            child.verify_child(run(head_branch='main'), request(), 'olo-labs/olo')
+        self.assertNotEqual(child.dispatch_ref(request()), child.dispatch_ref(request(parent_attempt='3')))
 
     def test_skipped_mac_labelled_sdk_does_not_count_as_native_execution(self):
         skipped = dict(id=790, status='completed', conclusion='skipped',
@@ -131,6 +174,7 @@ class ChildControllerTests(unittest.TestCase):
         for status in (401, 403, 404, 422):
             with self.subTest(status=status), \
                     patch.object(child, 'api', side_effect=child.GitHubAPIError('dispatch', status)) as calls, \
+                    patch.object(child, 'pin_controller'), \
                     patch.object(child, 'pages') as lookup, self.assertRaises(ValueError) as error:
                 child.run_child()
             self.assertEqual(calls.call_count, 1)
@@ -162,10 +206,12 @@ class ChildControllerTests(unittest.TestCase):
 
     def test_unconfirmed_dispatch_and_observation_timeout_never_replay(self):
         with patch.object(child, 'api', side_effect=ValueError('uncertain')) as calls, \
+                patch.object(child, 'pin_controller'), \
                 patch.object(child, 'pages', return_value=[]), self.assertRaises(ValueError):
             child.run_child()
         self.assertEqual(calls.call_count, 1)
         with patch.object(child, 'api', return_value=None) as calls, \
+                patch.object(child, 'pin_controller'), \
                 patch.object(child.time, 'monotonic', side_effect=[0, 5000]), self.assertRaises(ValueError):
             child.run_child()
         self.assertEqual(calls.call_count, 1)
@@ -203,6 +249,9 @@ class ChildControllerTests(unittest.TestCase):
         parent = dict(head_sha='a'*40, run_attempt=2, status='in_progress',
                       repository=dict(full_name='olo-labs/olo'))
         with patch.object(child, 'api', return_value=parent): child.validate_child()
+        with patch.dict(os.environ, GITHUB_REF='refs/heads/main'), \
+                patch.object(child, 'api', return_value=parent), self.assertRaises(ValueError):
+            child.validate_child()
         for change in (dict(head_sha='c'*40), dict(run_attempt=1), dict(status='completed'),
                        dict(repository=dict(full_name='other/repo'))):
             with self.subTest(change=change), patch.object(child, 'api', return_value=dict(parent, **change)), \
@@ -264,6 +313,27 @@ class MacosWorkflowTests(unittest.TestCase):
     def workflow(self, name):
         return yaml.safe_load((ROOT/'.github/workflows'/f'{name}.yml').read_text())
 
+    def test_only_dispatch_controllers_receive_repository_write_tokens(self):
+        client = self.workflow('client')['jobs']
+        foundation = self.workflow('foundation')['jobs']
+        worker = self.workflow('macos-worker')['jobs']
+        for job in (client['native-macos'], foundation['python-sdk-macos']):
+            self.assertEqual(job['runs-on'], 'ubuntu-24.04')
+            self.assertEqual(job['permissions']['contents'], 'write')
+            checkout = next(step for step in job['steps'] if step.get('uses', '').startswith('actions/checkout@'))
+            self.assertEqual(checkout['with']['ref'], '${{ github.workflow_sha }}')
+            self.assertFalse(checkout['with']['persist-credentials'])
+        for job in (client['native'], worker['sdk'], worker['validate']):
+            self.assertEqual(job['permissions']['contents'], 'read')
+        for path in (ROOT/'.github/workflows').glob('*.yml'):
+            workflow = yaml.safe_load(path.read_text())
+            for name, job in workflow['jobs'].items():
+                if job.get('uses') in ('./.github/workflows/foundation.yml', './.github/workflows/client.yml'):
+                    with self.subTest(workflow=path.stem, job=name):
+                        self.assertEqual(job['permissions']['contents'], 'write')
+        source = worker['native']['with']['source_ref']
+        self.assertEqual(source, '${{ fromJSON(needs.validate.outputs.request).ref }}')
+
     def test_native_version_step_uses_bash_and_preserves_parent_or_child_build_number(self):
         steps = self.workflow('client')['jobs']['native']['steps']
         step = next(item for item in steps if item.get('name') == 'Derive build versions from version.json')
@@ -276,12 +346,14 @@ class MacosWorkflowTests(unittest.TestCase):
             fixture = Path(temporary)/'version.py'
             fixture.write_text('import argparse\np=argparse.ArgumentParser()\n'
                                'p.add_argument("--build",type=int,required=True)\n'
+                               'p.add_argument("--source-ref",required=True)\n'
                                'print(p.parse_args().build)\n', encoding='utf-8')
             command = version_command.replace('python tools/release/config.py',
                 shlex.quote(Path(sys.executable).as_posix())+' '+shlex.quote(fixture.as_posix()), 1)
             for provided, expected in (('', '937'), ('42', '42')):
                 with self.subTest(provided=provided):
-                    env = dict(os.environ, GITHUB_RUN_NUMBER='937', MACOS_VERSION_BUILD=provided)
+                    env = dict(os.environ, GITHUB_RUN_NUMBER='937', MACOS_VERSION_BUILD=provided,
+                               BUILD_SOURCE_REF='refs/heads/feature/native')
                     result = subprocess.run([bash, '-e', '-c', command], env=env,
                                             capture_output=True, text=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stderr)

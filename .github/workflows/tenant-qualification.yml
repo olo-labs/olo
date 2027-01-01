@@ -13,6 +13,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     if: vars.TOOLGATE_CI_ENABLED == 'true' && github.ref == 'refs/heads/feature/multitenant-support-gap'
     uses: ./.github/workflows/client.yml
     with:

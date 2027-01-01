@@ -47,6 +47,11 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: python3 tools/ci/macos_child.py validate
   native:
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+      pull-requests: read
     needs: validate
     if: github.event_name == 'workflow_dispatch' && fromJSON(needs.validate.outputs.request).kind == 'native'
     uses: ./.github/workflows/client.yml
@@ -54,6 +59,7 @@ jobs:
       macos_worker: true
       macos_target: ${{ fromJSON(needs.validate.outputs.request).target }}
       source_sha: ${{ fromJSON(needs.validate.outputs.request).source_sha }}
+      source_ref: ${{ fromJSON(needs.validate.outputs.request).ref }}
       build_number: ${{ fromJSON(needs.validate.outputs.request).build_number }}
       version_build: ${{ fromJSON(needs.validate.outputs.request).version_build }}
       development_source: ${{ fromJSON(needs.validate.outputs.request).development_source }}

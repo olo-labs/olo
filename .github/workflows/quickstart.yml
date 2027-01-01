@@ -22,6 +22,11 @@ jobs:
     if: needs.admission.outputs.allow == 'true'
     uses: ./.github/workflows/preflight.yml
   clients:
+    permissions:
+      checks: read
+      actions: write
+      contents: write
+      pull-requests: read
     needs: preflight
     uses: ./.github/workflows/client.yml
   image:

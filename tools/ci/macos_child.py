@@ -107,10 +107,32 @@ def write_receipt(request, **state):
     return receipt
 
 
+def dispatch_ref(request):
+    return f'refs/tags/ci-macos/{request["parent_id"]}/{request["parent_attempt"]}/{request["request_id"]}'
+
+
+def pin_controller(repo, request):
+    """Create once, confirm by reading; never update or replay an uncertain write."""
+    ref = dispatch_ref(request)
+    try:
+        api(f'repos/{repo}/git/refs', method='POST', data=dict(ref=ref, sha=request['controller_sha']))
+    except GitHubAPIError as error:
+        if error.status is not None and 400 <= error.status < 500:
+            raise ValueError('Controller tag creation rejected; no child was dispatched') from error
+        # A read can confirm an uncertain creation; another write cannot.
+    except (ValueError, subprocess.TimeoutExpired):
+        pass
+    observed = api(f'repos/{repo}/git/ref/{ref.removeprefix("refs/")}')
+    if (not isinstance(observed, dict) or observed.get('ref') != ref
+            or observed.get('object', {}).get('type') != 'commit'
+            or observed.get('object', {}).get('sha') != request['controller_sha']):
+        raise ValueError('Controller tag was not confirmed at the exact commit; no child was dispatched')
+
+
 def verify_child(run, request, repo):
     if (run.get('path') != WORKFLOW or run.get('event') != 'workflow_dispatch'
             or run.get('head_sha') != request['controller_sha']
-            or run.get('head_branch') != request['ref'].split('/', 2)[2]
+            or run.get('head_branch') != dispatch_ref(request).split('/', 2)[2]
             or run.get('display_title') != 'macos-'+request['request_id']
             or run.get('run_attempt') != 1
             or run.get('repository', {}).get('full_name') != repo):
@@ -197,12 +219,14 @@ def run_child():
         development_source=os.environ['MACOS_DEVELOPMENT_SOURCE'] == 'true',
         run_tests=os.environ['MACOS_RUN_TESTS'] == 'true',
         shared_checks=os.environ['MACOS_SHARED_CHECKS'] == 'true'))
+    write_receipt(request, state='pinning-controller')
+    pin_controller(repo, request)
     write_receipt(request, state='dispatching')
     # Dispatch exactly once. An uncertain response never causes a replay.
     dispatch_error = None
     try:
         api(f'repos/{repo}/actions/workflows/macos-worker.yml/dispatches', method='POST',
-            data=dict(ref=request['ref'], inputs=dict(request=json.dumps(request))))
+            data=dict(ref=dispatch_ref(request), inputs=dict(request=json.dumps(request))))
     except GitHubAPIError as error:
         if error.status is not None and 400 <= error.status < 500:
             write_receipt(request, state='dispatch-rejected', http_status=error.status)
@@ -270,7 +294,8 @@ def validate_child():
             or str(parent.get('run_attempt')) != request['parent_attempt']
             or parent.get('status') != 'in_progress'
             or parent.get('repository', {}).get('full_name') != repo
-            or request['controller_sha'] != os.environ['GITHUB_SHA']):
+            or request['controller_sha'] != os.environ['GITHUB_SHA']
+            or os.environ['GITHUB_REF'] != dispatch_ref(request)):
         raise ValueError('Child request does not match a live parent attempt and controller commit')
     # Manual development overlays are read only from this exact parent run.
     output('request', json.dumps(request, separators=(',', ':')))

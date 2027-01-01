@@ -42,6 +42,9 @@ class ContributorCiTests(unittest.TestCase):
         }
         self.assertEqual(set(self.jobs), {'checks', *expected})
         for name, fields in expected.items():
+            if name in ('build-and-unit-tests', 'native-build-and-unit-tests'):
+                fields['permissions'] = {'contents': 'write', 'pull-requests': 'read',
+                                         'actions': 'write', 'checks': 'read'}
             with self.subTest(job=name):
                 self.assertEqual(self.jobs[name], dict(fields, **{'if': FORK_ONLY}))
         inventory = {row['id']: row for row in local.inventory(self.workflows)}
