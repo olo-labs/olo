@@ -9,7 +9,8 @@ Exact Python surface of the [authoring contract](README.md). Distribution `toolg
 ```python
 from toolgate import (tool_package, server_tool, client_tool, Param, tool_variables, Variable, Global, Secret, JwtClaim,
                       destination, http_auth, http_route, tcp_destination, idempotency, reconcile, example,
-                      ErrorDecl, EffectSafety, KeyNamespace, RuntimeTier, ValueType, ToolContext)
+                      ErrorDecl, EffectSafety, KeyNamespace, RuntimeTier, ValueType, ToolContext, DeviceFiles,
+                      device_file_access)
 
 tool_package(id="acme.orders", name="Acme Orders", publisher="acme")          # once, in the package's __init__ or toolgate_package.py
 
@@ -43,7 +44,7 @@ class ToolContext(Protocol):
     def get_str(self, name: str) -> str: ...      # get_int, get_long, get_number, get_bool, get_date, get_datetime,
                                                   # get_duration, get_object(name, type), get_list(name, type), get_bytes
     globals: Values; secrets: Values; jwt: Jwt     # Values has the same get_* family; Jwt adds user_name, subject, issuer
-    http: HttpClient; tcp: TcpConnector; invocation: Invocation
+    http: HttpClient; tcp: TcpConnector; files: DeviceFiles; invocation: Invocation
     def progress(self, fraction: float, message: str | None = None) -> None: ...
     def is_cancelled(self) -> bool: ...
     cancellation: CancellationToken
@@ -62,6 +63,12 @@ class RouteCall(Protocol):
     def send(self, response_type: type[T]) -> T: ...
     def send_raw(self) -> RawResponse: ...
 ```
+
+`context.files` is the confined device-files capability described by `DeviceFiles`. A
+`client_tool` must opt into it with `@device_file_access(write=True)` (or the default
+read-only declaration), and the authorized executor and device broker must grant the
+corresponding access. The `DeviceFiles` type or accessor alone does not grant filesystem
+authority.
 
 `context` is a keyword-only parameter so it is never mistaken for an input. Async handlers use `await context.http.route(...).send_async(T)`.
 
