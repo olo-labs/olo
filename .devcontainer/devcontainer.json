@@ -3,6 +3,11 @@
   "build": {
     "dockerfile": "Dockerfile"
   },
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "16gb",
+    "storage": "64gb"
+  },
   "features": {
     "ghcr.io/devcontainers/features/node:2": {
       "version": "22"
@@ -41,6 +46,9 @@
     }
   },
   "customizations": {
+    "codespaces": {
+      "openFiles": ["docs/development/README.md"]
+    },
     "vscode": {
       "extensions": [
         "ms-python.python",

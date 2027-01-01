@@ -2,6 +2,8 @@
 
 **Build AI bots. Connect your tools. Follow every run.**
 
+[![Test in GitHub Codespaces](https://img.shields.io/badge/Test_in-GitHub_Codespaces-181717?logo=github)](https://codespaces.new/olo-labs/olo)
+
 OLO is an open-source, self-hosted workspace for running AI bots and managing
 how they use tools. Use the console to configure agents and models, connect
 tools and devices, review access, and inspect execution history.
@@ -43,6 +45,19 @@ development captures. [Captions and transcript](docs/media/README.md#flagship-de
 and resources. Start with a demo, then use the linked guides to configure your own workspace.
 
 ## Quickstart
+
+### Test in GitHub Codespaces
+
+[**Launch a browser environment →**](https://codespaces.new/olo-labs/olo)
+No local Java, Rust or Docker installation is needed. The checked-in dev container
+installs the toolchains and automatically builds and starts Quickstart, LangGraph
+and the local device from the selected checkout. First setup can take several minutes.
+Open forwarded port **8080**, append `/console/`, and sign in as `admin`; run
+`make dev-password` in the browser terminal to read your generated password.
+
+The badge opens the default branch. To test a PR, select its head branch or use
+the [PR testing instructions](docs/development/README.md#test-in-github-codespaces).
+A GitHub account with Codespaces access and available quota is required.
 
 ### Try the live demo
 

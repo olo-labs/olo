@@ -26,6 +26,12 @@ setup; choose a beginner console ticket for this walkthrough.
 
 ## 2. Install with one file or Docker command
 
+**Prefer a browser with no local installation?** Use
+[Test in GitHub Codespaces](../development/README.md#test-in-github-codespaces).
+It builds the selected branch and starts the full contributor stack automatically;
+the guide covers PR selection, console sign-in and stopping the environment.
+GitHub Codespaces access and quota are required.
+
 Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 on Windows/macOS, or Docker Engine on Linux. Use Linux containers and allow
 network access for the image download. Have at least 2 CPU cores and 1536 MiB
