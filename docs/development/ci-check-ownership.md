@@ -98,12 +98,18 @@ no GitHub or Actions cache tokens. Git authentication is an environment-only
 override during controller preparation and is never persisted in the checkout.
 The worker enters its private source directory after changing UID; the controller
 does not traverse that tree after transferring ownership. The directory path and
-build commands are passed as arguments to a fixed shell wrapper.
-The worker cannot write the controller checkout. Cleanup sends one kill signal
+build commands are passed as arguments to a fixed shell wrapper, starting from
+`/` so both identities can traverse the initial working directory.
+The worker cannot write the controller checkout. Cleanup first attempts to remove
+only the private UID's launchd user domain, preventing its services from being
+relaunched on demand. It then sends one kill signal
 and confirms process absence before account deletion; uncertainty fails the job
 and retains the account. Its temporary source tree is left for hosted-runner
 disposal rather than recursively deleted by a privileged cleanup command.
-This helper requires macOS `sudo`, `dscl`, `pkill` and `pgrep`. Its unit tests
+If process absence remains unconfirmed, bounded process names/states are logged
+without arguments or environments; a failed domain removal never excuses a
+remaining process. This helper requires macOS `sudo`, `dscl`, `launchctl`, `pkill`,
+`pgrep` and `ps`. Its unit tests
 cover command/environment construction and cleanup failures; they do not qualify
 macOS account access controls. Execute the dispatched SDK job on the hosted
 runner after changing this boundary.

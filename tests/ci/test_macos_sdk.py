@@ -111,8 +111,9 @@ class MacosSdkTests(unittest.TestCase):
                         '/bin/sh', '-c', 'cd "$1" && shift && exec "$@"', 'olo-sdk', str(source)])
                 for call in runs.call_args_list:
                     if '/usr/bin/env' in call.args[0]:
-                        self.assertNotIn('cwd', call.kwargs,
-                                         'The controller cannot enter the private worker directory')
+                        self.assertEqual(call.kwargs['cwd'], '/',
+                                         'Both identities must be able to traverse the initial directory')
+                self.assertEqual(calls[-5], ['sudo', '-n', 'launchctl', 'bootout', 'user/60000'])
                 self.assertEqual(calls[-4], ['sudo', '-n', 'pkill', '-KILL', '-u', '60000'])
                 self.assertEqual(calls[-3], ['sudo', '-n', 'pgrep', '-u', '60000'])
                 self.assertTrue(calls[-2][-1].startswith('/Users/_olo_sdk_'))
@@ -123,13 +124,33 @@ class MacosSdkTests(unittest.TestCase):
         for status in (0, 2):
             with self.subTest(status=status), \
                     patch.object(sdk.subprocess, 'run', side_effect=[
-                        SimpleNamespace(returncode=0), SimpleNamespace(returncode=status)]) as run, \
+                        SimpleNamespace(returncode=0), SimpleNamespace(returncode=0),
+                        SimpleNamespace(returncode=status),
+                        SimpleNamespace(returncode=0, stdout='123 1 60000 S worker\n')]) as run, \
                     patch.object(sdk.time, 'monotonic', side_effect=[0, 6]):
                 with self.assertRaisesRegex(RuntimeError, 'unconfirmed; account retained'):
                     sdk.stop_worker(['sudo', '-n'], 60000)
-                self.assertEqual(len(run.call_args_list), 2)
-                self.assertEqual(run.call_args_list[0].args[0][2], 'pkill')
-                self.assertEqual(run.call_args_list[1].args[0][2], 'pgrep')
+                self.assertEqual(len(run.call_args_list), 4)
+                self.assertEqual(run.call_args_list[0].args[0][2:], ['launchctl', 'bootout', 'user/60000'])
+                self.assertEqual(run.call_args_list[1].args[0][2], 'pkill')
+                self.assertEqual(run.call_args_list[2].args[0][2], 'pgrep')
+                self.assertEqual(run.call_args_list[3].args[0][2:], [
+                    'ps', '-U', '60000', '-o', 'pid=,ppid=,uid=,stat=,comm='])
+
+    def test_absent_user_domain_still_requires_process_absence(self):
+        with patch.object(sdk.subprocess, 'run', side_effect=[
+                SimpleNamespace(returncode=3), SimpleNamespace(returncode=1),
+                SimpleNamespace(returncode=1)]) as run:
+            sdk.stop_worker(['sudo', '-n'], 60000)
+        self.assertEqual([call.args[0][2] for call in run.call_args_list], ['launchctl', 'pkill', 'pgrep'])
+
+    def test_domain_teardown_failure_does_not_excuse_lingering_processes(self):
+        with patch.object(sdk.subprocess, 'run', side_effect=[
+                SimpleNamespace(returncode=3), SimpleNamespace(returncode=0),
+                SimpleNamespace(returncode=0), SimpleNamespace(returncode=0, stdout='123 1 60000 S worker\n')]), \
+                patch.object(sdk.time, 'monotonic', side_effect=[0, 6]):
+            with self.assertRaisesRegex(RuntimeError, 'unconfirmed; account retained'):
+                sdk.stop_worker(['sudo', '-n'], 60000)
 
 
 if __name__ == '__main__':

@@ -79,6 +79,13 @@ def checkout(directory, request, repo, token):
 
 
 def stop_worker(sudo, uid):
+    # Killing processes alone does not remove launchd's per-user services,
+    # which can start again on demand. Tear down only this private UID's
+    # domain first. It may not exist; process absence below is authoritative.
+    domain = subprocess.run(sudo+['launchctl', 'bootout', 'user/'+str(uid)],
+                            capture_output=True, timeout=10)
+    if domain.returncode:
+        print('SDK user-domain bootout status: '+str(domain.returncode), file=sys.stderr)
     stopped = subprocess.run(sudo+['pkill', '-KILL', '-u', str(uid)])
     if stopped.returncode not in (0, 1):
         raise RuntimeError('SDK worker process cleanup failed')
@@ -88,6 +95,15 @@ def stop_worker(sudo, uid):
         if remaining.returncode == 1:
             return
         if remaining.returncode != 0 or time.monotonic() >= deadline:
+            # Names/states only, never process arguments or environments. Keep
+            # unknown cleanup denied, but retain evidence for hosted failures.
+            try:
+                processes = subprocess.run(sudo+['ps', '-U', str(uid), '-o',
+                                                 'pid=,ppid=,uid=,stat=,comm='],
+                                           capture_output=True, text=True, timeout=5)
+                print('SDK cleanup processes: '+json.dumps(processes.stdout[:4096]), file=sys.stderr)
+            except (OSError, subprocess.SubprocessError):
+                print('SDK cleanup process diagnostics unavailable', file=sys.stderr)
             raise RuntimeError('SDK worker process cleanup unconfirmed; account retained')
         time.sleep(.05)
 
@@ -128,7 +144,7 @@ def main():
             subprocess.run(sudo+['-H', '-u', account, '/usr/bin/env', '-i',
                                 *(key+'='+value for key, value in environment.items()),
                                 '/bin/sh', '-c', 'cd "$1" && shift && exec "$@"',
-                                'olo-sdk', str(source), *command], check=True)
+                                'olo-sdk', str(source), *command], cwd='/', check=True)
     finally:
         # Never recursively delete a source-controlled tree as root. The hosted
         # runner disposes of it. Kill remaining worker processes before UID reuse.
