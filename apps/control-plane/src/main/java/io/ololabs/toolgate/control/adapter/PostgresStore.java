@@ -575,6 +575,7 @@ public class PostgresStore implements Store {
             }catch(SQLException unavailable){throw Failure.unavailable();}
         }
         public String auditPage(long after, int limit) {
+            if (after < 0 || limit < 1 || limit > 10000) throw Failure.validation();
             try (var statement = statement("SELECT sequence,actor_id,operation,target,revision,request_id,request_digest,occurred_at,evidence FROM control_audit WHERE tenant_id=? AND sequence>? ORDER BY sequence LIMIT ?", after, limit + 1);
                  var rows = statement.executeQuery()) {
                 var items = new java.util.ArrayList<Object>(); long sequence = after; boolean more = false;

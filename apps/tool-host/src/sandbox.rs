@@ -812,29 +812,13 @@ impl Sandbox {
                         process.stdout.take().ok_or("broker stdout unavailable")?,
                     );
                     let writer = process.stdin.take().ok_or("broker stdin unavailable")?;
-                    let mut errors = process
+                    let errors = process
                         .stderr
                         .take()
                         .ok_or("broker diagnostics unavailable")?;
                     // Never log broker data; bound drain work and kill the pair
                     // if diagnostics exceed the fixed budget.
-                    diagnostic = Some(tokio::spawn(async move {
-                        use tokio::io::AsyncReadExt;
-                        let mut bytes = [0u8; 4096];
-                        let mut total = 0;
-                        loop {
-                            match errors.read(&mut bytes).await {
-                                Ok(0) => return false,
-                                Ok(n) => {
-                                    total += n;
-                                    if total > 64 * 1024 {
-                                        return true;
-                                    }
-                                }
-                                Err(_) => return true,
-                            }
-                        }
-                    }));
+                    diagnostic = Some(tokio::spawn(monitor_broker_diagnostics(errors)));
                     child = Some(process);
                     connection = Some(
                         broker
@@ -881,7 +865,7 @@ impl Sandbox {
                             _ = cancelled.changed() => Ran::TimedOut,
                             _ = failed.changed() => Ran::Crashed("isolated broker channel failed".into()),
                             _ = child.as_mut().expect("broker process").wait() => Ran::Crashed("isolated broker exited".into()),
-                            _ = diagnostic.as_mut().expect("broker diagnostic drain") => Ran::Crashed("isolated broker diagnostics ended".into()),
+                            _ = diagnostic.as_mut().expect("broker diagnostic drain") => Ran::Crashed("isolated broker diagnostics failed".into()),
                             result = crate::runner::exchange(command, &input, input.deadline_unix_ms, output, Some(&frames), &broker) => result,
                         }
                     })
@@ -1003,6 +987,28 @@ fn sync(path: &Path) -> Result<(), String> {
 // may close its channel before Tokio polls the supervisor's timer. Expiry wins
 // that race, while faults observed before expiry remain crashes. Pair cleanup
 // still runs afterwards and can override this outcome if removal is uncertain.
+// Diagnostic EOF is not a broker lifecycle signal. The attached process and
+// private authority channel independently detect broker exit/failure. Keep this
+// monitor pending after a clean EOF so it cannot win a biased select over them
+// or a valid worker result. Read failures and flooding still terminate the pair.
+async fn monitor_broker_diagnostics(mut errors: impl tokio::io::AsyncRead + Unpin) {
+    use tokio::io::AsyncReadExt;
+    let mut bytes = [0u8; 4096];
+    let mut total = 0;
+    loop {
+        match errors.read(&mut bytes).await {
+            Ok(0) => return std::future::pending().await,
+            Ok(n) => {
+                total += n;
+                if total > 64 * 1024 {
+                    return;
+                }
+            }
+            Err(_) => return,
+        }
+    }
+}
+
 async fn supervise_until_deadline(
     deadline_unix_ms: u64,
     execution: impl std::future::Future<Output = Ran>,
@@ -1165,6 +1171,63 @@ fn validate_probe(v: &Value, c: &Config) -> Result<(), String> {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn broker_diagnostics_eof_does_not_replace_a_worker_result() {
+        for bytes in [Vec::new(), vec![b'x'; 64 * 1024]] {
+            let frame = serde_json::from_value(json!({
+                "kind":"RESULT", "resultType":"complete", "isError":false, "content":[]
+            }))
+            .unwrap();
+            let result = tokio::select! {
+                biased;
+                _ = monitor_broker_diagnostics(bytes.as_slice()) => panic!("clean diagnostic EOF is not broker failure"),
+                result = async { Ran::Frame(frame) } => result,
+            };
+            assert!(matches!(result, Ran::Frame(_)));
+        }
+    }
+
+    #[tokio::test]
+    async fn broker_diagnostics_read_errors_still_terminate_the_pair() {
+        struct FailedRead;
+        impl tokio::io::AsyncRead for FailedRead {
+            fn poll_read(
+                self: std::pin::Pin<&mut Self>,
+                _: &mut std::task::Context<'_>,
+                _: &mut tokio::io::ReadBuf<'_>,
+            ) -> std::task::Poll<std::io::Result<()>> {
+                std::task::Poll::Ready(Err(std::io::Error::other("diagnostic read failed")))
+            }
+        }
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            monitor_broker_diagnostics(FailedRead),
+        )
+        .await
+        .expect("read failures must terminate without waiting for worker output");
+    }
+
+    #[tokio::test]
+    async fn broker_diagnostics_overflow_still_terminates_the_pair() {
+        let bytes = vec![b'x'; 64 * 1024 + 1];
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            monitor_broker_diagnostics(bytes.as_slice()),
+        )
+        .await
+        .expect("diagnostic overflow must terminate without waiting for EOF or a worker result");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn broker_diagnostics_eof_does_not_disable_deadlines() {
+        let result = supervise_until_deadline(crate::now_ms() + 60_000, async {
+            monitor_broker_diagnostics(&b""[..]).await;
+            panic!("clean EOF must keep waiting for a lifecycle signal");
+        })
+        .await;
+        assert!(matches!(result, Ran::TimedOut));
+    }
     #[test]
     fn paired_journals_require_both_current_container_identities() {
         for raw in [
@@ -1201,7 +1264,7 @@ mod tests {
         for reason in [
             "isolated broker channel failed",
             "isolated broker exited",
-            "isolated broker diagnostics ended",
+            "isolated broker diagnostics failed",
         ] {
             let result = supervise_until_deadline(crate::now_ms() + 60_000, async {
                 Ran::Crashed(reason.into())

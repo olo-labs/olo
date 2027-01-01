@@ -121,6 +121,12 @@ bounded metadata/code caches and disabled attach and perf-data facilities. The
 cgroup limits total memory, including native VM use. Host Java cannot replace
 this qualification.
 
+Broker diagnostics have a 64 KiB budget. Read errors and overflow terminate the
+paired invocation. A clean diagnostic EOF does not itself establish broker exit:
+the supervisor continues monitoring the attached process, private authority
+channel, cancellation and invocation deadline, and still requires confirmed
+paired teardown.
+
 The [image preparation helper](../../apps/tool-host/packaging/prepare-images.py)
 runs before startup under the dedicated unprivileged account, with
 `TOOLGATE_TOOL_HOST_CONFIG` naming the private config. It pulls only missing

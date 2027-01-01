@@ -14,6 +14,22 @@ class AuditEvidenceStoreTest {
     @TempDir Path temp;
     private static final Ids.TenantId TENANT = io.ololabs.toolgate.control.fixtures.Tenants.id("tenant");
 
+    @Test void auditPaginationRejectsInvalidBoundsBeforeQuerying() throws Exception {
+        try (var source = SqliteState.openPooled(temp.resolve("bounds.sqlite"))) {
+            var store = new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(source), new ContractCodec());
+            for (int limit : new int[] {Integer.MIN_VALUE, -1, 0, 10001, Integer.MAX_VALUE}) {
+                assertThrows(io.ololabs.toolgate.control.application.Failure.class,
+                    () -> store.transaction(TENANT, false, tx -> tx.auditPage(0, limit)));
+            }
+            assertThrows(io.ololabs.toolgate.control.application.Failure.class,
+                () -> store.transaction(TENANT, false, tx -> tx.auditPage(-1, 50)));
+            for (int limit : new int[] {1, 100, 10000}) {
+                String page = store.transaction(TENANT, false, tx -> tx.auditPage(Long.MAX_VALUE, limit));
+                assertTrue(new ContractCodec().model(page, ControlAuditPage.class).items().isEmpty());
+            }
+        }
+    }
+
     @Test void evidenceRoundTripsAndRowsWithoutItStayValid() throws Exception {
         var codec = new ContractCodec();
         try (var source = SqliteState.openPooled(temp.resolve("audit.sqlite"))) {

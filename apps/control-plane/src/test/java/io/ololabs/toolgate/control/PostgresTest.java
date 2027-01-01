@@ -35,6 +35,17 @@ final class PostgresTest {
         var source = new PGSimpleDataSource(); source.setURL(url); source.setUser("control_app"); source.setPassword(password);
         var store = new PostgresStore(io.ololabs.toolgate.control.fixtures.Tenants.database(source), codec); var service = new DirectoryService(store, codec, 512, 1048576);
         var actor = TestSupport.seed(store,codec,io.ololabs.toolgate.control.fixtures.Tenants.id("tenant"),"root");
+        var auditTenant = io.ololabs.toolgate.control.fixtures.Tenants.id("tenant");
+        for (int limit : new int[] {Integer.MIN_VALUE, -1, 0, 10001, Integer.MAX_VALUE}) {
+            var refused = assertThrows(Failure.class,
+                () -> store.transaction(auditTenant, false, tx -> tx.auditPage(0, limit)));
+            assertEquals(400, refused.status());
+        }
+        assertThrows(Failure.class, () -> store.transaction(auditTenant, false, tx -> tx.auditPage(-1, 50)));
+        for (int limit : new int[] {1, 100, 10000}) {
+            String page = store.transaction(auditTenant, false, tx -> tx.auditPage(Long.MAX_VALUE, limit));
+            assertTrue(codec.model(page, io.ololabs.toolgate.contracts.ControlAuditPage.class).items().isEmpty());
+        }
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
             assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate("DELETE FROM control_audit"));
             assertThrows(java.sql.SQLException.class, () -> statement.executeUpdate("CREATE TABLE forbidden (id int)"));

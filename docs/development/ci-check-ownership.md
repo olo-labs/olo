@@ -41,6 +41,16 @@ This checks project configuration, not dependency-graph submission or runtime
 behavior. GitHub's separate automatic dependency-submission job is managed by
 GitHub and can still fail independently on registry or service availability.
 
+The shared Rust gate includes broker diagnostic EOF, overflow and deadline
+regressions. Contributor preflight also checks that the Rust unit gate and live
+JVM containment gate remain mandatory, including the produced SDK samples.
+Those workflow checks prove wiring; the Linux rootless gate supplies containment
+evidence.
+The shared Python job also builds the business processor and runs its native
+Pillow arithmetic and PDFium/Tesseract regressions in a read-only container with
+network access disabled. Contributor CI inherits this required gate; ordinary
+host unit discovery skips these image-dependent tests.
+
 ## macOS child execution and capacity
 
 All macOS stages use the isolated `macos-worker.yml` child workflow.
@@ -80,6 +90,29 @@ repositories. Only
 the Linux controllers use that permission to execute controller code checked
 out at `github.workflow_sha`. Native workers, SDK workers and validation jobs
 have read-only repository/Actions permissions; no release secrets are inherited.
+The SDK job checks out only the controller commit. Its trusted preparation helper
+fetches the validated source and exact-parent development overlay before creating
+a separate non-administrator macOS account. Install hooks, tests and wheel builds
+run under that UID with a private home/venv and an explicit environment containing
+no GitHub or Actions cache tokens. Git authentication is an environment-only
+override during controller preparation and is never persisted in the checkout.
+The worker enters its private source directory after changing UID; the controller
+does not traverse that tree after transferring ownership. The directory path and
+build commands are passed as arguments to a fixed shell wrapper, starting from
+`/` so both identities can traverse the initial working directory.
+The worker cannot write the controller checkout. Cleanup first attempts to remove
+only the private UID's launchd user domain, preventing its services from being
+relaunched on demand. It then sends one kill signal
+and confirms process absence before account deletion; uncertainty fails the job
+and retains the account. Its temporary source tree is left for hosted-runner
+disposal rather than recursively deleted by a privileged cleanup command.
+If process absence remains unconfirmed, bounded process names/states are logged
+without arguments or environments; a failed domain removal never excuses a
+remaining process. This helper requires macOS `sudo`, `dscl`, `launchctl`, `pkill`,
+`pgrep` and `ps`. Its unit tests
+cover command/environment construction and cleanup failures; they do not qualify
+macOS account access controls. Execute the dispatched SDK job on the hosted
+runner after changing this boundary.
 Development overlays come only from the bound parent run. Successful native
 artifacts are downloaded by exact name from that child, checked for unsafe ZIP
 paths and links, staged outside the source tree, and uploaded into the parent
