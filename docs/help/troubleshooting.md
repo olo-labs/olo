@@ -7,7 +7,7 @@
 | Package installation pending | Device active/enabled, groups, current image build and installation status. |
 | Missing Ollama secret | Import referenced groups, explicitly run `ollama.py vault`; see [models](models.md). |
 | Model forbidden | Workflow ceiling, agent group, current `model.infer` grant and HTTPS allowlist. Fallback cannot bypass these. |
-| Model timeout/malformed decision | Gateway candidate logs, warmed models, GPU memory and closed JSON output. Premium is inactive. |
+| Model timeout/malformed decision | Gateway candidate logs, warmed models, GPU memory and closed JSON output. Premium is inactive only in local-first configurations that leave it unattached; active three-tier configurations such as `portable-summary` include the premium OpenRouter deployment. Check the selected bot's model groups and workflow ceiling; see [Attach OpenRouter later](models.md#attach-openrouter-later). Fallback cannot bypass authorization, and an uncertain effect is never replayed automatically. |
 | File denied/absent | Folders, root/extensions, UID/ACL, native qualification, bindings/grants; see [device](device.md). |
 | Log lines do not trigger | Correct `.log` path, regex, two matching lines within 60 seconds, cooldown and active mapping. Append after watcher readiness. |
 | Unknown file write | Inspect its durable outcome; never automatically retry an unknown effect. |
