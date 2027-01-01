@@ -3,7 +3,8 @@
 """Required foundation gates, without silently skipping missing tools.
 
 Windows contributors may set TOOLGATE_DOCKER_TOOLS=1 to use isolated Rust,
-PHP and Helm tooling. Java, Node and Python still execute on the host.
+PHP and Helm tooling. Java, Node and most Python checks execute on the host;
+Linux Quickstart supervisor tests use a source-built container on Windows.
 """
 import argparse
 import json
@@ -16,6 +17,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 import uuid
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.ci.check_environment import check_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCKER = os.environ.get('TOOLGATE_DOCKER_TOOLS') == '1'
@@ -47,7 +50,8 @@ def command(args):
 
 def run(args, capture=False, expect_failure=False, env=None):
     print('+ ' + ' '.join(args), flush=True)
-    result = subprocess.run(command(args), cwd=ROOT, text=True, encoding='utf-8', capture_output=capture or expect_failure, env=env)
+    result = subprocess.run(command(args), cwd=ROOT, text=True, encoding='utf-8', capture_output=capture or expect_failure,
+                            env=check_environment(env))
     if expect_failure:
         if result.returncode == 0: raise SystemExit('Expected rejection but command passed: '+args[0])
         print('Expected negative-path rejection verified')
@@ -60,6 +64,21 @@ def run(args, capture=False, expect_failure=False, env=None):
 
 def python(*args):
     return run([sys.executable,*args])
+
+
+def quickstart_tests(*, windows):
+    arguments = ['-m','unittest','discover','-s','tests/quickstart','-v']
+    if windows:
+        image = 'olo-toolgate-quickstart-tests:local'
+        run(['docker','build','-f','tools/ci/quickstart-tests.Dockerfile','-t',image,'.'])
+        return run(['docker','run','--rm','--network','none','--read-only',
+                    '--tmpfs','/tmp:rw,nosuid,size=256m',
+                    '-v',f'{ROOT.as_posix()}:/work:ro','-w','/work',image,'python',*arguments])
+    quickstart_path = str(ROOT/'apps/quickstart')
+    inherited_path = os.environ.get('PYTHONPATH')
+    if inherited_path:
+        quickstart_path += os.pathsep + inherited_path
+    return run([sys.executable,*arguments],env=dict(os.environ,PYTHONPATH=quickstart_path))
 
 
 def java_example_tools(maven=False):
@@ -192,11 +211,7 @@ def main():
         python('-m','unittest','discover','-s','tool-sdk/python-sdk/tests','-v')
         if not args.contracts_only:
             python('tools/workflows/check.py')
-            quickstart_path = str(ROOT/'apps/quickstart')
-            inherited_path = os.environ.get('PYTHONPATH')
-            if inherited_path: quickstart_path += os.pathsep + inherited_path
-            run([sys.executable,'-m','unittest','discover','-s','tests/quickstart','-v'],
-                env=dict(os.environ, PYTHONPATH=quickstart_path))
+            quickstart_tests(windows=os.name=='nt')
     if args.ci_common and part('ui'):
         run(['npm','ci','--ignore-scripts'])
         run(['npm','run','sdk:check'])

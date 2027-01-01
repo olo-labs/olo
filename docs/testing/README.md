@@ -78,6 +78,32 @@ container-backed checks; dependencies that are missing must be reported.
 
 ## Security-sensitive changes
 
+The reusable [CodeQL workflow](../../.github/workflows/codeql.yml), called after
+preflight by the admitted CI pipeline, scans Actions, C#,
+Java/Kotlin, JavaScript/TypeScript, Python and Rust with `security-extended`.
+Java uses manual compilation through the checksum-pinned repository Gradle,
+including the root build, Java examples, mocked tools and bot tools. It disables
+Gradle build/configuration caches and reruns compilation so extraction observes
+the compiler. Copyable standalone community examples and starter templates are
+not compiled by that Java job. Other languages use buildless extraction.
+Keep GitHub default setup unconfigured when using this advanced workflow.
+Verify a fresh hosted analysis before treating an older warning as resolved;
+local compilation and structural workflow checks do not qualify CodeQL results.
+
+On Windows, `python tools/check.py` preserves indexed injected Git configuration
+in Git's quoted parameter form before launching child gates. This retains empty
+credential-helper resets across `unittest.mock.patch.dict(os.environ)`, whose
+Windows C-runtime restore otherwise deletes empty values. Configuration order
+and command-line overrides are preserved; configuration values are not logged.
+The Linux Docker-socket symlink test runs on Linux, not privileged Windows.
+Knowledge qualification link-rejection fixtures skip only when Windows denies
+symbolic-link creation privilege; content-digest checks remain independent.
+Execute the link-rejection cases on Linux to verify the actual filesystem boundary.
+The operator-listener mTLS custody fixture likewise requires a POSIX filesystem;
+its filesystem permissions are qualified on Linux rather than emulated on Windows.
+The Gradle log relay emits UTF-8 even when Windows' redirected console defaults
+to a legacy encoding.
+
 Prove denied effects as well as successful responses. Cover malformed input,
 forged identity, cross-tenant access, replay, expired or revoked authority,
 resource traversal, SSRF, secret leakage and invalid signatures.

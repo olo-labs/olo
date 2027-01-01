@@ -1,0 +1,70 @@
+# Copyright 2026 OLO Labs; SPDX-License-Identifier: Apache-2.0
+name: CodeQL
+'on':
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: csharp
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: rust
+            build-mode: none
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Select installed Java 21
+        if: matrix.language == 'java-kotlin'
+        run: python3 tools/ci/select_java.py
+      - name: Restore Java dependency downloads
+        if: matrix.language == 'java-kotlin'
+        uses: ./.github/actions/java-dependency-cache
+        with:
+          scope: codeql-java
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: matrix.language == 'java-kotlin'
+        with:
+          node-version: '22'
+      - name: Prepare the console artifact required by Java resources
+        if: matrix.language == 'java-kotlin'
+        run: node tools/ui/build.mjs
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - name: Compile Java with the pinned repository Gradle
+        if: matrix.language == 'java-kotlin'
+        run: |
+          python3 tools/ci/gradle_build.py --log-directory build/ci/gradle/codeql-core -- ./gradlew --no-daemon --no-configuration-cache --no-build-cache --rerun-tasks -PprebuiltAdminUi=true compileJava publishJavaSdkLocally
+          for project in examples/java-tools examples/mocked-tools bot/tools; do
+            python3 tools/ci/gradle_build.py --log-directory "build/ci/gradle/codeql-$project" -- ./gradlew --no-daemon --no-configuration-cache --no-build-cache --rerun-tasks -p "$project" "-PtoolgateSdkRepo=$PWD/build/sdk-repo" compileJava
+          done
+      - name: Analyze
+        uses: github/codeql-action/analyze@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          category: /language:${{ matrix.language }}

@@ -28,6 +28,12 @@ jobs:
   foundation:
     needs: preflight
     uses: ./.github/workflows/foundation.yml
+  codeql:
+    needs: preflight
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
   clients:
     needs: foundation
     uses: ./.github/workflows/client.yml

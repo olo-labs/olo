@@ -81,7 +81,11 @@ class DebugManagementTests(unittest.TestCase):
                     unattended=['-WithoutOllama','-WithoutMonitoring'] if operation=='start' and not extra else []
                     result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(folder/'manage.ps1'),operation,*extra,*unattended],cwd=root,env=dict(os.environ,TEST_DEBUG_PYTHON=sys.executable),capture_output=True,text=True,timeout=30)
                     self.assertEqual(7 if expected=='stop' else 0,result.returncode,result.stderr)
-                    self.assertEqual([expected],json.loads(result.stdout))
+                    lines=result.stdout.splitlines()
+                    delegated=[json.loads(line) for line in lines if line.startswith('[')]
+                    self.assertEqual([[expected]],delegated,result.stdout)
+                    timing=[line for line in lines if line.startswith('Total time after user input:')]
+                    self.assertEqual(1 if expected=='start' else 0,len(timing),result.stdout)
 
 
 if __name__=='__main__':unittest.main()

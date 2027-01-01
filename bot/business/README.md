@@ -14,6 +14,14 @@ only to select orientation. That score is not a calibrated field-confidence or
 accuracy measure. An OCR character can be wrong even when the template parses;
 review original pages before relying on values.
 
+Image decoder dispatch is restricted to the declared PNG or JPEG format; TIFF
+and other Pillow input formats are unsupported. The processor uses no Pillow
+ImageMath expressions or integer division/modulo operations. The unpatched
+[ImageMath advisory GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+still affects the pinned Pillow dependency; this restricted call path is not an
+upstream fix or a reason to claim that the dependency alert is resolved. Rebuild
+and run scan acceptance when an upstream patched release becomes available.
+
 ## Deploy a confined listener
 
 Build the service from the same source as the bot packages:

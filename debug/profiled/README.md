@@ -8,6 +8,11 @@ reference later is for deterministic transport acceptance.
 The `agent-mcp-stdio.py` diagnostic bridge reports the checkout's `VERSION` in its
 MCP server information so clients can identify the materialized ToolGate build.
 
+Model preparation pins Transformers 5.25.0 to address
+[GHSA-p9cj-vqc4-6qf6](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6).
+Rebuild `olo-qlora-builder:local` before preparing models with an existing local
+image. Updating this pin does not qualify the resulting model or GPU runtime.
+
 ## Real local-model bots: start here
 
 Run in PowerShell from the repository root. Docker Desktop's Linux engine

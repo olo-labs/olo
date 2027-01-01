@@ -257,6 +257,8 @@ class KillSwitchTest {
     }
 
     @Test void separateOperatorMtlsListenerCommitsOnlyAcceptedOfflineQuorum()throws Exception{
+        Assumptions.assumeTrue(java.nio.file.Files.getFileStore(temp).supportsFileAttributeView("posix"),
+            "Operator listener qualification requires POSIX custody permissions");
         long before=epoch(),now=rig.clock.millis();
         io.ololabs.toolgate.control.adapter.KillOperatorTlsFixture.qualify(temp,rig.gateway.tenant(),
             rig.graph.codec,kills,operatorVerifier(),json(emergency("tls-incident",now,now+600000)),"tls-incident");

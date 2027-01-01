@@ -28,6 +28,7 @@ IMAGE = 'olo-toolgate-local-ci:runner'
 
 # Coverage policy, NOT a second list of commands. New jobs require a decision.
 POLICY = {
+    'codeql.analyze': 'hosted-codeql',
     'artifacthub.metadata': 'publication',
     'quality-summary.reports': 'hosted-report',
     'zero-trust-scorecard.scorecard': 'hosted-diagnostics',
@@ -96,6 +97,7 @@ REASONS = {
     'macos-child': 'Requires authenticated same-repository child dispatch, runner assignment metadata and source/attempt-bound artifact import; offline classifier and controller regressions run in tests/ci.',
     'dotnet-sdk': 'Requires a .NET 10 SDK host; run python tools/dotnet/check.py directly. The generic local replay image has no .NET SDK.',
     'hosted-diagnostics': 'Hosted scorecard artifact and Actions summary publication; execute tools/security/scorecard.py --execute locally. Missing case adapters are explicit acceptance gaps, never a passing security gate.',
+    'hosted-codeql': 'Requires the hosted CodeQL toolchain and code-scanning result upload; local compilation is not a completed CodeQL analysis.',
     'hosted-report': 'Reporting-only coverage collection and Sonar upload use hosted repository variables, optional secrets and Actions summaries; collector helpers can run independently locally.',
     'python-matrix': 'Requires the hosted Python 3.10â€“3.14 and Linux, Windows and macOS matrix; foundation also runs the SDK tests locally on Python 3.12.',
     'legacy': 'Compatibility-only reusable body; the unified main pipeline owns these checks in foundation and images, so local default replay does not repeat them.',

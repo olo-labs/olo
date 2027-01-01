@@ -131,7 +131,10 @@ def extract(document,deadline=None):
                 or kind=='image/jpeg' and not raw.startswith(b'\xff\xd8')):
             raise ValueError('Image signature mismatch')
         Image.MAX_IMAGE_PIXELS=MAX_PIXELS
-        with Image.open(io.BytesIO(raw)) as image:
+        # Restrict plugin dispatch as well as checking the envelope signature.
+        # Unsupported decoders (including TIFF) must never inspect intake bytes.
+        image_format='PNG' if kind=='image/png' else 'JPEG'
+        with Image.open(io.BytesIO(raw),formats=[image_format]) as image:
             if getattr(image,'n_frames',1)!=1:
                 raise ValueError('Multi-frame images are unsupported')
             text,rotation=_ocr(image,deadline)
