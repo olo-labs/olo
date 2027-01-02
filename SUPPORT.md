@@ -26,6 +26,8 @@ actual behavior
 safe logs / trace ID
 ```
 
+For Docker reports, follow [Review the page and capture your version](docs/testing/become-an-olo-tester.md#3-review-the-page-and-capture-your-version) and include the displayed version and actual image identity, when available; a mutable image tag alone does not identify the tested bytes.
+
 Never attach credentials.
 
 A fictional report for a local text-normalization tool could read:
