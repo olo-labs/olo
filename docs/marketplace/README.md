@@ -11,4 +11,4 @@ current settings, trust checks and supported import path.
 
 A community release signature establishes provenance only. It never grants
 organization deployment authority or runtime permission. Tool authors should use the
-[Java SDK and package workflow](../../TOOL-SDK-GUIDE.md).
+[Tool SDK and package workflow](../../TOOL-SDK-GUIDE.md).
