@@ -45,8 +45,9 @@ builds first and starts the generated SDK runtime in development mode. Only
 server-eligible exports are discoverable in standalone mode. Use ToolHarness
 or an authorized governed device runtime to test client declarations.
 
-Example project (replace `sdkVersion` with your installed SDK version; the
-repository series and channel are defined in [version.json](../../version.json)):
+Create `my-tool/toolgate.json` in the `my-tool/` project directory. The existing `check` and `pack` commands use this project directory as their input.
+
+Example project (replace `sdkVersion` with your installed SDK version; the repository series and channel are defined in [version.json](../../version.json)):
 
 ```json
 {
