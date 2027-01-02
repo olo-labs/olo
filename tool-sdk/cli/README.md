@@ -20,6 +20,17 @@
 
 `dir` defaults to the current directory. The CLI never compiles code: an adapter per language and build tool ([src/project.rs](src/project.rs)) finds the project by its marker file (`settings.gradle(.kts)`/`build.gradle(.kts)`, `pom.xml`, `pyproject.toml`, `toolgate.json`) and runs that build's own tasks (`toolgateDev`, `check`, `toolgatePackage` for Gradle; `toolgate:dev`, `test`, `package` for Maven; `python -m toolgate dev`, `check`, `pack` for Python; `toolgate-json-sdk dev`, `check`, `pack` for JSON), using `./gradlew` or `./mvnw` when the project has one. See the [Python SDK guide](../python-sdk/README.md) and [JSON SDK guide](../json-sdk/README.md) for the installation and authoring prerequisites those adapters need; `toolgate init` has starters only for Java (Gradle, Maven) and Python ([starters/README.md](starters/README.md)), so a `toolgate.json` project is authored per the JSON SDK guide rather than created by `init`. `--build gradle|maven|python|json` chooses when a directory matches more than one adapter, and anything after `--` goes to the build tool. The build calls back into this binary to pack (`TOOLGATE_CLI`).
 
+For example, from a parent directory of an existing Gradle tool project at the
+illustrative path `./orders`, change to the project directory first:
+
+```sh
+cd ./orders
+toolgate check --build gradle -- --info
+```
+
+`--build gradle` is a `toolgate` option and belongs before `--`; `--info`
+comes after `--` and is forwarded to Gradle after its usual check arguments.
+
 ## Package commands
 
 | Command | Does |
