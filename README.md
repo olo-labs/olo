@@ -3,7 +3,7 @@
 [![Artifact Hub: OLO](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo)](https://artifacthub.io/packages/search?repo=olo)
 [![Artifact Hub: ToolGate](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-toolgate)](https://artifacthub.io/packages/search?repo=olo-toolgate)
 [![Artifact Hub: Device](https://img.shields.io/endpoint?url=https%3A%2F%2Fartifacthub.io%2Fbadge%2Frepository%2Folo-device)](https://artifacthub.io/packages/search?repo=olo-device)
-[![Test in GitHub Codespaces](https://img.shields.io/badge/Test_in-GitHub_Codespaces-181717?logo=github)](https://codespaces.new/olo-labs/olo)
+[![Test in GitHub Codespaces](https://img.shields.io/badge/Test_in-GitHub_Codespaces-181717?logo=github)](https://codespaces.new/olo-labs/olo?devcontainer_path=.devcontainer%2Ftester%2Fdevcontainer.json)
 
 **Build AI bots. Connect your tools. Follow every run.**
 
@@ -11,7 +11,8 @@ OLO is an open-source, self-hosted workspace for running AI bots and managing
 how they use tools. Use the console to configure agents and models, connect
 tools and devices, review access, and inspect execution history.
 
-[Try the live demo](https://ololabs.org/demos) · [Run with Docker](#run-with-docker-no-checkout) ·
+[Try the live demo](https://ololabs.org/demos) · [Test in Codespaces](#test-in-a-disposable-codespace) ·
+[Run with Docker](#run-with-docker-no-checkout) ·
 [Get started](#quickstart) · [Explore capabilities](#what-olo-supports) ·
 [See bot and device demos](#see-it-work) · [Documentation](docs/README.md)
 
@@ -49,6 +50,35 @@ and resources. Start with a demo, then use the linked guides to configure your o
 
 ## Quickstart
 
+### Test in a disposable Codespace
+
+[**Start an OLO tester instance →**](https://codespaces.new/olo-labs/olo?devcontainer_path=.devcontainer%2Ftester%2Fdevcontainer.json)
+
+Choose **OLO tester** as the dev container configuration and select **Create
+codespace**. A GitHub account with Codespaces access and available quota is
+required; no local Docker or language toolchain is needed. The tester profile
+downloads the published Quickstart image, starts OLO and waits for its health
+check before opening the console in a browser tab. GitHub's web editor still
+appears during setup; you do not need to edit code or start services manually.
+
+Sign in as `admin`. In the Codespaces terminal, read the initial password
+privately with `docker exec olo-tester cat /data/bootstrap-password`.
+If the console tab does not open, use forwarded port **8080** in the **Ports**
+tab and append `/console/`. Keep the forwarded port **Private**.
+
+This profile is for console-page testing using the published `dev` image, not
+the checked-out PR's application code. Bot runs and device execution need the
+[full bot stack](#install-the-full-bot-stack). Record **About → Version** and
+**Build**, then follow the [tester guide](docs/testing/become-an-olo-tester.md#test-in-a-disposable-codespace).
+
+**Done testing?** Save your sanitized feedback outside the instance. Open
+[Your Codespaces](https://github.com/codespaces), identify this tester instance,
+select **… → Delete**, and confirm. Deleting discards its test data and
+credentials. Closing a tab or selecting **Stop codespace** retains storage;
+it does not destroy the instance. See the tester guide for cleanup and restart
+details. The existing [contributor dev container](docs/development/README.md)
+remains available for source development.
+
 ### Test in GitHub Codespaces
 
 [**Launch a browser environment →**](https://codespaces.new/olo-labs/olo)
@@ -58,7 +88,7 @@ and the local device from the selected checkout. First setup can take several mi
 Open forwarded port **8080**, append `/console/`, and sign in as `admin`; run
 `make dev-password` in the browser terminal to read your generated password.
 
-The badge opens the default branch. To test a PR, select its head branch or use
+The source-building link above opens the default branch. To test a PR, select its head branch or use
 the [PR testing instructions](docs/development/README.md#test-in-github-codespaces).
 A GitHub account with Codespaces access and available quota is required.
 
@@ -107,7 +137,7 @@ Data persists in `olo-tester-data`. Use `docker stop olo-tester` to stop and
 `docker start olo-tester` to resume. Rerunning the script resumes a matching
 installation without updating its image or resetting data. The `dev` tag changes;
 check **About** for the running version. See the
-[standalone setup guide](docs/testing/become-an-olo-tester.md#2-install-with-one-file-or-docker-command)
+[standalone setup guide](docs/testing/become-an-olo-tester.md#install-with-one-file-or-docker-command)
 for alternate ports, direct Docker commands and troubleshooting.
 
 This single-container setup supports console exploration. Bot runs, package

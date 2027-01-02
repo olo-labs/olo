@@ -1,0 +1,23 @@
+{
+  "name": "OLO tester",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "remoteUser": "vscode",
+  "postStartCommand": "sh tools/testing/start-olo-tester.sh --http-port 8080 --https-port 8443 --no-browser",
+  "waitFor": "postStartCommand",
+  "postAttachCommand": "sh .devcontainer/tester/open-console.sh",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "OLO tester console",
+      "onAutoForward": "silent"
+    }
+  },
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["docs/testing/become-an-olo-tester.md"]
+    }
+  }
+}

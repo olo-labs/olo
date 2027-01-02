@@ -24,7 +24,83 @@ Comment: “I'd like to test this page on [OS/browser].” Read its page checks 
 acceptance criteria first. Operator Insights has separate operator-certificate
 setup; choose a beginner console ticket for this walkthrough.
 
-## 2. Install with one file or Docker command
+## 2. Start a test installation
+
+### Test in a disposable Codespace
+
+[**Create an OLO tester Codespace**](https://codespaces.new/olo-labs/olo?devcontainer_path=.devcontainer%2Ftester%2Fdevcontainer.json).
+Check that **Dev container configuration** is **OLO tester**
+(`.devcontainer/tester/devcontainer.json`), then select **Create codespace**.
+If the link does not preselect it, use **Code → Codespaces → … → New with
+options** on the repository and choose that configuration. You need a GitHub
+account with Codespaces access and available quota; compute and retained storage
+count toward that account's or sponsoring organization's allowance.
+
+The tester profile uses Docker-in-Docker in a privileged development container
+and runs the existing standalone tester launcher against published
+`ololab/olo-toolgate-quickstart:dev`. Use a trusted checkout. It does not install
+application development toolchains or compile the selected branch. To test
+application changes in a PR, use the source-building contributor configuration
+in the [development guide](../development/README.md) instead.
+
+First setup downloads the development container and application image and can
+take several minutes. The lifecycle command waits for Docker health readiness;
+on attachment it opens the exact `/console/` path through the Codespaces browser
+helper. A popup/browser-helper failure leaves a clickable console URL. GitHub
+still opens its web editor during setup; there is no editor-free creation flow.
+If needed, open **Ports → 8080 → Open in Browser**, then append `/console/`.
+Keep its visibility **Private**; do not expose the Admin console publicly.
+The HTTPS API port is not automatically forwarded.
+
+Sign in as `admin`. In the Codespaces terminal, read the generated initial
+password privately:
+
+```sh
+docker exec olo-tester cat /data/bootstrap-password
+```
+
+After changing it, use your current password. Never share credential output.
+Open **About**, record the actual **Version** and **Build**, and continue with
+the page checks below. This is the single-container console: no LangGraph,
+enrolled Device, model or sample bots are configured. Bot runs, package deployment
+and device execution require the [full installation](../../deploy/docker/quickstart/dev/README.md).
+A healthy installation is not a completed page test.
+
+Stopping and resuming the same Codespace reuses its matching `olo-tester`
+container and `olo-tester-data` volume without resetting data or updating its
+image. `dev` is mutable; this profile tests the image recorded in **About**,
+not necessarily the selected Git revision. Failed startup preserves existing
+state and stops readiness. Inspect the lifecycle error and sanitized diagnostics;
+after resolving it, retry explicitly:
+
+```sh
+sh tools/testing/start-olo-tester.sh --http-port 8080 --https-port 8443 --no-browser
+sh .devcontainer/tester/open-console.sh
+```
+
+#### Destroy the tester instance
+
+1. Save screenshots, the tested version/build and sanitized feedback outside the
+   Codespace, for example in the testing issue. Never save passwords in feedback.
+2. Open [Your Codespaces](https://github.com/codespaces). Identify this instance
+   by repository, branch and the Codespace name shown in the editor. If there
+   are several, check the instance name before deleting.
+3. Select its **… → Delete** action and confirm. This discards its workspace,
+   test database and credentials; they cannot be recovered by resuming it.
+4. Confirm that the instance no longer appears in your Codespaces list. A new
+   test session should create a new **OLO tester** instance.
+
+Closing the console/editor tab does not destroy the Codespace. **Stop codespace**
+stops compute but retains storage. In your
+[Codespaces settings](https://github.com/settings/codespaces), choose a short
+idle timeout and retention period as a cleanup fallback; these are account or
+organization policies, not enforced by this repository. A retention period of
+zero deletes stopped/timed-out instances, so save feedback before stopping.
+See GitHub's [deletion guide](https://docs.github.com/en/codespaces/developing-in-a-codespace/deleting-a-codespace)
+and [retention settings](https://docs.github.com/en/codespaces/setting-your-user-preferences/configuring-automatic-deletion-of-your-codespaces).
+Removing a Docker container alone does not delete the Codespace or its storage.
+
+### Install with one file or Docker command
 
 **Prefer a browser with no local installation?** Use
 [Test in GitHub Codespaces](../development/README.md#test-in-github-codespaces).
