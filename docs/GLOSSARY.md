@@ -9,6 +9,7 @@ A complete grant, execution binding and current authorization are required.
 |---|---|
 | User / Team | Human identity and its permission groups |
 | Agent / Agent Group | Automation identity and its group capability/service scope |
+| [Bot](help/run-bots.md) | A saved workflow that coordinates its configured agents, models and tools. Importing a bot supplies neither credentials nor permission to run it. |
 | Device / Device Group | Registered executor and its execution scope groups |
 | Tool | AI-callable capability backed by MCP, API, local code, or another controlled runtime |
 | [Tool Group](security/enterprise-access-control.md) | A collection of tools that a grant can cover. Adding a tool to the group does not grant permission to run it. |
