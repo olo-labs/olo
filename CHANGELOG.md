@@ -2,6 +2,9 @@
 
 ## 1.0.0-dev.1
 
+- Add a dedicated Codespaces tester profile that starts the published OLO console,
+  opens its testing URL after readiness and documents deleting the disposable instance.
+
 - Remove unqualified Codespaces resource minimums that could exclude every
   machine allowed by an account or organization policy.
 
