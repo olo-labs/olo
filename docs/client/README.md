@@ -1,6 +1,6 @@
 # Endpoint Client
 
-The Endpoint Client is a native managed service for Windows, Linux and macOS.
+The Endpoint Client is a native managed service for Windows, Linux and macOS. To download, install, and enroll a device, see [Installation and enrollment](install-and-enrollment.md).
 
 CI bundles list only validated, available native targets. If GitHub cannot acquire
 a macOS runner before execution, Linux and Windows downloads and image checks
