@@ -13,11 +13,9 @@ Claim a page in its testing ticket so other contributors can see who is working 
 
 Browse [open manual-testing tickets](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Atesting+%22Manual+testing%22+in%3Atitle)
 or [unassigned beginner testing tickets](https://github.com/olo-labs/olo/issues?q=is%3Aissue+is%3Aopen+label%3Atesting+label%3A%22good+first+issue%22+no%3Aassignee+%22Manual+testing%22+in%3Atitle).
-For example, look at [Users #844](https://github.com/olo-labs/olo/issues/844),
-[Teams #845](https://github.com/olo-labs/olo/issues/845) or
-[Tool builder #878](https://github.com/olo-labs/olo/issues/878).
-Check their current state, comments, assignees and linked PRs before choosing;
-these examples may already be taken or completed.
+Use these live searches to find an available ticket, and check its current
+state, comments, assignees and linked PRs before choosing. If nothing suitable
+is open, ask in the manual-testing discussion linked above.
 
 Take only one manual-testing ticket per person, as requested in these tickets.
 Comment: “I'd like to test this page on [OS/browser].” Read its page checks and
